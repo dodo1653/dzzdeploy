@@ -195,15 +195,19 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .wl-tabs button { border: 0; background: none; color: var(--t3); font: 500 12px var(--ui); padding: 5px 10px; border-radius: 6px; cursor: pointer; }
 .wl-tabs button.on { background: var(--s3); color: var(--ink); } .wl-tabs button i { font-style: normal; color: var(--t3); margin-left: 5px; font: 400 11px var(--mono); }
 .wl-tot { display: flex; gap: 14px; margin-left: auto; font: 400 12px var(--mono); color: var(--t3); } .wl-tot b { color: var(--ink); font-weight: 500; }
-.wl-new { display: inline-flex; gap: 6px; } .wl-new .btn { height: 30px; padding: 0 10px; font-size: 12px; gap: 6px; }
+.wl-new { display: inline-flex; gap: 6px; }
 .wl { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.wl-h, .wl-r { display: grid; grid-template-columns: 22px minmax(120px, 1.1fr) minmax(150px, 1.2fr) 118px 90px 196px; align-items: center; gap: 12px; padding: 0 12px; }
+.wl-h, .wl-r { display: grid; grid-template-columns: 22px minmax(120px, 1.1fr) minmax(140px, 1fr) 118px 96px 248px; align-items: center; gap: 12px; padding: 0 12px; }
 .wl-h { height: 32px; font: 500 11px var(--ui); color: var(--t3); text-transform: uppercase; letter-spacing: .06em; background: var(--s1); border-bottom: 1px solid var(--line); }
 .wl-h span:nth-child(4) { text-align: right; }
 .wl-r { height: 46px; border-top: 1px solid var(--line); font-size: 13px; transition: background .15s; } .wl-r:first-of-type { border-top: 0; } .wl-r:hover { background: color-mix(in srgb, var(--s2) 70%, transparent); }
 .wl-r.arch { opacity: .55; }
-.ch { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 700 9px var(--ui); color: #fff; }
-.ch.sol { background: linear-gradient(135deg, #9945ff, #14f195); } .ch.ely { background: #0d1715; box-shadow: inset 0 0 0 1px #4fd6b6; color: #6ff0cf; }
+.ch { width: 20px; height: 20px; border-radius: 50%; display: block; object-fit: cover; background: var(--s2); }
+.lb { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line2); background: var(--s1); color: var(--ink); font: 500 12px var(--ui); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: border-color .15s, background .15s; white-space: nowrap; }
+.lb:hover { border-color: color-mix(in srgb, var(--ink) 28%, transparent); } .lb.acc { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); } .lb.acc:hover { background: color-mix(in srgb, var(--acc) 88%, white); }
+.wl-tabs button { display: inline-flex; align-items: center; gap: 6px; } .wl-tabs img { width: 14px; height: 14px; border-radius: 50%; } .wl-tabs svg { opacity: .8; }
+.wl-tot span { display: inline-flex; align-items: center; gap: 6px; } .wl-tot img { width: 14px; height: 14px; border-radius: 50%; }
+.wl-new .btn { width: auto; height: 30px; padding: 0 9px; gap: 5px; position: relative; } .wl-new .btn img { width: 16px; height: 16px; border-radius: 50%; }
 .wn { display: flex; align-items: center; gap: 6px; min-width: 0; } .wn b { font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .wn input { width: 100%; height: 26px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s1); color: var(--ink); font: 500 13px var(--ui); outline: none; }
 .wa { display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--mono); color: var(--t2); cursor: pointer; min-width: 0; } .wa:hover { color: var(--ink); }
@@ -213,7 +217,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .wx { display: flex; gap: 2px; justify-content: flex-end; }
 .ib { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; border-radius: 7px; color: var(--t3); cursor: pointer; transition: background .15s, color .15s; position: relative; }
 .ib:hover { background: var(--s3); color: var(--ink); } .ib.acc { color: var(--acc); } .ib svg { width: 15px; height: 15px; }
-.ib[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); right: 0; white-space: nowrap; font: 500 11px var(--ui); color: var(--ink); background: var(--s3); border: 1px solid var(--line2); padding: 4px 7px; border-radius: 6px; z-index: 5; pointer-events: none; }
+.ib[data-tip]:hover::after, .wl-new [data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); right: 0; white-space: nowrap; font: 500 11px var(--ui); color: var(--ink); background: var(--s3); border: 1px solid var(--line2); padding: 4px 7px; border-radius: 6px; z-index: 5; pointer-events: none; }
 .wd { display: flex; align-items: center; gap: 8px; padding: 9px 12px 10px 46px; border-top: 1px dashed var(--line); background: var(--s1); font-size: 12px; }
 .wd .wl-tabs button { padding: 4px 9px; font-size: 11.5px; }
 .wd .amt { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); height: 30px; }
@@ -634,12 +638,12 @@ body.pc-on { overflow: hidden; }
       <div class="vh"><div><h2>Wallets</h2><p>Launch wallets kept in this browser. Fund from Phantom, publicly or privately.</p></div></div>
       <div class="card" style="padding:16px">
         <div class="wl-top">
-          <div class="wl-tabs" id="wTabs"><button data-t="all" class="on">All<i id="wcAll"></i></button><button data-t="sol">Solana<i id="wcSol"></i></button><button data-t="ely">Elysium<i id="wcEly"></i></button><button data-t="arch">Archived<i id="wcArch"></i></button></div>
-          <div class="wl-new"><button class="btn" id="wNewSol" type="button"><span class="ch sol" style="width:14px;height:14px;font-size:7px">S</span>New Solana</button><button class="btn" id="wNewEly" type="button"><span class="ch ely" style="width:14px;height:14px;font-size:7px">E</span>New Elysium</button></div>
+          <div class="wl-tabs" id="wTabs"><button data-t="all" class="on">All<i id="wcAll"></i></button><button data-t="sol"><img src="/assets/chains/sol.png" alt="">Solana<i id="wcSol"></i></button><button data-t="ely"><img src="/assets/chains/ely.png" alt="">Elysium<i id="wcEly"></i></button><button data-t="arch"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>Archived<i id="wcArch"></i></button></div>
+          <div class="wl-new"><button class="btn" id="wNewSol" type="button" data-tip="New Solana wallet" aria-label="New Solana wallet"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><img src="/assets/chains/sol.png" alt=""></button><button class="btn" id="wNewEly" type="button" data-tip="New Elysium wallet" aria-label="New Elysium wallet"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><img src="/assets/chains/ely.png" alt=""></button></div>
           <div class="wl-tot" id="wTot"></div>
         </div>
         <div class="wl" id="wList"><div class="wl-h"><span></span><span>Wallet</span><span>Address</span><span>Balance</span><span>Status</span><span></span></div><div id="wRows"></div></div>
-        <div class="wl-msg" id="wMsg">Keys live in this browser only. Copy each one when you make the wallet.</div>
+        <div class="wl-msg" id="wMsg">Keys live in this browser only. Press + to make a wallet: its key is copied straight away, save it.</div>
       </div>
     </section>
 
@@ -1339,16 +1343,19 @@ document.addEventListener('click', async (e) => {
 })
 // ---------------------------------------------------------------- Wallets page (dense list, Axiom-style)
 window.DzzWalletsPage = (() => {
+  const ic = (inner, w = 15) => '<svg viewBox="0 0 24 24" width="' + w + '" height="' + w + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'
   const I = {
-    key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M14.5 8.5l2 2"/></svg>',
-    in: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>',
-    priv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4.2 3 7.4 7 9 4-1.6 7-4.8 7-9V6z"/><path d="M9.5 12.5l2 2 3.5-4"/></svg>',
-    go: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19c1.5-4 4-7 8-9M14 4c3 0 6 3 6 6-2 4-6 7-9 8l-5-5c1-3 4-7 8-9zM8 16l-3 3"/><circle cx="15" cy="9" r="1.4"/></svg>',
-    out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>',
-    arch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
-    unarch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5"/></svg>',
-    copy: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
-    pen: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    key: ic('<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>'),
+    in: ic('<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>', 14),
+    go: ic('<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>', 14),
+    out: ic('<path d="M7 7h10v10"/><path d="M7 17 17 7"/>'),
+    arch: ic('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>'),
+    unarch: ic('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>'),
+    copy: ic('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>', 12),
+    pen: ic('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>', 12),
+    priv: ic('<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>', 13),
+    pub: ic('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>', 13),
+    x: ic('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14),
   }
   let tab = 'all', open = null
   const msg = (t, bad) => { $('wMsg').textContent = t; $('wMsg').style.color = bad ? 'var(--bad, #ff6b5a)' : '' }
@@ -1376,20 +1383,20 @@ window.DzzWalletsPage = (() => {
     const unit = r.chain === 'sol' ? 'SOL' : 'HYPE', b = bal[r.a], addr = r.chain === 'sol' ? shortA(r.a) : r.a.slice(0, 6) + '…' + r.a.slice(-4)
     const status = r.used ? (r.mint ? 'used · ' + shortA(r.mint) : 'used') : 'fresh'
     return `<div class="wl-r${r.arch ? ' arch' : ''}" data-a="${r.a}">
-      <span class="ch ${r.chain}">${r.chain === 'sol' ? 'S' : 'E'}</span>
+      <img class="ch" src="/assets/chains/${r.chain}.png" alt="${r.chain === 'sol' ? 'Solana' : 'Elysium'}" title="${r.chain === 'sol' ? 'Solana' : 'Elysium'}">
       <div class="wn"><b data-w="name" title="Rename">${esc(nameOf(r))}</b><button class="ib" data-w="name" data-tip="Rename" style="width:22px;height:22px">${I.pen}</button></div>
       <span class="wa" data-w="addr" title="Copy address">${addr}${I.copy}</span>
       <span class="wb${!b ? ' zero' : ''}">${fmt(b)}<small>${unit}</small></span>
       <span class="wst ${r.used ? 'used' : 'fresh'}" title="${esc(status)}">${esc(status)}</span>
-      <div class="wx"><button class="ib" data-w="key" data-tip="Copy private key">${I.key}</button><button class="ib" data-w="fund" data-tip="Fund">${I.in}</button><button class="ib" data-w="priv" data-tip="Fund privately">${I.priv}</button><button class="ib acc" data-w="use" data-tip="Launch from it">${I.go}</button><button class="ib" data-w="out" data-tip="Send everything out">${I.out}</button><button class="ib" data-w="arch" data-tip="${r.arch ? 'Restore' : 'Archive'}">${r.arch ? I.unarch : I.arch}</button></div>
+      <div class="wx"><button class="lb" data-w="fund" type="button">${I.in}Fund</button><button class="lb acc" data-w="use" type="button">${I.go}Launch</button><button class="ib" data-w="key" data-tip="Copy private key">${I.key}</button><button class="ib" data-w="out" data-tip="Send everything out">${I.out}</button><button class="ib" data-w="arch" data-tip="${r.arch ? 'Restore' : 'Archive'}">${r.arch ? I.unarch : I.arch}</button></div>
     </div>${open && open.a === r.a ? drawer(r) : ''}`
   }
   function drawer(r) {
     const priv = open.mode === 'priv'
-    return `<div class="wd" data-d="${r.a}"><div class="wl-tabs"><button data-w="mode" data-m="fund" class="${priv ? '' : 'on'}">Public</button><button data-w="mode" data-m="priv" class="${priv ? 'on' : ''}">Private</button></div>
+    return `<div class="wd" data-d="${r.a}"><div class="wl-tabs"><button data-w="mode" data-m="fund" class="${priv ? '' : 'on'}">${I.pub}Public</button><button data-w="mode" data-m="priv" class="${priv ? 'on' : ''}">${I.priv}Private</button></div>
       <div class="amt"><input type="number" min="0" step="0.01" placeholder="0.00" value="${open.amt || ''}" data-w="amt"><span>SOL</span></div>
       <span class="q" data-q>${esc(open.q || (priv ? (r.chain === 'sol' ? 'from your Privacy Rings vault, unlinked from Phantom' : 'vault → throwaway Solana wallet → HYPE on Elysium') : (r.chain === 'sol' ? 'plain transfer from Phantom' : 'from Phantom, arrives as HYPE on Elysium')))}</span>
-      <button class="btn acc" data-w="go" type="button">${priv ? 'Fund privately' : 'Fund'}</button><button class="ib" data-w="close" data-tip="Close">✕</button></div>`
+      <button class="btn acc" data-w="go" type="button">${priv ? 'Fund privately' : 'Fund'}</button><button class="ib" data-w="close" data-tip="Close">${I.x}</button></div>`
   }
   let cache = []
   function paint() {
@@ -1397,7 +1404,7 @@ window.DzzWalletsPage = (() => {
     $('wcAll').textContent = live.length; $('wcSol').textContent = live.filter((r) => r.chain === 'sol').length; $('wcEly').textContent = live.filter((r) => r.chain === 'ely').length; $('wcArch').textContent = list.filter((r) => r.arch).length || ''
     $('navWallets').textContent = live.length || ''
     const tot = (c) => live.filter((r) => r.chain === c).reduce((v, r) => v + (bal[r.a] || 0), 0)
-    $('wTot').innerHTML = `<span>SOL <b>${tot('sol').toFixed(4)}</b></span><span>HYPE <b>${tot('ely').toFixed(4)}</b></span><span>${live.filter((r) => !r.used).length} fresh</span>`
+    $('wTot').innerHTML = `<span title="Solana wallets"><img src="/assets/chains/sol.png" alt=""><b>${tot('sol').toFixed(4)}</b> SOL</span><span title="Elysium wallets"><img src="/assets/chains/ely.png" alt=""><b>${tot('ely').toFixed(4)}</b> HYPE</span><span>${live.filter((r) => !r.used).length} fresh</span>`
     $('wRows').innerHTML = shown.length ? shown.map(row).join('') : `<div class="wl-e">${tab === 'arch' ? 'Nothing archived.' : 'No wallets yet. Press New Solana or New Elysium: the key is copied as it is made.'}</div>`
   }
   async function draw() { cache = all(); paint(); if (cache.length) { await balances(cache); paint() } }
