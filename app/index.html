@@ -1548,7 +1548,7 @@ summary(); stats()
     for (const c of list) if ((c.venue || 'pump') === 'pump') pumpN[c.dev] = (pumpN[c.dev] || 0) + 1
     for (const c of list) {
       const x = fees.get(c.mint) || {}, pump = (c.venue || 'pump') === 'pump'
-      ev.push({ kind: 'launch', t: x.born || c.at || 0, c, n: x.spent != null ? -x.spent : null, sig: c.sig, wallet: c.dev })
+      ev.push({ kind: 'launch', t: x.born || c.at || 0, c, n: x.spent != null ? (x.sold || 0) - x.spent : null, sig: c.sig, wallet: c.dev })
       for (const k of x.claims || []) {
         if (seen.has(k.sig)) continue; seen.add(k.sig)
         ev.push({ kind: 'claim', t: k.at || 0, c, n: k.n, raw: k.raw, sig: k.sig, wallet: x.dev || c.dev, shared: pump && pumpN[c.dev] > 1 ? pumpN[c.dev] : 0 })
@@ -1586,7 +1586,7 @@ summary(); stats()
     let claimed = 0, waiting = 0, other = 0, cost = 0; const pumpSeen = new Set()
     for (const c of list) {
       const x = fees.get(c.mint); if (!x) continue
-      if (x.spent != null) cost += x.spent
+      if (x.spent != null) cost += x.spent - (x.sold || 0)   // the dev buy comes back when the dev sells
       if (x.generated == null) { other++; continue }
       if ((c.venue || 'pump') === 'pump') { if (pumpSeen.has(x.dev)) continue; pumpSeen.add(x.dev) }
       claimed += x.claimed || 0; waiting += x.waiting || 0
@@ -1601,10 +1601,10 @@ summary(); stats()
       const x = fees.get(c.mint) || {}, lastClaim = (x.claims || []).find((k) => k.at)
       return `<tr><td><a class="coinc" href="${esc(coinUrl(c))}" target="_blank" rel="noopener">${pic(c)}<div style="min-width:0"><b>${esc(c.name)}</b><small>${vlogo(c)}$${esc(c.symbol)} · ${short(c.dev)}</small></div></a></td>
         <td>${whenCell(x.born || c.at)}</td><td class="hide-s">${whenCell(lastClaim?.at, x.claimed ? '—' : 'never')}</td>
-        <td class="r hide-s">${x.spent != null ? F.sol(x.spent) : '<span class="solv none">—</span>'}</td>
+        <td class="r hide-s">${x.spent != null ? F.sol(x.spent - (x.sold || 0)) : '<span class="solv none">—</span>'}</td>
         <td class="r">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.claimed)}</td><td class="r" style="color:${x.waiting ? 'var(--acc)' : 'var(--t3)'}">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.waiting)}</td></tr>`
     }).join('') : '<tr><td colspan="6" class="muted">No launches from these wallets yet.</td></tr>'
-    $('accNote').textContent = 'Amounts are your creator share in SOL, read from Solana; coins paired with another token are shown in SOL at today\'s price. Launch cost is what the launch transaction took from the wallet: network fees, rent and any first buy. pump.fun keeps fees per wallet, not per coin, so a pump.fun row shows that whole wallet, and the totals count each wallet once.' + (other ? ` ${other} coin${other > 1 ? 's have' : ' has'} no SOL price yet.` : '') + (D.reading ? ' Some wallets are still being read; this updates by itself.' : '')
+    $('accNote').textContent = 'Amounts are your creator share in SOL, read from Solana; coins paired with another token are shown in SOL at today\'s price. Launch cost is what the launch transaction took from the wallet (network fees, rent and any first buy) minus what the dev wallet got back selling that coin. pump.fun keeps fees per wallet, not per coin, so a pump.fun row shows that whole wallet, and the totals count each wallet once.' + (other ? ` ${other} coin${other > 1 ? 's have' : ' has'} no SOL price yet.` : '') + (D.reading ? ' Some wallets are still being read; this updates by itself.' : '')
   }
 
   // ---------------------------------------------------------------- PnL calendar: per day, fees collected minus launch costs
@@ -1688,7 +1688,7 @@ summary(); stats()
         <span class="tx">${e.sig ? `<a href="https://solscan.io/tx/${esc(e.sig)}" target="_blank" rel="noopener">${esc(e.sig.slice(0, 4))}… ↗</a>` : ''}</span></div>`
     }
     $('hList').innerHTML = h || `<div class="lempty">${ev.length ? 'Nothing matches.' : 'No launches from the wallets on this account yet.'}</div>`
-    $('hNote').textContent = 'Launch cost is what the launch transaction took from the wallet: network fees, rent and any first buy. Buying or selling coins later is not counted. A pump.fun claim collects the whole wallet\'s rewards at once, so it is listed once per wallet. Claims on coins paired with another token are shown in SOL at today\'s price.' + (D.reading ? ' Some claims are still being read from Solana; this updates by itself.' : '')
+    $('hNote').textContent = 'Launch cost is what the launch transaction took from the wallet (network fees, rent and any first buy) minus what the dev wallet got back selling that coin. Buying or selling coins later is not counted. A pump.fun claim collects the whole wallet\'s rewards at once, so it is listed once per wallet. Claims on coins paired with another token are shown in SOL at today\'s price.' + (D.reading ? ' Some claims are still being read from Solana; this updates by itself.' : '')
   }
   $('hq').addEventListener('input', drawHistory)
   seg('hkind', (v) => { hKind = v; drawHistory() })

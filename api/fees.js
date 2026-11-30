@@ -232,17 +232,46 @@ async function pumpRows(coins) {
 const HIST = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, GIVE_UP = 30
 const keysOf = (tx) => [...tx.transaction.message.accountKeys, ...(tx.meta.loadedAddresses?.writable || []), ...(tx.meta.loadedAddresses?.readonly || [])]
 async function history(coins, rows) {
-  const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}
+  const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
   const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500
   let changed = false, reading = false, left = 60
   for (const r of rows) {
-    const c = byMint.get(r.mint); if (!c?.sig || h.launch[r.mint]) continue
+    // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
+    const c = byMint.get(r.mint), have = h.launch[r.mint]; if (!c?.sig || (have && (have.length >= 3 || have[0] == null))) continue
     if (!left || late()) { reading = true; continue }
     left--
     const tx = await rpc('getTransaction', [c.sig, TXOPT])
     if (!tx) { if (late()) { reading = true; continue } changed = true; if ((h.miss[r.mint] = (h.miss[r.mint] || 0) + 1) < 6) reading = true; else h.launch[r.mint] = [null, 0]; continue }
-    const i = Math.max(0, keysOf(tx).indexOf(r.dev || c.dev))
-    h.launch[r.mint] = [tx.meta.preBalances[i] - tx.meta.postBalances[i], tx.blockTime || 0]; delete h.miss[r.mint]; changed = true
+    const keys = keysOf(tx), dev = r.dev || c.dev, i = Math.max(0, keys.indexOf(dev))
+    // the dev's token account for the coin: from the launch's own dev buy, else the associated account it would get later
+    const tb = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint && t.owner === dev), prog = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint)?.programId
+    let acct = tb ? keys[tb.accountIndex] : ''; if (!acct && prog) try { acct = enc58(pda([dec58(dev), dec58(prog), dec58(r.mint)], ATA)) } catch {}
+    h.launch[r.mint] = [tx.meta.preBalances[i] - tx.meta.postBalances[i], tx.blockTime || 0, acct]; delete h.miss[r.mint]; changed = true
+  }
+  // the dev's own trades: the launch cost above includes the dev buy, so what the dev got back selling counts against it (and a
+  // dev buy made after the launch counts as a cost). Read from the dev's own token account for the coin: every later transaction
+  // that changes its balance is a dev buy or sell, and the SOL the dev wallet gained or paid in it (plain SOL or wrapped SOL left
+  // in the dev's account) is added to sold. Checked every 10 min.
+  for (const r of rows) {
+    const l = h.launch[r.mint], acct = l?.[2], c = byMint.get(r.mint); if (!acct || !c) continue
+    const s = (h.sold[r.mint] ??= { n: 0, upTo: '', chk: 0 }); if (Date.now() - s.chk < 600000) continue
+    if (!left || late()) { reading = true; continue }
+    left--
+    const sigs = await rpc('getSignaturesForAddress', [acct, { limit: 100, ...(s.upTo ? { until: s.upTo } : {}) }]); if (!sigs) { reading = true; continue }
+    let done = true
+    for (const x of [...sigs].reverse()) {
+      if (x.err || x.signature === c.sig) continue
+      if (!left || late()) { done = false; break }
+      left--
+      const tx = await rpc('getTransaction', [x.signature, TXOPT]); if (!tx) { done = false; break }
+      const keys = keysOf(tx), dev = r.dev || c.dev, i = keys.indexOf(dev), a = keys.indexOf(acct)
+      const amt = (list, idx) => BigInt((list || []).find((t) => t.accountIndex === idx)?.uiTokenAmount.amount || 0)
+      const wsol = (list) => (list || []).filter((t) => t.mint === WSOL && t.owner === dev).reduce((v, t) => v + Number(t.uiTokenAmount.amount || 0), 0)
+      if (i >= 0 && a >= 0 && amt(tx.meta.postTokenBalances, a) !== amt(tx.meta.preTokenBalances, a))
+        s.n += tx.meta.postBalances[i] - tx.meta.preBalances[i] + wsol(tx.meta.postTokenBalances) - wsol(tx.meta.preTokenBalances)
+      s.upTo = x.signature; changed = true
+    }
+    if (done) { s.chk = Date.now(); changed = true } else reading = true
   }
   for (const r of rows) {
     if (!r.pool || !r.vault || !r.dev) continue
@@ -278,6 +307,7 @@ async function history(coins, rows) {
   if (changed) await save(HIST, h)
   for (const r of rows) {
     const l = h.launch[r.mint]; if (l) { if (l[0] != null) r.spent = l[0]; if (l[1]) r.born = l[1] * 1000 }
+    if (h.sold[r.mint]?.n) r.sold = h.sold[r.mint].n
     const p = r.pool && h.pools[r.pool]
     if (p) {
       const per = r.raw ? (r.raw.claimed && r.claimed ? r.claimed / r.raw.claimed : null) : 1   // a paired token's claims in SOL, at the same price as the totals

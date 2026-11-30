@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       const key = own.owners?.[r.dev]; if (!key) continue
       const p = own.profiles[key], u = (by[key] ||= { key, name: plain(p.name), x: p.x || '', discord: p.discord || '', wallets: [], avatar: p.avatar, banner: p.banner, since: p.since, claimed: 0, waiting: 0, coins: 0, claims: 0, last: 0, first: 0, venues: [], ev: [] })
       u.coins++; if (!u.wallets.includes(r.dev)) u.wallets.push(r.dev); const v = r.venue || 'pump'; if (!u.venues.includes(v)) u.venues.push(v)
-      if (r.born || r.at) u.ev.push([r.born || r.at, r.spent != null ? -r.spent : null, 0])
+      if (r.born || r.at) u.ev.push([r.born || r.at, r.spent != null ? (r.sold || 0) - r.spent : null, 0])
       if (r.born || r.at) u.first = u.first ? Math.min(u.first, r.born || r.at) : r.born || r.at
       if (r.generated == null) continue
       if (v !== 'meteora') { if (pumpSeen.has(r.dev + v)) continue; pumpSeen.add(r.dev + v) }
