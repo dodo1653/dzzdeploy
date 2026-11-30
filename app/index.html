@@ -517,7 +517,7 @@ body.pc-on { overflow: hidden; }
           <div class="card">
             <div class="card-h"><span class="step">03</span><h3>The market</h3></div>
             <div class="grid" style="gap:20px">
-              <div class="fl" id="venueRow" hidden>Launch on<div class="seg" id="venue" style="justify-self:start"><span class="thumb"></span><button data-v="pump" class="on vbtn" title="pump.fun" aria-label="pump.fun"><img class="vlogo" src="/assets/venues/pump.png" alt="pump.fun"></button><button data-v="meteora" class="vbtn" title="Meteora" aria-label="Meteora"><img class="vlogo" src="/assets/venues/meteora.svg" alt="Meteora"></button><button data-v="float" class="vbtn" title="Float" aria-label="Float"><img class="vlogo" src="/assets/venues/float.png" alt="Float"></button></div></div>
+              <div class="fl" id="venueRow" hidden>Launch on<div class="seg" id="venue" style="justify-self:start"><span class="thumb"></span><button data-v="pump" class="on vbtn" title="pump.fun" aria-label="pump.fun"><img class="vlogo" src="/assets/venues/pump.png" alt="pump.fun"></button><button data-v="meteora" class="vbtn" title="Meteora" aria-label="Meteora"><img class="vlogo" src="/assets/venues/meteora.svg" alt="Meteora"></button><button data-v="float" class="vbtn" title="Float" aria-label="Float"><img class="vlogo" src="/assets/venues/float.png" alt="Float"></button><button data-v="elysium" class="vbtn" title="Elysium (Montra)" aria-label="Elysium"><img class="vlogo" src="/assets/venues/elysium.svg" alt="Elysium"></button></div></div>
               <div class="fl" data-only="pump">Paired with<div class="seg" id="pair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TOKEN">Any token</button><button data-v="COIN">A pump.fun coin</button></div>
                 <input class="in mono" id="qc" placeholder="that coin's CA" spellcheck="false" hidden>
                 <div class="tp" id="tp" hidden><div class="tbar"><input class="in" id="tq" placeholder="search stocks, pre-IPO, crypto · Tesla, SpaceX, WIF…" spellcheck="false"><div class="seg" id="tk"><span class="thumb"></span><button data-v="All" class="on">All</button><button data-v="Stocks">Stocks</button><button data-v="Pre-IPO">Pre-IPO</button><button data-v="Crypto">Crypto</button></div></div>
@@ -540,6 +540,8 @@ body.pc-on { overflow: hidden; }
                 </div></div>
               <div class="fl" data-only="float" hidden>Paired with<div class="seg" id="fpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="USDC">USDC</button><button data-v="HYPE">HYPE</button></div><p class="hint" id="fpairNote"></p></div>
               <div class="fl" data-only="float" hidden>Trading fee<p class="hint">2.5% on every trade, Float's top tier. Float splits it: 5% to the creator, 15% to holders, 35% to traders, 35% buys and burns FLOAT, 10% to Float.</p></div>
+              <div class="fl" data-only="elysium" hidden>Trading fee<div class="seg" id="efee" style="justify-self:start"><span class="thumb"></span><button data-v="1" class="on">1%</button><button data-v="2">2%</button><button data-v="3">3%</button><button data-v="5">5%</button></div><p class="hint" id="efeeNote"></p></div>
+              <div class="fl" data-only="elysium" hidden>Wallet<p class="hint">Launches on Montra, Elysium's biggest launchpad, from an EVM wallet (Rabby or MetaMask) holding HYPE on Elysium. dzz adds the network to the wallet if it is missing. Custom address endings are Solana only for now.</p></div>
               <div class="row2">
                 <label class="fl" style="width:180px"><span>Dev buy, <span id="unit">SOL</span></span><input class="in mono" id="buy" type="number" min="0" step="0.01" value="0"></label>
                 <p class="hint" id="buyNote" style="flex:1;min-width:200px;padding-top:26px">0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.</p>
@@ -682,7 +684,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js"></script>
+<script src="/assets/launcher.js?v=solclaim"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -931,6 +933,12 @@ const FLOAT_JS = '/assets/float.js'
 let floatLib = null, fPair = 'SOL'
 const floatL = () => (floatLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = FLOAT_JS; t.onload = () => ok(window.FloatLaunch); t.onerror = () => { floatLib = null; no(new Error('the Float launcher did not load, try again')) }; document.head.append(t) }))
 const F_PAIR_NOTE = { SOL: 'Priced in SOL.', USDC: 'Priced in USDC. Every trade’s fees are paid in USDC. Buyers pay in USDC, or in SOL through Jupiter.', HYPE: 'Priced in HYPE, Hyperliquid’s token on Solana. Every trade’s fees are paid in HYPE. Buyers pay in HYPE, or in SOL through Jupiter.' }
+// Elysium: Montra's launch contract, from an EVM wallet (assets/elysium.js = window.ElysiumLaunch)
+const ELY_JS = '/assets/elysium.js?v=1'
+let elyLib = null, eFee = 1
+const elyL = () => (elyLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = ELY_JS; t.onload = () => ok(window.ElysiumLaunch); t.onerror = () => { elyLib = null; no(new Error('the Elysium launcher did not load, try again')) }; document.head.append(t) }))
+const E_FEE_AFTER = { 1: 1, 2: 1.1, 3: 1.3, 5: 1.8 }
+const eNotes = () => { $('efeeNote').textContent = `${eFee}% on every buy and sell, paid in HYPE (${E_FEE_AFTER[eFee]}% after the coin graduates). Montra keeps 0.4%; the rest is yours, about ${(eFee - 0.4).toFixed(1)}% of volume. Claim it any time under Creator fees.` }
 const fWallet = () => $('splits').children[0]?.querySelector('input')?.value.trim() || ''   // on Float the one split row is the wallet the creator share goes to
 const fNotes = () => {
   $('fpairNote').textContent = F_PAIR_NOTE[fPair] + ' A ticker can be used once on Float.'
@@ -950,23 +958,25 @@ const mNotes = () => {
   $('msnipeNote').textContent = mSnipe ? `For the first 2 minutes the fee starts at 50% and falls to ${mFee / 100}%. Your dev buy pays the normal fee.` : `Every trade pays ${mFee / 100}% from the first second.`
 }
 function setVenue(v) {
-  venue = v; const met = v === 'meteora', flo = v === 'float'
+  venue = v; const met = v === 'meteora', flo = v === 'float', ely = v === 'elysium'
   document.querySelectorAll('[data-only]').forEach((d) => { d.hidden = d.dataset.only !== v })
-  $('splitNote').textContent = met ? 'optional · one wallet on Meteora · it claims its own share' : flo ? 'optional · the wallet that gets the creator share · empty means your wallet' : 'optional · written on chain at launch · the rest is yours'
+  $('splitNote').textContent = ely ? 'optional · Elysium (0x…) wallets and their % · written on chain at launch · the rest is yours' : met ? 'optional · one wallet on Meteora · it claims its own share' : flo ? 'optional · the wallet that gets the creator share · empty means your wallet' : 'optional · written on chain at launch · the rest is yours'
   if (met || flo) [...$('splits').children].slice(1).forEach((d) => d.remove())
   if (met) { meteora().catch((e) => note(e.message, true)); mNotes(); mCheck() }
   $('addSplit').hidden = (met || flo) && $('splits').children.length > 0
   $('splits').classList.toggle('one', flo)              // Float pays the whole creator share to one wallet: no % to type
   $('buyNote').textContent = met ? '0 means no dev buy. It lands in the same transaction as the pool, so nobody can buy before you.' : '0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.'
   if (flo) { floatL().catch((e) => note(e.message, true)); fNotes() }
-  if (v === 'pump') pairUi(); else $('unit').textContent = 'SOL'
-  document.querySelector('.timeline [data-k="live"]').textContent = met ? 'Live on Meteora' : flo ? 'Live on Float' : 'Live on pump.fun'
+  if (ely) { elyL().catch((e) => note(e.message, true)); eNotes(); $('buyNote').textContent = '0 means no dev buy. It lands in the same transaction as the coin and its pool, so nobody can buy before you.' }
+  if (v === 'pump') pairUi(); else $('unit').textContent = ely ? 'HYPE' : 'SOL'
+  document.querySelector('.timeline [data-k="live"]').textContent = ely ? 'Live on Elysium' : met ? 'Live on Meteora' : flo ? 'Live on Float' : 'Live on pump.fun'
   if (st) render(st)
   requestAnimationFrame(() => dispatchEvent(new Event('resize'))); lowCheck(); summary()
 }
 if (METEORA_JS) {
   $('venueRow').hidden = false
   seg('venue', setVenue)
+  seg('efee', (v) => { eFee = +v; eNotes(); summary() })
   seg('mfee', (v) => { mFee = +v; mNotes(); summary(); mCheck() })
   seg('mgrad', (v) => { mGrad = +v; mNotes(); summary(); mCheck() })
   seg('msnipe', (v) => { mSnipe = v === '1'; mNotes(); summary(); mCheck() })
@@ -1192,7 +1202,7 @@ async function balance() {
 }
 setInterval(balance, 20000)
 // what this launch needs: account rent (measured: SOL pair 0.0055, HYPE 0.0070, a fee split +0.0059), fees, a margin, the dev buy
-const needSol = () => { if (venue === 'float') { const b = fPair === 'SOL' ? +$('buy').value || 0 : 0; return 0.0235 + 0.002 + (b > 0 ? b + 0.0045 : 0) } if (venue === 'meteora') { const b = +$('buy').value || 0; return (mShared && !splits().length ? 0.0105 : 0.017) + (b > 0 ? 0.003 + b + (mQuote() ? 0.0045 : 0) : 0) } const buy = +$('buy').value || 0, tokSol = pair === 'TOKEN' && tokenPick && solUsd ? tokenPick.price / solUsd : 0; return (pair === 'HYPE' ? 0.0071 : pair === 'TOKEN' ? 0.0078 : 0.0056) + (splits().length ? 0.0060 : 0) + 0.0012 + 0.001 + (pair === 'SOL' ? buy : pair === 'HYPE' ? buy * 0.95 : pair === 'TOKEN' ? buy * tokSol * 1.01 : 0) }
+const needSol = () => { if (venue === 'elysium') return 0; if (venue === 'float') { const b = fPair === 'SOL' ? +$('buy').value || 0 : 0; return 0.0235 + 0.002 + (b > 0 ? b + 0.0045 : 0) } if (venue === 'meteora') { const b = +$('buy').value || 0; return (mShared && !splits().length ? 0.0105 : 0.017) + (b > 0 ? 0.003 + b + (mQuote() ? 0.0045 : 0) : 0) } const buy = +$('buy').value || 0, tokSol = pair === 'TOKEN' && tokenPick && solUsd ? tokenPick.price / solUsd : 0; return (pair === 'HYPE' ? 0.0071 : pair === 'TOKEN' ? 0.0078 : 0.0056) + (splits().length ? 0.0060 : 0) + 0.0012 + 0.001 + (pair === 'SOL' ? buy : pair === 'HYPE' ? buy * 0.95 : pair === 'TOKEN' ? buy * tokSol * 1.01 : 0) }
 // running out of SOL is its own, plainly named error: a banner with what the launch needs and what the wallet has
 const SHORT_RE = /"Custom":1}|insufficient (funds|lamports)|InsufficientFunds|no record of a prior credit|AccountNotFound|ResultWithNegativeLamports/i
 function showShort(need, have) {
@@ -1207,6 +1217,7 @@ function lowCheck() {                                   // live: the pill and th
 }
 const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
+const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
 function check() {
   if (!$('name').value.trim() || !$('sym').value.trim() || !pic64) return 'a picture, a name and a ticker first'
   const sp = splits(), buy = +$('buy').value || 0
@@ -1214,6 +1225,12 @@ function check() {
     if (mPair === 'ANY' && !anyQ) return anyErr && !/checking/.test(anyErr) ? anyErr : 'paste the mint address of the token to pair with'
     if (sp[0] && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(sp[0].address)) return 'that fee wallet is not a Solana address'
     if (sp[0] && (sp[0].shareBps % 100 || sp[0].shareBps > 10000)) return 'the fee wallet takes a whole percent, 1 to 100'
+    return
+  }
+  if (venue === 'elysium') {
+    for (const x of sp) { if (!/^0x[0-9a-fA-F]{40}$/.test(x.address)) return 'a fee split wallet on Elysium is a 0x… address'; if (!(x.shareBps > 0)) return 'give each fee split wallet a %' }
+    if (sp.reduce((a, x) => a + x.shareBps, 0) > 10000) return 'the fee split adds up to more than 100%'
+    if (!/^[A-Za-z0-9]{1,10}$/.test(symbol())) return 'tickers are 1 to 10 letters or digits'
     return
   }
   if (venue === 'float') {
@@ -1241,7 +1258,35 @@ hold.addEventListener('pointerdown', holdDown); hold.addEventListener('pointerup
 hold.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdDown(e) }); hold.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') holdUp() })
 const pumpLaunch = async (o, prog) => { if (!st?.selected) { note('finding a normal …pump address'); setTimeout(poll, 300) }; const mint = await L.mintFor(); return PumpLaunch.launch({ ...o, mint, signMint: (msg) => L.sign(mint, msg) }, prog) }
 const meteoraMint = () => { const mint = st?.selected; return mint ? { mint, signMint: (msg) => L.sign(mint, msg) } : {} }
+async function launchEly() {
+  const name = $('name').value.trim(), sym = symbol(); let cur = 'meta'
+  ;['meta', 'sign', 'live'].forEach((k) => step(k)); $('done').innerHTML = ''
+  try {
+    const me = await window.DzzAuth?.me().catch(() => null)
+    if (!me) { location.href = '/login?next=' + encodeURIComponent('/app#launch'); throw new Error('Sign in with Discord, X or your wallet to launch.') }
+    const E = await elyL(); note('connecting your EVM wallet…'); await E.connect()
+    step('meta', 'run')
+    const prog = (t) => {
+      note(t)
+      if (/approve/i.test(t) && cur === 'meta') { step('meta', 'ok'); step((cur = 'sign'), 'run'); S.soft() }
+      if (/send/i.test(t) && cur !== 'live') { step('meta', 'ok'); step('sign', 'ok'); step((cur = 'live'), 'run'); S.soft() }
+    }
+    const r = await E.launch({ name, symbol: sym, image: pic64, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value, fee: eFee, buy: +$('buy').value || 0, split: splits() }, prog)
+    ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched()
+    L.launched(r.token, r.hash, { name, symbol: sym, image: r.image, venue: 'elysium', pool: r.poolId, splitter: r.splitter || '', creator: r.creator })
+    $('done').innerHTML = `<div class="done"><div class="t">$${esc(sym)} is live on Elysium.</div><code>${esc(r.token)}</code>
+      <a href="https://dexscreener.com/elysium/${esc(r.token)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="#" id="copyCa">Copy CA</a><a href="#" id="copyTx">Copy transaction</a></div>
+      <p class="hint" style="margin-top:12px">Trading fees build up in HYPE. Claim them under <a class="link" href="#fees">Creator fees</a> with this wallet (${esc(r.creator.slice(0, 6))}…${esc(r.creator.slice(-4))}).</p>`
+    $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.token); e.target.textContent = 'Copied' }
+    $('copyTx').onclick = async (e) => { e.preventDefault(); await copyText(r.hash); e.target.textContent = 'Copied' }
+  } catch (e) {
+    let m = String(e?.message || e); step(cur, 'no')
+    if (/User rejected|rejected the request|denied/i.test(m)) m = 'cancelled in the wallet; nothing was sent'
+    note(m.slice(0, 260), true)
+  }
+}
 async function launch() {
+  if (venue === 'elysium') { busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'; await launchEly(); busy = false; hold.disabled = false; hold.classList.remove('busy', 'full'); hold.classList.add('back'); hold.style.setProperty('--h', 0); $('holdTxt').textContent = 'Hold to launch'; return }
   busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'
   const name = $('name').value.trim(), symbol = $('sym').value.trim(), sp = splits()
   ;['meta', 'sign', 'live'].forEach((k) => step(k)); $('done').innerHTML = ''; let cur = 'meta'
@@ -1291,7 +1336,9 @@ async function launch() {
 }
 
 // my coins: launched from this browser, plus every coin from the wallets on your account
-var histRow = (h) => `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div>${h.venue === 'meteora' || h.venue === 'float' ? `<a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://jup.ag/tokens/${esc(h.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(h.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(h.pool || h.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://solscan.io/tx/${esc(h.signature)}" target="_blank" rel="noopener">tx ↗</a></div></div>`
+var histRow = (h) => h.venue === 'elysium'
+  ? `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div><a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://dexscreener.com/elysium/${esc(h.mint)}" target="_blank" rel="noopener">DexScreener ↗</a></div></div>`
+  : `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div>${h.venue === 'meteora' || h.venue === 'float' ? `<a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://jup.ag/tokens/${esc(h.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(h.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(h.pool || h.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://solscan.io/tx/${esc(h.signature)}" target="_blank" rel="noopener">tx ↗</a></div></div>`
 function drawHist() {
   if (!histRow) return                       // called by the first render before this part of the script has run: the next render draws it
   const seen = new Set(), list = []
@@ -1826,16 +1873,35 @@ summary(); stats()
     }
     // pump.fun coins paired with another token: their creator fees wait in that token inside the curve (newest 12, read live)
     const pumps = []; for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev))]) if (!c.venue && !seen.has(c.mint)) { seen.add(c.mint); pumps.push(c) }
+    // Elysium coins launched in this browser: fees wait in HYPE in Montra's hook, only the launching wallet can claim
+    const elys = mine.filter((h) => h.venue === 'elysium' && h.pool && !seen.has(h.mint))
+    if (elys.length) { elys.forEach((h) => seen.add(h.mint)); try { const E = await elyL(); const rows = await Promise.all(elys.map(async (h) => ({ ...h, venue: 'ely', waiting: h.splitter ? null : await E.feesOf({ poolId: h.pool, creator: h.creator }) }))); list.push(...rows) } catch {} }
     draw(); if (pumps.length) say('Checking your pump.fun coins for fees paired in a token…')
     const qs = await Promise.all(pumps.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12).map((c) => PumpLaunch.quoteFeesOf(c.mint).then((q) => ({ c, q })).catch(() => null)))
     const found = qs.filter((x) => x && !x.q.sol).map((x) => ({ ...x.c, venue: 'pumpq', q: x.q })).sort((a, b) => b.q.waiting - a.q.waiting)
+    // paired with SOL: pump.fun keeps one fee vault per launch wallet, so one row per wallet; a coin with a fee split pays out on its own
+    const byDev = new Map(), splits = []
+    for (const x of qs) { if (!x || !x.q.sol || !x.c.dev) continue; if (x.q.creator !== x.c.dev) splits.push(x.c); else { if (!byDev.has(x.c.dev)) byDev.set(x.c.dev, []); byDev.get(x.c.dev).push(x.c) } }
+    const solRows = (await Promise.all([
+      ...[...byDev].map(([dev, cs]) => PumpLaunch.solFeesOf(dev).then((v) => ({ ...cs[0], venue: 'pumpsol', dev, coins: cs, v })).catch(() => null)),
+      ...splits.map((c) => PumpLaunch.solFeesOf(c.dev, c.mint).then((v) => ({ ...c, venue: 'pumpsol', coins: [c], v, split: true })).catch(() => null))])).filter(Boolean)
+    found.push(...solRows)
     // every coin, paired or not, in one list ordered by when it launched (newest first)
     list.push(...found); list.sort((a, b) => (b.fee?.born || b.at || 0) - (a.fee?.born || a.at || 0))
-    draw(); if (pumps.length) say(found.length ? `Found ${found.length} pump.fun coin${found.length > 1 ? 's' : ''} paired with a token. Connect the wallet that launched it and press Claim.` : 'Connect the wallet that launched the coin to claim.')
+    draw(); if (pumps.length) say(found.length ? 'Connect the wallet that launched the coin and press Claim. On pump.fun one claim collects every coin that wallet launched.' : 'Connect the wallet that launched the coin to claim.')
   }
   function draw() {
     $('claimRows').innerHTML = list.length ? list.map((c, i) => {
       const w = c.fee?.waiting, F = window.DzzFig, born = c.fee?.born || c.at, lastC = (c.fee?.claims || []).find((k) => k.at)
+      if (c.venue === 'ely') { const none = c.waiting != null && !(c.waiting > 0)
+        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who"><img class="vlogo" src="/assets/venues/elysium.svg" alt=""> Elysium · ${c.splitter ? 'fee split: paid out to every wallet in it' : 'claim with ' + short(c.creator)}</span></div></div>
+        <div class="amt"><span class="solv">${c.waiting == null ? '—' : c.waiting.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' HYPE'}</span><small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">${c.splitter ? 'Pay out' : 'Claim'}</button>`}</div>`
+      }
+      if (c.venue === 'pumpsol') { const v = c.v, none = !((c.split ? v.split?.can && v.split.waiting : v.vault) > 0), n = c.coins.length
+        const title = n > 1 ? `${n} pump.fun coins <small>${c.coins.slice(0, 4).map((x) => '$' + esc(x.symbol)).join(' ')}${n > 4 ? ' …' : ''}</small>` : `${esc(c.name)} <small>$${esc(c.symbol)}</small>`
+        const sub = c.split ? (v.split?.can ? 'fee split: shared out to every wallet in the split' : `fee split: pump.fun shares it out from ${(v.split?.min || 0).toFixed(4)} SOL`) : 'one claim collects every coin from this wallet'
+        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${title}</b><span class="who">pump.fun · paired with SOL · from ${short(c.dev)} · ${sub}</span></div></div>
+        <div class="amt">${window.DzzFig.sol(c.split ? (v.split?.waiting || 0) : v.vault)}<small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
       if (c.venue === 'pumpq') { const q = c.q, none = !(q.waiting > 0)
         return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">pump.fun · paired with ${esc(q.unit)} · from ${short(c.dev)}</span></div></div>
         <div class="amt"><span class="solv">${q.waiting.toLocaleString('en-US', { maximumFractionDigits: q.waiting < 10 ? 4 : 0 })} ${esc(q.unit)}</span><small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
@@ -1848,7 +1914,26 @@ summary(); stats()
     const c = list[+b.dataset.i]; if (!c || b.disabled) return
     b.disabled = true; const label = (t) => (b.textContent = t)
     try {
+      if (c.venue === 'ely') {                       // Elysium: Montra's hook pays the launching wallet (or the coin's splitter pays everyone)
+        const E = await elyL(); label('Connecting…'); const a = await E.connect()
+        if (!c.splitter && a.toLowerCase() !== String(c.creator || '').toLowerCase()) { say(`These fees belong to ${short(c.creator)}, and your wallet is on ${short(a)}. Switch to ${short(c.creator)} in your wallet, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
+        const r = await E.claim({ poolId: c.pool, splitter: c.splitter }, (k, x) => { if (k === 'approve') { label('Approve…'); if (x) say(`Approve the claim of ${x.toFixed(4)} HYPE in your wallet.`) } if (k === 'sent') label('Confirming…') })
+        label('Claimed ✓'); b.classList.remove('acc'); say(c.splitter ? 'Paid out to every wallet in the split.' : `Claimed ${r.amount.toFixed(4)} HYPE into ${short(a)}.`); c.waiting = 0; setTimeout(draw, 1500); return
+      }
       label('Connecting…'); await connect()
+      if (c.venue === 'pumpsol') {                   // pump.fun, paired with SOL: collect the wallet's vault (sharing out a fee split first)
+        const pw = (privGet()?.wallets || []).find((w) => w.publicKey === c.dev)
+        if (!pw && c.dev && sol !== c.dev) { say(`These fees belong to ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
+        label('Reading…')
+        const r = await PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, (k, x) => {
+          if (k === 'approve') { label(pw ? 'Claiming…' : 'Approve…'); say(pw ? `Claiming ${x.toFixed(4)} SOL with the coin's private launch wallet.` : `Approve the claim of ${x.toFixed(4)} SOL in your wallet.`) }
+          if (k === 'sending') label('Sending…')
+          if (k === 'sent') { label('Confirming…'); $('claimMsg').innerHTML = `Sent. Confirming on Solana… <a class="link" href="https://solscan.io/tx/${esc(x)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = '' }
+        })
+        label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${r.amount.toFixed(4)} SOL into ${short(pw ? pw.publicKey : sol)}. <a class="link" href="https://solscan.io/tx/${esc(r.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
+        window.dzzToast?.(`Claimed ${r.amount.toFixed(4)} SOL`); S.click(); balance(); c.v.vault = 0; c.v.waiting = 0; if (c.v.split) c.v.split.waiting = 0; setTimeout(draw, 1500)
+        fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); return
+      }
       if (c.venue === 'pumpq') {                     // pump.fun, paired with a token: sweep the curve's fees and collect them in one transaction
         if (c.dev && sol !== c.dev) { say(`${c.symbol} was launched from ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
         label('Reading…')
@@ -1891,7 +1976,10 @@ summary(); stats()
     if (!c) return say('That coin is not on the dzz list. Only coins launched with dzz can be claimed here.', true)
     if (c.venue !== 'meteora' && c.venue !== 'float') {
       let q = null; try { q = await PumpLaunch.quoteFeesOf(ca) } catch {}
-      if (!q || q.sol) return say(`${c.symbol} is a pump.fun coin paired with SOL: claim it on pump.fun, from your profile's Creator rewards.`, true)
+      if (!q) return say('Could not read that coin on pump.fun.', true)
+      if (q.sol) { const split = q.creator !== c.dev, v = await PumpLaunch.solFeesOf(c.dev, split ? ca : undefined).catch(() => null); if (!v) return say('Could not read the fees for that coin.', true)
+        if (!list.some((x) => x.venue === 'pumpsol' && (split ? x.mint === ca : !x.split && x.dev === c.dev))) { list.unshift({ ...c, venue: 'pumpsol', coins: [c], v, split }); draw() }
+        return say(`${c.symbol} added: ${(split ? v.split?.waiting || 0 : v.vault).toFixed(4)} SOL waiting. Press Claim with ${short(c.dev)} connected.`) }
       if (!list.some((x) => x.mint === ca)) { list.unshift({ ...c, venue: 'pumpq', q }); draw() }
       return say(`${c.symbol} added: ${q.waiting.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${q.unit} waiting. Press Claim with ${short(c.dev)} connected.`)
     }
