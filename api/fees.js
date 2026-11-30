@@ -327,8 +327,9 @@ async function readAll(budget) {
   const met = coins.filter((c) => c.venue === 'meteora' && c.pool), flo = coins.filter((c) => c.venue === 'float'), pump = coins.filter((c) => c.venue !== 'meteora' && c.venue !== 'float')
   const [m, f, p] = await Promise.all([met.length ? meteoraRows(met) : [], flo.length ? floatRows(flo).catch(() => flo.map((c) => ({ ...base(c), note: 'could not read this coin on Float' }))) : [], pump.length ? pumpRows(pump) : { rows: [], reading: false }])
   const rows = [...m, ...f, ...p.rows]
-  const histReading = await history(coins, rows).catch(() => { for (const r of rows) delete r.vault; return true })
-  const snap = { coins: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, at: Date.now() }
+  let histError
+  const histReading = await history(coins, rows).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
+  const snap = { coins: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, ...(histError ? { histError } : {}), at: Date.now() }
   await save(SNAP, snap); return snap
 }
 
