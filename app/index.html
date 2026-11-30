@@ -190,6 +190,12 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .crow .amt { text-align: right; } .crow .amt .solv { font-size: 17px; } .crow .amt small { display: block; font: 400 11.5px var(--mono); color: var(--t3); margin-top: 5px; white-space: nowrap; }
 .crow .btn { min-width: 108px; } .crow .btn.acc[disabled] { opacity: .5; }
 .crow .who { font: 400 11.5px var(--mono); color: var(--t3); }
+.wrow { grid-template-columns: minmax(0, 1fr) auto auto; }
+.wrow .ph.sol { background: linear-gradient(135deg, #9945ff, #14f195); color: #fff; } .wrow .ph.ely { background: linear-gradient(135deg, #0d1715, #4fd6b6); color: #fff; }
+.wact { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 430px; }
+.wfund { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 0 2px; }
+.wfund .in { width: 130px; } .wtag { font: 500 11px var(--mono); padding: 2px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; }
+.wtag.fresh { background: color-mix(in srgb, var(--ok, #3ddc97) 16%, transparent); color: var(--ok, #3ddc97); } .wtag.used { background: color-mix(in srgb, var(--t3) 18%, transparent); color: var(--t3); }
 .crow .nothing { min-width: 108px; text-align: center; font: 400 12.5px var(--ui); color: var(--t3); }
 .claim-any { display: flex; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .claim-any .in { flex: 1; }
@@ -428,6 +434,7 @@ body.pc-on { overflow: hidden; }
     <a class="mark" href="/about"><span class="logo" role="img" aria-label="dzz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z"/></svg><b>dzz</b></span></a>
     <a class="nv" href="#dashboard" data-view="dashboard"><svg class="ic"><use href="/assets/icons.svg#chart"/></svg>Dashboard</a>
     <a class="nv" href="#launch" data-view="launch"><svg class="ic"><use href="/assets/icons.svg#launch"/></svg>Launch</a>
+    <a class="nv" href="#wallets" data-view="wallets"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 9.5h18M16 14h2"/></svg>Wallets<span class="cnt" id="navWallets"></span></a>
     <a class="nv" href="#coins" data-view="coins"><svg class="ic"><use href="/assets/icons.svg#coins"/></svg>My coins<span class="cnt" id="navCoins"></span></a>
     <a class="nv" href="#fees" data-view="fees"><svg class="ic"><use href="/assets/icons.svg#fees"/></svg>Creator fees</a>
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
@@ -547,6 +554,7 @@ body.pc-on { overflow: hidden; }
                 <div class="row2" id="eFundRow" style="gap:8px;align-items:center;flex-wrap:wrap"><input class="in mono" id="eAmt" type="number" min="0" step="0.01" placeholder="SOL" style="width:130px"><button class="ghost" id="eFund" style="font-weight:600">Fund with Phantom</button><span class="hint" id="eQuote"></span></div>
                 <p class="hint" id="eNote"></p>
                 <p class="hint low"><a href="#" class="link" id="eKey">Copy wallet key</a> (back it up: it holds your HYPE and claims your fees) · <a href="#" class="link" id="eOut">Send HYPE out</a> · <a href="#" class="link" id="eExt">Use Rabby / MetaMask instead</a></p></div>
+              <div class="fl" id="fromRow">Launch from<select class="in" id="fromSel" style="max-width:460px"></select><p class="hint" id="fromNote"></p></div>
               <div class="row2">
                 <label class="fl" style="width:180px"><span>Dev buy, <span id="unit">SOL</span></span><input class="in mono" id="buy" type="number" min="0" step="0.01" value="0"></label>
                 <p class="hint" id="buyNote" style="flex:1;min-width:200px;padding-top:26px">0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.</p>
@@ -592,6 +600,14 @@ body.pc-on { overflow: hidden; }
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
         <p class="hint" id="claimMsg" style="margin-top:12px">Connect the wallet that launched the coin to claim. On Float anyone can press Claim: the fees always go to the coin's fee wallet. pump.fun coins paired with a token are claimed here too; pump.fun coins paired with SOL are claimed on pump.fun: your profile, Creator rewards.</p>
       </div>
+    </section>
+
+    <!-- WALLETS -->
+    <section class="view" data-view="wallets" hidden>
+      <div class="vh"><div><h2>Wallets</h2><p>Fresh wallets for your launches, kept in this browser. Fund them from Phantom, publicly or privately, then launch from any of them.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="wNewSol" type="button">+ Solana wallet</button><button class="btn" id="wNewEly" type="button">+ Elysium wallet</button></div></div>
+      <div class="card"><div class="card-h"><h3>Your wallets</h3><span class="sub" id="wSub"></span><span class="end"><button class="btn sm" id="wReload" type="button">Refresh</button></span></div>
+        <div id="wRows"><div class="lempty">reading…</div></div>
+        <p class="hint" id="wMsg" style="margin-top:12px">Keys stay in this browser only. Copy each key when you make the wallet and keep it safe: it is the only way back to the wallet's funds and to its coins' fees.</p></div>
     </section>
 
     <!-- HISTORY -->
@@ -689,7 +705,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js?v=solclaim"></script>
+<script src="/assets/launcher.js?v=local1"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -941,13 +957,51 @@ const F_PAIR_NOTE = { SOL: 'Priced in SOL.', USDC: 'Priced in USDC. Every trade�
 // Elysium: Montra's launch contract, from an EVM wallet (assets/elysium.js = window.ElysiumLaunch)
 const ELY_JS = '/assets/elysium.js?v=4'
 let elyLib = null, eFee = 1, elyBal = null
-const EKEY = 'dzz-elysium', EMODE = 'dzz-elysium-mode'
+const EKEY = 'dzz-elysium', EMODE = 'dzz-elysium-mode', ELIST = 'dzz-ely-wallets', FROM = 'dzz-from'
+// Elysium wallets kept in this browser, newest first (the single wallet of the first version is moved in)
+function elyList() {
+  let l = []; try { l = JSON.parse(localStorage.getItem(ELIST) || '[]') } catch {}
+  if (!l.length) { try { const one = JSON.parse(localStorage.getItem(EKEY) || 'null'); if (one?.pk) { l = [one]; localStorage.setItem(ELIST, JSON.stringify(l)) } } catch {} }
+  return l
+}
+const elySave = (l) => { try { localStorage.setItem(ELIST, JSON.stringify(l)) } catch {} }
+const fromGet = () => { try { return JSON.parse(localStorage.getItem(FROM) || '{}') } catch { return {} } }
+const fromSet = (k, v) => { const o = fromGet(); o[k] = v; try { localStorage.setItem(FROM, JSON.stringify(o)) } catch {} }
+const WALLETS_JS = '/assets/wallets.js?v=1'
+let walLib = null
+const walL = () => (walLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = WALLETS_JS; t.onload = () => ok(window.DzzWallets); t.onerror = () => { walLib = null; no(new Error('the wallet tools did not load, try again')) }; document.head.append(t) }))
+const solWallets = () => (privGet()?.wallets || []).filter((w) => !w.bridge)
+const shortA = (a) => a.slice(0, 4) + '…' + a.slice(-4)
+const wAgo = (t) => { const s = (Date.now() - (t || 0)) / 1000; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago' }
+// "Launch from": Phantom or a dzz wallet on Solana venues; a dzz Elysium wallet or Rabby / MetaMask on Elysium; Float signs with Phantom only
+const fromBal = {}
+async function fromFill() {
+  const sel = $('fromSel'); if (!sel) return
+  const ely = venue === 'elysium', flo = venue === 'float', key = ely ? 'ely' : 'sol', saved = fromGet()[key]
+  let opts = []
+  if (ely) { opts = elyList().map((w) => ({ v: 'ely:' + w.address, t: 'dzz wallet ' + w.address.slice(0, 6) + '…' + w.address.slice(-4), used: w.used, at: w.at, a: w.address, unit: 'HYPE' })); opts.push({ v: 'ext', t: 'Rabby / MetaMask' }) }
+  else { opts = [{ v: 'phantom', t: 'Phantom' + (sol ? ' ' + shortA(sol) : ' (connects when you launch)') }]; if (!flo) opts.push(...solWallets().map((w) => ({ v: 'sol:' + w.publicKey, t: 'dzz wallet ' + shortA(w.publicKey), used: w.used, at: w.at, a: w.publicKey, unit: 'SOL' }))) }
+  const fresh = opts.filter((o) => o.a && !o.used).sort((x, y) => (y.at || 0) - (x.at || 0))
+  const pick = opts.some((o) => o.v === saved) ? saved : ely ? (fresh[0] || opts[0]).v : (fresh.find((o) => fromBal[o.a] > 0) || opts[0]).v
+  sel.innerHTML = opts.map((o) => `<option value="${o.v}"${o.v === pick ? ' selected' : ''}>${esc(o.t)}${o.a ? ' · ' + (fromBal[o.a] != null ? fromBal[o.a].toFixed(4) + ' ' + o.unit : '…') + (o.used ? ' · used' : ' · fresh') : ''}</option>`).join('')
+  $('fromNote').textContent = flo ? 'Float launches sign with Phantom.' : ely ? 'Make, fund and copy keys for Elysium wallets under Wallets. The newest fresh one is picked for you.' : 'Make and fund fresh wallets under Wallets. A launch from a dzz wallet is signed in this page, and its key claims the fees.'
+  fromSet(key, sel.value)
+  // balances, then redraw once
+  const need = opts.filter((o) => o.a && fromBal[o.a] == null); if (need.length && !fromFill.busy) { fromFill.busy = true
+    try { const [W, E] = await Promise.all([ely ? null : walL(), ely ? elyL() : null]); await Promise.all(need.map(async (o) => { try { fromBal[o.a] = ely ? await E.balance(o.a) : await W.solBalance(o.a, st?.settings?.rpc) } catch { fromBal[o.a] = 0 } })) } catch {}
+    fromFill.busy = false; fromFill() }
+  if (ely) eRefresh()
+}
+window.dzzFromFill = fromFill
+// the dzz Solana wallet picked to launch from (null = Phantom)
+const fromWallet = () => { if (venue === 'elysium' || venue === 'float') return null; const v = $('fromSel')?.value || ''; return v.startsWith('sol:') ? solWallets().find((w) => w.publicKey === v.slice(4)) || null : null }
 const E_WHY_LOCAL = "Phantom can't sign on Elysium, so dzz keeps an Elysium wallet for your launches in this browser. Fund it with SOL from Phantom: it arrives as HYPE on Elysium in seconds, through Relay. Launches go to Montra, Elysium's biggest launchpad."
 const E_WHY_EXT = 'Launching from your Rabby or MetaMask wallet: it needs HYPE on Elysium. dzz adds the network to the wallet if it is missing.'
-const eMode = () => { try { return localStorage.getItem(EMODE) || 'local' } catch { return 'local' } }
-async function eWallet() {                       // { pk, address }: the Elysium launch wallet kept in this browser
-  const E = await elyL(); let w = null; try { w = JSON.parse(localStorage.getItem(EKEY) || 'null') } catch {}
-  if (!w?.pk) { const pk = E.newKey(); w = { pk, address: E.addressOf(pk), at: Date.now() }; try { localStorage.setItem(EKEY, JSON.stringify(w)) } catch {} }
+const eMode = () => (($('fromSel')?.value || fromGet().ely || '') === 'ext' ? 'ext' : 'local')
+async function eWallet() {                       // { pk, address }: the picked Elysium wallet (one is made if there is none)
+  const E = await elyL(), l = elyList(), v = ($('fromSel')?.value || fromGet().ely || '').replace(/^ely:/, '')
+  let w = l.find((x) => x.address === v) || l[0]
+  if (!w) { const pk = E.newKey(); w = { pk, address: E.addressOf(pk), at: Date.now() }; l.unshift(w); elySave(l); fromSet('ely', 'ely:' + w.address) }
   return w
 }
 async function eRepair() {
@@ -1000,6 +1054,7 @@ function setVenue(v) {
   $('splits').classList.toggle('one', flo)              // Float pays the whole creator share to one wallet: no % to type
   $('buyNote').textContent = met ? '0 means no dev buy. It lands in the same transaction as the pool, so nobody can buy before you.' : '0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.'
   if (flo) { floatL().catch((e) => note(e.message, true)); fNotes() }
+  setTimeout(fromFill, 0)
   if (ely) { elyL().then(() => eRepair()).then(eRefresh).catch((e) => note(e.message, true)); eNotes(); $('buyNote').textContent = '0 means no dev buy. It lands in the same transaction as the coin and its pool, so nobody can buy before you.' }
   if (v === 'pump') pairUi(); else $('unit').textContent = ely ? 'HYPE' : 'SOL'
   document.querySelector('.timeline [data-k="live"]').textContent = ely ? 'Live on Elysium' : met ? 'Live on Meteora' : flo ? 'Live on Float' : 'Live on pump.fun'
@@ -1031,7 +1086,8 @@ if (METEORA_JS) {
     try { const E = await elyL(), w = await eWallet(); E.useKey(w.pk); $('eNote').textContent = 'Sending…'; const r = await E.send({ to, amount: 'all' }); $('eNote').textContent = 'Sent ' + r.amount.toFixed(4) + ' HYPE.'; eRefresh() }
     catch (err) { $('eNote').textContent = String(err.message || err).slice(0, 200) }
   }
-  $('eExt').onclick = (e) => { e.preventDefault(); try { localStorage.setItem(EMODE, eMode() === 'local' ? 'ext' : 'local') } catch {} eRefresh() }
+  $('eExt').onclick = (e) => { e.preventDefault(); if (eMode() === 'local') fromSet('ely', 'ext'); else { const l = elyList(); fromSet('ely', l[0] ? 'ely:' + l[0].address : '') } fromFill() }
+  $('fromSel').addEventListener('change', () => { fromSet(venue === 'elysium' ? 'ely' : 'sol', $('fromSel').value); if (venue === 'elysium') eRefresh(); summary() })
   seg('mfee', (v) => { mFee = +v; mNotes(); summary(); mCheck() })
   seg('mgrad', (v) => { mGrad = +v; mNotes(); summary(); mCheck() })
   seg('msnipe', (v) => { mSnipe = v === '1'; mNotes(); summary(); mCheck() })
@@ -1248,6 +1304,89 @@ document.addEventListener('click', async (e) => {
   } catch (err) { privSteps(at, true); pnote(darkLib ? darkLib.explain(err) : String(err.message || err), true) }
   $('privFund').disabled = false
 })
+// ---------------------------------------------------------------- Wallets page
+window.DzzWalletsPage = (() => {
+  const msg = (t, bad) => { $('wMsg').textContent = t; $('wMsg').style.color = bad ? '#ff6b5a' : '' }
+  const rows = () => [...solWallets().map((w) => ({ chain: 'sol', a: w.publicKey, at: w.at, used: w.used, mint: w.mint, w })), ...elyList().map((w) => ({ chain: 'ely', a: w.address, at: w.at, used: w.used, mint: w.mint, w }))].sort((x, y) => (y.at || 0) - (x.at || 0))
+  const bal = {}
+  async function balances(list) {
+    const [W, E] = await Promise.all([walL().catch(() => null), elyL().catch(() => null)])
+    await Promise.all(list.map(async (r) => { try { bal[r.a] = r.chain === 'sol' ? await W.solBalance(r.a, st?.settings?.rpc) : await E.balance(r.a) } catch {} })); Object.assign(fromBal, bal)
+  }
+  function row(r) {
+    const unit = r.chain === 'sol' ? 'SOL' : 'HYPE', b = bal[r.a]
+    return `<div class="crow wrow" data-a="${r.a}"><div class="coinc"><span class="ph ${r.chain}">${r.chain === 'sol' ? 'S' : 'E'}</span><div style="min-width:0"><b>${r.chain === 'sol' ? 'Solana' : 'Elysium'} wallet<span class="wtag ${r.used ? 'used' : 'fresh'}">${r.used ? 'used' : 'fresh'}</span></b><span class="who"><code>${r.chain === 'sol' ? shortA(r.a) : r.a.slice(0, 6) + '…' + r.a.slice(-4)}</code> · made ${wAgo(r.at)}${r.mint ? ' · launched <code>' + shortA(r.mint) + '</code>' : ''}</span></div></div>
+      <div class="amt"><span class="solv">${b == null ? '…' : b.toFixed(4)} ${unit}</span><small>balance</small></div>
+      <div class="wact"><button class="btn sm" data-w="key">Copy key</button><button class="btn sm" data-w="addr">Copy address</button><button class="btn sm" data-w="fund">Fund</button><button class="btn sm" data-w="priv">Fund privately</button><button class="btn sm acc" data-w="use">Launch from it</button><button class="btn sm" data-w="out">Send out</button></div>
+      <div class="wfund" hidden><input class="in mono" type="number" min="0" step="0.01" placeholder="SOL"><button class="btn sm acc" data-w="go">Send</button><span class="hint wq"></span></div></div>`
+  }
+  async function draw() {
+    const list = rows(); $('navWallets').textContent = list.length || ''
+    $('wSub').textContent = list.length ? `${list.length} wallet${list.length > 1 ? 's' : ''} · ${list.filter((r) => !r.used).length} fresh` : ''
+    $('wRows').innerHTML = list.length ? list.map(row).join('') : '<div class="lempty">No wallets yet. Make a Solana or Elysium wallet above: its key is copied the moment it is made.</div>'
+    if (list.length) { await balances(list); $('wRows').innerHTML = list.map(row).join('') }
+  }
+  async function create(chain) {
+    try {
+      let a, key
+      if (chain === 'sol') { const W = await walL(), w = { ...W.newSol(), at: Date.now() }, p = privGet() || { vault: null, wallets: [] }; p.wallets.unshift(w); privSet(p); a = w.publicKey; key = W.keyText(w.secretKey); fromSet('sol', 'sol:' + a) }
+      else { const E = await elyL(), pk = E.newKey(), l = elyList(); a = E.addressOf(pk); l.unshift({ pk, address: a, at: Date.now() }); elySave(l); key = pk; fromSet('ely', 'ely:' + a) }
+      await copyText(key); fromBal[a] = 0
+      msg(`New ${chain === 'sol' ? 'Solana' : 'Elysium'} wallet ${a.slice(0, 6)}…${a.slice(-4)} made, and its key is copied: paste it somewhere safe now. It is picked for your next launch.`)
+      window.dzzToast?.('Wallet made · key copied'); draw()
+    } catch (e) { msg(String(e.message || e), true) }
+  }
+  const find = (a) => rows().find((r) => r.a === a)
+  async function act(r, what, el) {
+    const box = el.closest('.wrow').querySelector('.wfund'), inp = box.querySelector('input'), q = box.querySelector('.wq')
+    if (what === 'key') { const W = r.chain === 'sol' ? await walL() : null; await copyText(r.chain === 'sol' ? W.keyText(r.w.secretKey) : r.w.pk); return msg(r.chain === 'sol' ? 'Key copied. In Phantom: Add account, Import private key, Solana.' : 'Key copied (EVM). It works in Rabby or MetaMask; in Phantom pick Ethereum when importing.') }
+    if (what === 'addr') { await copyText(r.a); return msg('Address copied.') }
+    if (what === 'use') { fromSet(r.chain === 'sol' ? 'sol' : 'ely', (r.chain === 'sol' ? 'sol:' : 'ely:') + r.a); location.hash = '#launch'; if (r.chain === 'ely' && venue !== 'elysium') document.querySelector('#venue [data-v="elysium"]')?.click(); else if (r.chain === 'sol' && (venue === 'elysium' || venue === 'float')) document.querySelector('#venue [data-v="pump"]')?.click(); setTimeout(fromFill, 50); return }
+    if (what === 'fund' || what === 'priv') { box.hidden = false; box.dataset.mode = what; inp.focus(); q.textContent = what === 'priv' ? (r.chain === 'sol' ? 'Paid from your Privacy Rings vault: nothing links it to Phantom.' : 'Paid from your Privacy Rings vault to a throwaway Solana wallet, then to HYPE on Elysium.') : (r.chain === 'sol' ? 'A plain transfer from Phantom.' : 'SOL from Phantom, arrives as HYPE on Elysium (Relay).'); return }
+    if (what === 'out') {
+      const to = (prompt(`Send everything in this wallet to which ${r.chain === 'sol' ? 'Solana' : '0x'} address?`) || '').trim(); if (!to) return
+      try { msg('Sending…'); if (r.chain === 'sol') { const W = await walL(), x = await W.sweepSol({ secret: r.w.secretKey, to, rpc: st?.settings?.rpc }); msg('Sent ' + x.sol.toFixed(4) + ' SOL.') } else { const E = await elyL(); E.useKey(r.w.pk); const x = await E.send({ to, amount: 'all' }); msg('Sent ' + x.amount.toFixed(4) + ' HYPE.') } draw() } catch (e) { msg(String(e.message || e).slice(0, 200), true) }
+      return
+    }
+    if (what === 'go') {
+      const amt = +inp.value, mode = box.dataset.mode; if (!(amt > 0)) return msg('Enter how much SOL to send.', true)
+      el.disabled = true
+      try {
+        if (!sol) await connect()
+        if (mode === 'fund') {
+          if (r.chain === 'sol') { const W = await walL(); await W.sendSol({ wallet: PumpLaunch.wallet(), from: sol, to: r.a, sol: amt, rpc: st?.settings?.rpc }, (t) => msg(t)); msg(`Sent ${amt} SOL to ${shortA(r.a)}.`) }
+          else { const E = await elyL(), x = await E.fund({ solWallet: PumpLaunch.wallet(), owner: sol, sol: amt, to: r.a, rpc: st?.settings?.rpc }, (t) => msg(t)); msg(`About ${x.hype.toFixed(4)} HYPE arrived on Elysium.`) }
+        } else {
+          if (privBlock) { try { const j = await (await fetch('/api/relay')).json(); if (j.key && j.funded) privBlock = '' } catch {} }
+          if (privBlock) throw new Error(privBlock)
+          const D = await dark(), p = privGet() || { vault: null, wallets: [] }; if (!p.vault) { p.vault = D.newSeed(); privSet(p) }
+          const step = (k) => msg(k === 'approve' ? 'Approve the deposit into your vault in Phantom (skipped when the vault already holds SOL).' : k === 'proving' ? 'Paying out of Privacy Rings: building the proof, about 10 to 30 seconds.' : 'Paid.')
+          if (r.chain === 'sol') { await D.fund(p.vault, r.a, String(amt), step, p, () => privSet(p)); msg(`${amt} SOL paid privately to ${shortA(r.a)}.`) }
+          else {
+            // vault -> a throwaway Solana wallet (kept, in case anything is left) -> Relay -> HYPE on Elysium
+            const W = await walL(), E = await elyL(), br = { ...W.newSol(), at: Date.now(), bridge: true }; p.wallets.push(br); privSet(p)
+            await D.fund(p.vault, br.publicKey, String(+(amt + 0.004).toFixed(6)), step, p, () => privSet(p))
+            const x = await E.fund({ solWallet: W.signer(br.secretKey), owner: br.publicKey, sol: amt, to: r.a, rpc: st?.settings?.rpc }, (t) => msg(t.replace('approve sending', 'sending').replace(' in your wallet', '')))
+            msg(`About ${x.hype.toFixed(4)} HYPE arrived on Elysium, paid privately.`)
+          }
+        }
+        inp.value = ''; box.hidden = true; draw()
+      } catch (e) { let m = String(e.message || e); if (/rejected|denied/i.test(m)) m = 'Cancelled in the wallet. Nothing was sent.'; msg(darkLib && /privacy|proof|relayer|ring/i.test(m) ? darkLib.explain(e) : m.slice(0, 220), true) }
+      el.disabled = false
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-w]'); if (!b) return; const a = b.closest('.wrow')?.dataset.a, r = a && find(a); if (!r) return
+    e.preventDefault(); act(r, b.dataset.w, b)
+  })
+  document.addEventListener('input', (e) => {
+    const inp = e.target.closest('.wfund input'); if (!inp) return; const wr = inp.closest('.wrow'), r = find(wr.dataset.a), q = wr.querySelector('.wq'), v = +inp.value
+    if (r?.chain !== 'ely' || !(v > 0)) return; clearTimeout(inp._t)
+    inp._t = setTimeout(async () => { try { const E = await elyL(), x = await E.fundQuote({ owner: sol || '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', sol: v, to: r.a }); if (+inp.value === v) q.textContent = '≈ ' + x.hype.toFixed(4) + ' HYPE on Elysium' } catch {} }, 400)
+  })
+  $('wNewSol').onclick = () => create('sol'); $('wNewEly').onclick = () => create('ely'); $('wReload').onclick = () => draw()
+  return { draw }
+})()
 async function balance() {
   if (!sol || !st) return null
   try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [sol] }) })).json(); bal = r.result.value / 1e9 } catch {}
@@ -1329,7 +1468,8 @@ async function launchEly() {
     }
     const r = await E.launch({ name, symbol: sym, image: pic64, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value, fee: eFee, buy: +$('buy').value || 0, split: splits() }, prog)
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched()
-    L.launched(r.token, r.hash, { name, symbol: sym, image: r.image, venue: 'elysium', pool: r.poolId, splitter: r.splitter || '', creator: r.creator }); eRefresh()
+    L.launched(r.token, r.hash, { name, symbol: sym, image: r.image, venue: 'elysium', pool: r.poolId, splitter: r.splitter || '', creator: r.creator })
+    { const l = elyList(), lw = l.find((x) => x.address.toLowerCase() === String(r.creator || '').toLowerCase()); if (lw) { lw.used = true; lw.mint = r.token; elySave(l) } } fromFill()
     if (!r.token || !r.poolId) { const fx = await E.fromTx(r.hash).catch(() => ({})); r.token ||= fx.token; r.poolId ||= fx.poolId; r.splitter ||= fx.splitter }
     $('done').innerHTML = `<div class="done"><div class="t">$${esc(sym)} is live on Elysium.</div><code>${esc(r.token || 'reading the address… (transaction ' + r.hash + ')')}</code>
       <a href="https://dexscreener.com/elysium/${esc(r.token)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="#" id="copyCa">Copy CA</a><a href="#" id="copyTx">Copy transaction</a></div>
@@ -1352,8 +1492,8 @@ async function launch() {
     // no anonymous launches: you are signed in, and the wallet that launches is on your account (its address shows on the leaderboard)
     const me = await window.DzzAuth?.me().catch(() => null)
     if (!me) { location.href = '/login?next=' + encodeURIComponent('/app#launch'); throw new Error('Sign in with Discord, X or your wallet to launch.') }
-    const priv = venue === 'meteora' && mPriv ? privGet()?.wallets?.[0] : null
-    if (priv?.used) { privInit().catch(() => {}); throw new Error('That launch wallet already launched a coin. A fresh one is ready: fund it with Fund privately, then launch.') }
+    const pick = fromWallet(), priv = pick || (venue === 'meteora' && mPriv ? privGet()?.wallets?.[0] : null)
+    if (!pick && priv?.used) { privInit().catch(() => {}); throw new Error('That launch wallet already launched a coin. A fresh one is ready: fund it with Fund privately, then launch.') }
     if (!priv && typeof sol === 'string' && !me.wallets.includes(sol)) {
       note('Sign once to put this wallet on your account…')
       try { await DzzAuth.linkWallet() } catch (e) { throw new Error(/another|already/i.test(e.message || '') ? 'This wallet is on another dzz account. Sign in with that account to launch from it.' : 'Launching needs this wallet on your account: ' + (e.message || 'the signature was refused')) }
@@ -1378,7 +1518,7 @@ async function launch() {
       ${r.venue === 'meteora' || r.venue === 'float' ? `<a href="https://jup.ag/tokens/${esc(r.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(r.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(r.pool || r.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://dexscreener.com/solana/${esc(r.mint)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="https://solscan.io/tx/${esc(r.signature)}" target="_blank" rel="noopener">Transaction ↗</a><a href="#" id="copyCa">Copy CA</a></div>`
     if (r.venue === 'meteora') $('done').insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:12px">Trading fees wait until you claim them. Press <b>fees</b> on your coin in the Launched list, before or after graduation.</p>')
     if (r.venue === 'float') $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:12px">The creator share of the fees goes to the fee wallet. If it has not arrived, press Claim under <a class="link" href="#fees">Creator fees</a>.</p>${r.buyError ? `<p class="hint low" style="margin-top:8px">The coin is live, but the dev buy did not go through: ${esc(String(r.buyError).slice(0, 160))}. You can buy it on Jupiter.</p>` : ''}`)
-    if (priv) { const p = privGet(); p.wallets[0].used = true; p.wallets[0].mint = r.mint; privSet(p); privInit().catch(() => {}); $('done').insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:8px">Launched from your private wallet. Its key is saved in this browser (Launch wallets list). A fresh launch wallet is ready for the next coin.</p>') }
+    if (priv) { const p = privGet(), lw = p.wallets.find((x) => x.publicKey === priv.publicKey) || p.wallets[0]; lw.used = true; lw.mint = r.mint; privSet(p); if (!pick) privInit().catch(() => {}); fromFill(); $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:8px">Launched from your dzz wallet ${esc(shortA(priv.publicKey))}. Its key is saved in this browser (copy it under Wallets): it claims this coin's fees.</p>`) }
     else registerLaunch(r.mint, r.signature)
     $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.mint); e.target.textContent = 'Copied' }
   } catch (e) {
@@ -1456,7 +1596,7 @@ summary(); stats()
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', account: 'Account' }
+  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', account: 'Account' }
   function show() {
     const v = (location.hash.slice(1).split('&')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'
     if (v === 'explore') return location.replace('#board')   // Explore became the leaderboard
@@ -1468,6 +1608,8 @@ summary(); stats()
     if (id === 'account' || id === 'dashboard' || id === 'history') account()
     if (id === 'fees') window.DzzFeesTotal?.refresh()
     if (id === 'board') board()
+    if (id === 'wallets') window.DzzWalletsPage?.draw()
+    if (id === 'launch') window.dzzFromFill?.()
   }
   addEventListener('hashchange', () => { show(); scrollTo({ top: 0 }) })
   show()
@@ -1973,7 +2115,7 @@ summary(); stats()
     b.disabled = true; const label = (t) => (b.textContent = t)
     try {
       if (c.venue === 'ely') {                       // Elysium: Montra's hook pays the launching wallet (or the coin's splitter pays everyone)
-        const E = await elyL(); let w = null; try { w = JSON.parse(localStorage.getItem('dzz-elysium') || 'null') } catch {}
+        const E = await elyL(); let w = null; try { w = JSON.parse(localStorage.getItem('dzz-ely-wallets') || '[]').find((x) => x.address.toLowerCase() === String(c.creator || '').toLowerCase()) || JSON.parse(localStorage.getItem('dzz-elysium') || 'null') } catch {}
         if (w?.pk && String(c.creator || '').toLowerCase() === w.address.toLowerCase()) E.useKey(w.pk); else { E.useKey(null); label('Connecting…') }
         const a = await E.connect()
         if (!c.splitter && a.toLowerCase() !== String(c.creator || '').toLowerCase()) { say(`These fees belong to ${short(c.creator)}, and your wallet is on ${short(a)}. Switch to ${short(c.creator)} in your wallet, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
