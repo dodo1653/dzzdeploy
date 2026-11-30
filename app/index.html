@@ -1004,7 +1004,7 @@ function elyList() {
 const elySave = (l) => { try { localStorage.setItem(ELIST, JSON.stringify(l)) } catch {} }
 const fromGet = () => { try { return JSON.parse(localStorage.getItem(FROM) || '{}') } catch { return {} } }
 const fromSet = (k, v) => { const o = fromGet(); o[k] = v; try { localStorage.setItem(FROM, JSON.stringify(o)) } catch {} }
-const WALLETS_JS = '/assets/wallets.js?v=1'
+const WALLETS_JS = '/assets/wallets.js?v=2'
 let walLib = null
 const walL = () => (walLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = WALLETS_JS; t.onload = () => ok(window.DzzWallets); t.onerror = () => { walLib = null; no(new Error('the wallet tools did not load, try again')) }; document.head.append(t) }))
 const solWallets = () => (privGet()?.wallets || []).filter((w) => !w.bridge && !w.archived)
@@ -1361,10 +1361,10 @@ window.DzzWalletsPage = (() => {
   const msg = (t, bad) => { $('wMsg').textContent = t; $('wMsg').style.color = bad ? 'var(--bad, #ff6b5a)' : '' }
   // every wallet (bridges hidden), oldest first for default names, shown newest first
   const all = () => {
-    const sl = (privGet()?.wallets || []).filter((w) => !w.bridge).map((w) => ({ chain: 'sol', a: w.publicKey, w }))
+    const sl = (privGet()?.wallets || []).map((w) => ({ chain: 'sol', a: w.publicKey, w, bridge: !!w.bridge }))
     const el = elyList().map((w) => ({ chain: 'ely', a: w.address, w }))
     const list = [...sl, ...el].map((r) => ({ ...r, at: r.w.at || 0, used: !!r.w.used, mint: r.w.mint, arch: !!r.w.archived }))
-    const n = { sol: 0, ely: 0 }; [...list].sort((x, y) => x.at - y.at).forEach((r) => (r.def = (r.chain === 'sol' ? 'Solana ' : 'Elysium ') + ++n[r.chain]))
+    const n = { sol: 0, ely: 0 }; n.br = 0; [...list].sort((x, y) => x.at - y.at).forEach((r) => (r.def = r.bridge ? 'Private bridge ' + ++n.br : (r.chain === 'sol' ? 'Solana ' : 'Elysium ') + ++n[r.chain]))
     return list.sort((x, y) => y.at - x.at)
   }
   const nameOf = (r) => r.w.name || r.def
@@ -1381,14 +1381,14 @@ window.DzzWalletsPage = (() => {
   const fmt = (n) => (n == null ? '…' : n === 0 ? '0' : n < 0.0001 ? '<0.0001' : n.toFixed(4))
   function row(r) {
     const unit = r.chain === 'sol' ? 'SOL' : 'HYPE', b = bal[r.a], addr = r.chain === 'sol' ? shortA(r.a) : r.a.slice(0, 6) + '…' + r.a.slice(-4)
-    const status = r.used ? (r.mint ? 'used · ' + shortA(r.mint) : 'used') : 'fresh'
+    const status = r.bridge ? (r.w.done ? 'bridge · done' : 'bridge') : r.used ? (r.mint ? 'used · ' + shortA(r.mint) : 'used') : 'fresh'
     return `<div class="wl-r${r.arch ? ' arch' : ''}" data-a="${r.a}">
       <img class="ch" src="/assets/chains/${r.chain}.png" alt="${r.chain === 'sol' ? 'Solana' : 'Elysium'}" title="${r.chain === 'sol' ? 'Solana' : 'Elysium'}">
       <div class="wn"><b data-w="name" title="Rename">${esc(nameOf(r))}</b><button class="ib" data-w="name" data-tip="Rename" style="width:22px;height:22px">${I.pen}</button></div>
       <span class="wa" data-w="addr" title="Copy address">${addr}${I.copy}</span>
       <span class="wb${!b ? ' zero' : ''}">${fmt(b)}<small>${unit}</small></span>
       <span class="wst ${r.used ? 'used' : 'fresh'}" title="${esc(status)}">${esc(status)}</span>
-      <div class="wx"><button class="lb" data-w="fund" type="button">${I.in}Fund</button><button class="lb acc" data-w="use" type="button">${I.go}Launch</button><button class="ib" data-w="key" data-tip="Copy private key">${I.key}</button><button class="ib" data-w="out" data-tip="Send everything out">${I.out}</button><button class="ib" data-w="arch" data-tip="${r.arch ? 'Restore' : 'Archive'}">${r.arch ? I.unarch : I.arch}</button></div>
+      <div class="wx">${r.bridge ? `<button class="lb acc" data-w="cross" type="button">${I.go}Cross to Elysium</button>` : `<button class="lb" data-w="fund" type="button">${I.in}Fund</button><button class="lb acc" data-w="use" type="button">${I.go}Launch</button>`}<button class="ib" data-w="key" data-tip="Copy private key">${I.key}</button><button class="ib" data-w="out" data-tip="Send everything out">${I.out}</button><button class="ib" data-w="arch" data-tip="${r.arch ? 'Restore' : 'Archive'}">${r.arch ? I.unarch : I.arch}</button></div>
     </div>${open && open.a === r.a ? drawer(r) : ''}`
   }
   function drawer(r) {
@@ -1443,9 +1443,10 @@ window.DzzWalletsPage = (() => {
         const step = (k) => say(k === 'approve' ? 'approve the vault deposit in Phantom (skipped if the vault holds SOL)' : k === 'proving' ? 'paying out of Privacy Rings: building the proof, 10-30 s' : 'paid')
         if (r.chain === 'sol') { await D.fund(p.vault, r.a, String(amt), step, p, () => privSet(p)); msg(`${amt} SOL paid privately to ${nameOf(r)}.`) }
         else {
-          const W = await walL(), E = await elyL(), br = { ...W.newSol(), at: Date.now(), bridge: true }; p.wallets.push(br); privSet(p)
+          const W = await walL(), E = await elyL(), br = { ...W.newSol(), at: Date.now(), bridge: true, target: r.a }; p.wallets.push(br); privSet(p)
           await D.fund(p.vault, br.publicKey, String(+(amt + 0.004).toFixed(6)), step, p, () => privSet(p))
           const x = await E.fund({ solWallet: W.signer(br.secretKey), owner: br.publicKey, sol: amt, to: r.a, rpc: st?.settings?.rpc }, (t) => say(t.replace('approve sending', 'sending').replace(' in your wallet', '')))
+          { const pp = privGet(), b = pp.wallets.find((w) => w.publicKey === br.publicKey); if (b) { b.done = true; privSet(pp) } }
           msg(`About ${x.hype.toFixed(4)} HYPE arrived in ${nameOf(r)}, paid privately.`)
         }
       }
@@ -1453,6 +1454,18 @@ window.DzzWalletsPage = (() => {
     } catch (e) { let m = String(e.message || e); if (/rejected|denied/i.test(m)) m = 'Cancelled in the wallet. Nothing was sent.'; say(''); msg(darkLib && /privacy|proof|relayer|ring/i.test(m) ? darkLib.explain(e) : m.slice(0, 220), true); if (btn) btn.disabled = false }
   }
   async function act(r, what, el) {
+    if (what === 'cross') {
+      try {
+        const W = await walL(), E = await elyL(), have = await W.solBalance(r.a, st?.settings?.rpc), amt = +(have - 0.0025).toFixed(6)
+        if (!(amt > 0.003)) return msg('Nothing left on this bridge to cross (it keeps about 0.0025 SOL for fees). Send out what is left, or archive it.', true)
+        const ely = elyList().filter((x) => !x.archived), t = ely.find((x) => x.address === r.w.target) || ely[0]
+        if (!t) return msg('Make an Elysium wallet first (the + button with the Elysium logo), then press Cross to Elysium again.', true)
+        el.disabled = true; msg(`Crossing ${amt} SOL from ${nameOf(r)} to ${t.name || t.address.slice(0, 6) + '…' + t.address.slice(-4)}…`)
+        const x = await E.fund({ solWallet: W.signer(r.w.secretKey), owner: r.a, sol: amt, to: t.address, rpc: st?.settings?.rpc }, (m) => msg(m.replace('approve sending', 'sending').replace(' in your wallet', '')))
+        patch(r, { done: true, target: t.address }); msg(`About ${x.hype.toFixed(4)} HYPE arrived on Elysium, paid privately.`); draw()
+      } catch (e) { msg(String(e.message || e).slice(0, 220), true); el.disabled = false }
+      return
+    }
     if (what === 'name') return rename(r)
     if (what === 'addr') { await copyText(r.a); return msg('Address copied.') }
     if (what === 'key') { const W = r.chain === 'sol' ? await walL() : null; await copyText(r.chain === 'sol' ? W.keyText(r.w.secretKey) : r.w.pk); return msg(r.chain === 'sol' ? `${nameOf(r)}: key copied. Phantom → Add account → Import private key → Solana.` : `${nameOf(r)}: key copied (EVM). Rabby or MetaMask take it as is.`) }
