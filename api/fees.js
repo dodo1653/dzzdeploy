@@ -234,45 +234,47 @@ const keysOf = (tx) => [...tx.transaction.message.accountKeys, ...(tx.meta.loade
 async function history(coins, rows) {
   const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
   const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500
-  let changed = false, reading = false, left = 60; DBG.start = stopAt - Date.now(); DBG.reread = 0; DBG.acct = 0; DBG.checked = 0; DBG.trades = 0; DBG.rows = rows.length; DBG.have3 = 0
-  for (const r of rows) {
-    // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
-    const c = byMint.get(r.mint), have = h.launch[r.mint]; if (!c?.sig || (have && (have.length >= 3 || have[0] == null))) continue
-    if (!left || late()) { reading = true; continue }
+  let changed = false, reading = false, left = 60
+  // several coins at a time: each read is ~0.5 s, so one at a time ran out of time before reaching the dev trades
+  const batches = async (list, fn, n = 8) => { for (let k = 0; k < list.length; k += n) { if (late()) { reading = true; return } await Promise.all(list.slice(k, k + n).map(fn)) } }
+  // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
+  const todo = rows.filter((r) => { const c = byMint.get(r.mint), have = h.launch[r.mint]; return c?.sig && !(have && (have.length >= 3 || have[0] == null)) })
+  await batches(todo, async (r) => {
+    if (!left || late()) { reading = true; return }
     left--
-    const tx = await rpc('getTransaction', [c.sig, TXOPT])
-    if (!tx) { if (late()) { reading = true; continue } changed = true; if ((h.miss[r.mint] = (h.miss[r.mint] || 0) + 1) < 6) reading = true; else h.launch[r.mint] = [null, 0]; continue }
+    const c = byMint.get(r.mint), tx = await rpc('getTransaction', [c.sig, TXOPT])
+    if (!tx) { if (late()) { reading = true; return } changed = true; if ((h.miss[r.mint] = (h.miss[r.mint] || 0) + 1) < 6) reading = true; else h.launch[r.mint] = [null, 0]; return }
     const keys = keysOf(tx), dev = r.dev || c.dev, i = Math.max(0, keys.indexOf(dev))
     // the dev's token account for the coin: from the launch's own dev buy, else the associated account it would get later
     const tb = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint && t.owner === dev), prog = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint)?.programId
     let acct = tb ? keys[tb.accountIndex] : ''; if (!acct && prog) try { acct = enc58(pda([dec58(dev), dec58(prog), dec58(r.mint)], ATA)) } catch {}
-    h.launch[r.mint] = [tx.meta.preBalances[i] - tx.meta.postBalances[i], tx.blockTime || 0, acct]; delete h.miss[r.mint]; changed = true; DBG.reread++; if (acct) DBG.acct++
-  }
+    h.launch[r.mint] = [tx.meta.preBalances[i] - tx.meta.postBalances[i], tx.blockTime || 0, acct]; delete h.miss[r.mint]; changed = true
+  })
   // the dev's own trades: the launch cost above includes the dev buy, so what the dev got back selling counts against it (and a
   // dev buy made after the launch counts as a cost). Read from the dev's own token account for the coin: every later transaction
   // that changes its balance is a dev buy or sell, and the SOL the dev wallet gained or paid in it (plain SOL or wrapped SOL left
   // in the dev's account) is added to sold. Checked every 10 min.
-  for (const r of rows) {
-    const l = h.launch[r.mint], acct = l?.[2], c = byMint.get(r.mint); if (!acct || !c) continue
-    const s = (h.sold[r.mint] ??= { n: 0, upTo: '', chk: 0 }); if (Date.now() - s.chk < 600000) continue
-    if (!left || late()) { reading = true; continue }
+  const due = rows.filter((r) => { const acct = h.launch[r.mint]?.[2], s = (h.sold[r.mint] ??= { n: 0, upTo: '', chk: 0 }); return acct && byMint.get(r.mint) && Date.now() - s.chk >= 600000 })
+  await batches(due, async (r) => {
+    const acct = h.launch[r.mint][2], c = byMint.get(r.mint), s = h.sold[r.mint]
+    if (!left || late()) { reading = true; return }
     left--
-    const sigs = await rpc('getSignaturesForAddress', [acct, { limit: 100, ...(s.upTo ? { until: s.upTo } : {}) }]); DBG.checked++; if (!sigs) { reading = true; continue }
-    let done = true
-    for (const x of [...sigs].reverse()) {
-      if (x.err || x.signature === c.sig) continue
-      if (!left || late()) { done = false; break }
-      left--
-      const tx = await rpc('getTransaction', [x.signature, TXOPT]); if (!tx) { done = false; break }
-      const keys = keysOf(tx), dev = r.dev || c.dev, i = keys.indexOf(dev), a = keys.indexOf(acct)
+    const sigs = await rpc('getSignaturesForAddress', [acct, { limit: 100, ...(s.upTo ? { until: s.upTo } : {}) }]); if (!sigs) { reading = true; return }
+    const txs = sigs.filter((x) => !x.err && x.signature !== c.sig).reverse()
+    if (txs.length > left) { reading = true; return }
+    left -= txs.length
+    const got = await Promise.all(txs.map((x) => rpc('getTransaction', [x.signature, TXOPT])))
+    if (got.some((t) => !t)) { reading = true; return }                              // all or nothing: never count a trade twice
+    let n = 0; const dev = r.dev || c.dev
+    for (const tx of got) {
+      const keys = keysOf(tx), i = keys.indexOf(dev), a = keys.indexOf(acct)
       const amt = (list, idx) => BigInt((list || []).find((t) => t.accountIndex === idx)?.uiTokenAmount.amount || 0)
       const wsol = (list) => (list || []).filter((t) => t.mint === WSOL && t.owner === dev).reduce((v, t) => v + Number(t.uiTokenAmount.amount || 0), 0)
       if (i >= 0 && a >= 0 && amt(tx.meta.postTokenBalances, a) !== amt(tx.meta.preTokenBalances, a))
-        s.n += tx.meta.postBalances[i] - tx.meta.preBalances[i] + wsol(tx.meta.postTokenBalances) - wsol(tx.meta.preTokenBalances)
-      s.upTo = x.signature; changed = true; DBG.trades++
+        n += tx.meta.postBalances[i] - tx.meta.preBalances[i] + wsol(tx.meta.postTokenBalances) - wsol(tx.meta.preTokenBalances)
     }
-    if (done) { s.chk = Date.now(); changed = true } else reading = true
-  }
+    s.n += n; if (sigs[0]) s.upTo = sigs[0].signature; s.chk = Date.now(); changed = true
+  })
   for (const r of rows) {
     if (!r.pool || !r.vault || !r.dev) continue
     const target = r.raw ? r.raw.claimed : r.claimed, p = (h.pools[r.pool] ??= { at: 0, tx: {} })
@@ -304,7 +306,6 @@ async function history(coins, rows) {
     } else reading = true
     changed = true
   }
-  DBG.have3 = Object.values(h.launch).filter((l) => l.length >= 3).length; DBG.left = left; DBG.end = stopAt - Date.now()
   if (changed) await save(HIST, h)
   for (const r of rows) {
     const l = h.launch[r.mint]; if (l) { if (l[0] != null) r.spent = l[0]; if (l[1]) r.born = l[1] * 1000 }
@@ -322,7 +323,6 @@ async function history(coins, rows) {
 // One read of everything, saved as a snapshot. Requests answer from the snapshot at once (reading the chain on public RPC takes
 // 30 s or more), and a stale snapshot is refreshed in the background after the answer has gone out.
 const SNAP = 'fees/snapshot.json'
-const DBG = {}
 async function readAll(budget) {
   const end = Date.now() + budget; stopAt = end - 10000   // the last 10 s are kept for history (launch costs, dev trades, claims)
   const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzdeploy.vercel.app/api/launched')).json()).coins || []
@@ -331,7 +331,7 @@ async function readAll(budget) {
   const rows = [...m, ...f, ...p.rows]
   let histError; stopAt = Math.max(stopAt, end)
   const histReading = await history(coins, rows).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
-  const snap = { coins: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, ...(histError ? { histError } : {}), dbg: DBG, at: Date.now() }
+  const snap = { coins: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, ...(histError ? { histError } : {}), at: Date.now() }
   await save(SNAP, snap); return snap
 }
 
