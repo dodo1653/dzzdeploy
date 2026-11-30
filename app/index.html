@@ -939,7 +939,7 @@ let floatLib = null, fPair = 'SOL'
 const floatL = () => (floatLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = FLOAT_JS; t.onload = () => ok(window.FloatLaunch); t.onerror = () => { floatLib = null; no(new Error('the Float launcher did not load, try again')) }; document.head.append(t) }))
 const F_PAIR_NOTE = { SOL: 'Priced in SOL.', USDC: 'Priced in USDC. Every trade’s fees are paid in USDC. Buyers pay in USDC, or in SOL through Jupiter.', HYPE: 'Priced in HYPE, Hyperliquid’s token on Solana. Every trade’s fees are paid in HYPE. Buyers pay in HYPE, or in SOL through Jupiter.' }
 // Elysium: Montra's launch contract, from an EVM wallet (assets/elysium.js = window.ElysiumLaunch)
-const ELY_JS = '/assets/elysium.js?v=3'
+const ELY_JS = '/assets/elysium.js?v=4'
 let elyLib = null, eFee = 1, elyBal = null
 const EKEY = 'dzz-elysium', EMODE = 'dzz-elysium-mode'
 const E_WHY_LOCAL = "Phantom can't sign on Elysium, so dzz keeps an Elysium wallet for your launches in this browser. Fund it with SOL from Phantom: it arrives as HYPE on Elysium in seconds, through Relay. Launches go to Montra, Elysium's biggest launchpad."
@@ -950,6 +950,15 @@ async function eWallet() {                       // { pk, address }: the Elysium
   if (!w?.pk) { const pk = E.newKey(); w = { pk, address: E.addressOf(pk), at: Date.now() }; try { localStorage.setItem(EKEY, JSON.stringify(w)) } catch {} }
   return w
 }
+async function eRepair() {
+  let h = []; try { h = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch { return 0 }
+  const todo = h.filter((x) => x.venue === 'elysium' && x.signature && (!x.mint || x.mint === 'undefined' || !x.pool)); if (!todo.length) return 0
+  const E = await elyL(); let fixed = 0
+  for (const x of todo) { try { const r = await E.fromTx(x.signature); if (r.token) { x.mint = r.token; x.pool = r.poolId; x.splitter = r.splitter || ''; x.creator = r.creator || x.creator; fixed++ } } catch {} }
+  if (fixed) { try { localStorage.setItem('dzz-history', JSON.stringify(h)) } catch {} window.dzzLocalHist = h; try { drawHist() } catch {} }
+  return fixed
+}
+window.dzzElyRepair = eRepair
 async function eRefresh() {
   try {
     const E = await elyL(), local = eMode() === 'local'
@@ -991,7 +1000,7 @@ function setVenue(v) {
   $('splits').classList.toggle('one', flo)              // Float pays the whole creator share to one wallet: no % to type
   $('buyNote').textContent = met ? '0 means no dev buy. It lands in the same transaction as the pool, so nobody can buy before you.' : '0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.'
   if (flo) { floatL().catch((e) => note(e.message, true)); fNotes() }
-  if (ely) { elyL().then(eRefresh).catch((e) => note(e.message, true)); eNotes(); $('buyNote').textContent = '0 means no dev buy. It lands in the same transaction as the coin and its pool, so nobody can buy before you.' }
+  if (ely) { elyL().then(() => eRepair()).then(eRefresh).catch((e) => note(e.message, true)); eNotes(); $('buyNote').textContent = '0 means no dev buy. It lands in the same transaction as the coin and its pool, so nobody can buy before you.' }
   if (v === 'pump') pairUi(); else $('unit').textContent = ely ? 'HYPE' : 'SOL'
   document.querySelector('.timeline [data-k="live"]').textContent = ely ? 'Live on Elysium' : met ? 'Live on Meteora' : flo ? 'Live on Float' : 'Live on pump.fun'
   if (st) render(st)
@@ -1321,10 +1330,11 @@ async function launchEly() {
     const r = await E.launch({ name, symbol: sym, image: pic64, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value, fee: eFee, buy: +$('buy').value || 0, split: splits() }, prog)
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched()
     L.launched(r.token, r.hash, { name, symbol: sym, image: r.image, venue: 'elysium', pool: r.poolId, splitter: r.splitter || '', creator: r.creator }); eRefresh()
-    $('done').innerHTML = `<div class="done"><div class="t">$${esc(sym)} is live on Elysium.</div><code>${esc(r.token)}</code>
+    if (!r.token || !r.poolId) { const fx = await E.fromTx(r.hash).catch(() => ({})); r.token ||= fx.token; r.poolId ||= fx.poolId; r.splitter ||= fx.splitter }
+    $('done').innerHTML = `<div class="done"><div class="t">$${esc(sym)} is live on Elysium.</div><code>${esc(r.token || 'reading the address… (transaction ' + r.hash + ')')}</code>
       <a href="https://dexscreener.com/elysium/${esc(r.token)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="#" id="copyCa">Copy CA</a><a href="#" id="copyTx">Copy transaction</a></div>
       <p class="hint" style="margin-top:12px">Trading fees build up in HYPE. Claim them under <a class="link" href="#fees">Creator fees</a> with this wallet (${esc(r.creator.slice(0, 6))}…${esc(r.creator.slice(-4))}).</p>`
-    $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.token); e.target.textContent = 'Copied' }
+    $('copyCa').onclick = async (e) => { e.preventDefault(); if (!r.token) { const fx = await (await elyL()).fromTx(r.hash).catch(() => ({})); r.token = fx.token } if (!r.token) return note('the address is still being read, try again in a moment', true); await copyText(r.token); e.target.textContent = 'Copied' }
     $('copyTx').onclick = async (e) => { e.preventDefault(); await copyText(r.hash); e.target.textContent = 'Copied' }
   } catch (e) {
     let m = String(e?.message || e); step(cur, 'no')
@@ -1921,6 +1931,7 @@ summary(); stats()
     // pump.fun coins paired with another token: their creator fees wait in that token inside the curve (newest 12, read live)
     const pumps = []; for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev))]) if (!c.venue && !seen.has(c.mint)) { seen.add(c.mint); pumps.push(c) }
     // Elysium coins launched in this browser: fees wait in HYPE in Montra's hook, only the launching wallet can claim
+    if (mine.some((h) => h.venue === 'elysium' && !h.pool)) { try { await window.dzzElyRepair?.(); mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {} }
     const elys = mine.filter((h) => h.venue === 'elysium' && h.pool && !seen.has(h.mint))
     if (elys.length) { elys.forEach((h) => seen.add(h.mint)); try { const E = await elyL(); const rows = await Promise.all(elys.map(async (h) => ({ ...h, venue: 'ely', waiting: h.splitter ? null : await E.feesOf({ poolId: h.pool, creator: h.creator }) }))); list.push(...rows) } catch {} }
     draw(); if (pumps.length) say('Checking your pump.fun coins for fees paired in a token…')
