@@ -1,5 +1,6 @@
 // Find the signed-in account's launches made from fresh wallets (private launches, dzz wallets), on any device, from the chain:
-//   POST /api/mine (Bearer session) { since? (unix s) } -> { wallets: [{ wallet, trail }], scanned }      step 1: the launch wallets
+//   POST /api/mine (Bearer session) { since? (unix s) } -> { funded: [[address, funding]], scanned }        step 1: where the account's SOL went
+//   POST /api/mine (Bearer session) { funded: [...] (up to 10) } -> { wallets: [{ wallet, trail }] }       step 2: launch wallets among them
 //   POST /api/mine (Bearer session) { wallets: [{ wallet, trail }] (up to 8) } -> { found: [{ mint, signature, launchWallet, trail }] }   step 2
 // It follows the money out of every wallet on the account: SOL sent to a wallet that is not on the account is either a private
 // vault (it talks to Privacy Rings; its payouts are followed to the launch wallets) or a launch wallet funded directly. Every
@@ -48,6 +49,26 @@ export default async function handler(req, res) {
     }
     return out
   }
+  async function classify(entries, launchWallets) {
+    // 2. each such wallet: a launch wallet (it created a coin) or a vault (Privacy Rings payouts to launch wallets)
+    await pool(entries, 5, async ([d, fund]) => {
+      if (Date.now() > stopAt) return
+      const sigs = await sigsOf(d, 200)
+      // the very first transaction of a fresh wallet funded from the account: if it is that funding, the wallet is the account's
+      if (!sigs.length || sigs[sigs.length - 1].signature !== fund.sig) return
+      let vault = false
+      for (const s of sigs.slice(0, 50)) {
+        if (Date.now() > stopAt) break
+        const t = await ptx(s.signature); if (!t) continue
+        if (!t.transaction.message.instructions.some((i) => i.programId === SPP)) continue
+        vault = true
+        const keys = t.transaction.message.accountKeys
+        if (!keys.some((k) => k.pubkey === d && k.signer)) continue
+        keys.forEach((k, i) => { if (k.pubkey !== d && k.pubkey !== SPP && !W.has(k.pubkey) && !k.signer && k.writable && t.meta.postBalances[i] > t.meta.preBalances[i] && !launchWallets.has(k.pubkey)) launchWallets.set(k.pubkey, { route: 'vault', vault: d, depositSig: fund.sig, payoutSig: s.signature }) })
+      }
+      if (!vault) launchWallets.set(d, { route: 'direct', fundSig: fund.sig })
+    })
+  }
   if (Array.isArray(b.wallets)) {
     const found = []
     await pool(b.wallets.slice(0, 8), 4, async ({ wallet: L, trail }) => {
@@ -57,33 +78,20 @@ export default async function handler(req, res) {
     })
     return res.status(200).json({ found })
   }
+  // step 2: which of the funded addresses are vaults or launch wallets
+  if (Array.isArray(b.funded)) {
+    const launchWallets = new Map()
+    await classify(b.funded.slice(0, 10), launchWallets)
+    return res.status(200).json({ wallets: [...launchWallets.entries()].map(([wallet, trail]) => ({ wallet, trail })) })
+  }
   // 1. SOL sent from the account's wallets to wallets that are not on the account
   const sent = new Map(); let txRead = 0
   const recent = (await pool([...W], 8, async (w) => (await sigsOf(w)).filter((s) => (s.blockTime || 0) >= since).map((s) => s.signature))).flat()
-  await pool([...new Set(recent)], 10, async (sig) => {
+  await pool([...new Set(recent)], 16, async (sig) => {
     if (Date.now() > stopAt) return; const t = await ptx(sig); txRead++; if (!t) return
     for (const ix of allIx(t)) if (ix.program === 'system' && ix.parsed?.type === 'transfer' && W.has(ix.parsed.info.source) && !W.has(ix.parsed.info.destination)) {
       const d = ix.parsed.info.destination; const cur = sent.get(d); if (!cur || (t.blockTime || 0) < cur.at) sent.set(d, { from: ix.parsed.info.source, sig, at: t.blockTime || 0 })
     }
   })
-  // 2. each such wallet: a launch wallet (it created a coin) or a vault (Privacy Rings payouts to launch wallets)
-  const launchWallets = new Map()   // launch wallet -> trail
-  await pool([...sent.entries()], 6, async ([d, fund]) => {
-    if (Date.now() > stopAt) return
-    const sigs = await sigsOf(d, 200)
-    // the very first transaction of a fresh wallet funded from the account: if it is that funding, the wallet is the account's
-    if (!sigs.length || sigs[sigs.length - 1].signature !== fund.sig) return
-    let vault = false
-    for (const s of sigs.slice(0, 50)) {
-      if (Date.now() > stopAt) break
-      const t = await ptx(s.signature); if (!t) continue
-      if (!t.transaction.message.instructions.some((i) => i.programId === SPP)) continue
-      vault = true
-      const keys = t.transaction.message.accountKeys
-      if (!keys.some((k) => k.pubkey === d && k.signer)) continue
-      keys.forEach((k, i) => { if (k.pubkey !== d && k.pubkey !== SPP && !W.has(k.pubkey) && !k.signer && k.writable && t.meta.postBalances[i] > t.meta.preBalances[i] && !launchWallets.has(k.pubkey)) launchWallets.set(k.pubkey, { route: 'vault', vault: d, depositSig: fund.sig, payoutSig: s.signature }) })
-    }
-    if (!vault) launchWallets.set(d, { route: 'direct', fundSig: fund.sig })
-  })
-  return res.status(200).json({ wallets: [...launchWallets.entries()].map(([wallet, trail]) => ({ wallet, trail })), scanned: { wallets: W.size, txRead, funded: sent.size, launchWallets: launchWallets.size, complete: Date.now() <= stopAt } })
+  return res.status(200).json({ funded: [...sent.entries()], scanned: { wallets: W.size, txRead, funded: sent.size, complete: Date.now() <= stopAt } })
 }
