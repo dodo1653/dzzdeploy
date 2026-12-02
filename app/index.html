@@ -1768,21 +1768,19 @@ async function registerPrivate(mint, signature, secret) {
   } catch {}
   return false
 }
-// launches from this browser's own wallets that no account has yet (private launches before this fix): register them, once
+// launches from this browser's own wallets that no account has yet (private launches before this fix): register them, once.
+// Each launch wallet remembers the coin it launched; its launch transaction comes from this browser's history or from the chain.
 async function dzzPrivBackfill(known) {
   if (dzzPrivBackfill.busy) return; dzzPrivBackfill.busy = true
   try {
-    const have = new Set(known.map((c) => c.mint)), ws = new Map(((privGet() || {}).wallets || []).map((w) => [w.publicKey, w]))
+    const have = new Set(known.map((c) => c.mint)), ws = ((privGet() || {}).wallets || []).filter((w) => w.mint && !have.has(w.mint))
     let hist = []; try { hist = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
-    const todo = hist.filter((h) => h.mint && h.signature && !have.has(h.mint) && h.venue !== 'elysium').slice(0, 25); let added = 0
-    for (const h of todo) {
-      // which wallet paid for the launch: only this browser's own wallets can sign for it
-      let payer = null
-      for (const u of ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']) {
-        try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [h.signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }] }) })).json(); payer = j.result?.transaction?.message?.accountKeys?.[0] || null; if (payer) break } catch {}
-      }
-      const w = payer && ws.get(payer); if (!w) continue
-      if (await registerPrivate(h.mint, h.signature, w.secretKey)) added++
+    const sigOf = new Map(hist.map((h) => [h.mint, h.signature])); let added = 0
+    const rpc = async (m, p) => { for (const u of ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']) { try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: m, params: p }) })).json(); if (j.result) return j.result } catch {} } return null }
+    for (const w of ws.slice(0, 40)) {
+      let sig = sigOf.get(w.mint)
+      if (!sig) { const got = (await rpc('getSignaturesForAddress', [w.mint, { limit: 1000 }])) || []; sig = got.filter((x) => !x.err).at(-1)?.signature }   // the coin's first transaction is its launch
+      if (sig && (await registerPrivate(w.mint, sig, w.secretKey))) added++
     }
     if (added) { window.dzzToast?.(`${added} private launch${added > 1 ? 'es' : ''} added to your account`); fetch('/api/fees?fresh=1').catch(() => {}) }
   } finally { dzzPrivBackfill.busy = false }

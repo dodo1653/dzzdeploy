@@ -6,7 +6,7 @@
 // jsDelivr-served dzzdeploy repo, or the old Blob store). `dev` is the wallet that signed and paid for the launch (profiles
 // group coins by it). The list is one JSON file in dzz's store (launched.json).
 import { put, getJson, STORE } from './_store.js'
-import { PRIV_LIST, proofOk, profileOf } from './_private.js'
+import { PRIV_LIST, proofOk, profileOf, trailOk } from './_private.js'
 //   POST /api/launched { mint, signature, private: true, proof } (Bearer session): a private launch, counted for the signed-in
 //   account only (see _private.js). proof = the launch wallet's signature of proofText(profile, mint), base64.
 //   GET with a session also returns that account's own private coins (marked private: true).
@@ -87,7 +87,8 @@ export default async function handler(req, res) {
     let image = ''; try { image = (await (await fetch(meta.uri)).json()).image || '' } catch {}
     // a private launch: the launch wallet proves the coin is this account's, and the coin is kept off every public list
     if (priv) {
-      if (!proofOk(keys[0], me.id, mint, b.proof)) return res.status(403).json({ error: 'the launch wallet did not sign for this account' })
+      // the launch wallet signs for the account, or (a launch made on another device) the money trail leads back to the account
+      if (!proofOk(keys[0], me.id, mint, b.proof) && !(b.trail && (await trailOk(keys[0], me.wallets, b.trail)))) return res.status(403).json({ error: b.trail ? 'the money trail does not lead back to a wallet on this account' : 'the launch wallet did not sign for this account' })
       const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 10), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra, profile: me.id, boardKey: me.boardKey }
       const plist = [coin, ...((await getJson(PRIV_LIST))?.coins || []).filter((c) => c.mint !== mint)].slice(0, 2000)
       await put(PRIV_LIST, JSON.stringify({ coins: plist }))
