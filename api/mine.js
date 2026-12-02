@@ -1,5 +1,6 @@
 // Find the signed-in account's launches made from fresh wallets (private launches, dzz wallets), on any device, from the chain:
-//   POST /api/mine (Bearer session) { since? (unix s) } -> { found: [{ mint, signature, launchWallet, trail }], scanned: {...} }
+//   POST /api/mine (Bearer session) { since? (unix s) } -> { wallets: [{ wallet, trail }], scanned }      step 1: the launch wallets
+//   POST /api/mine (Bearer session) { wallets: [{ wallet, trail }] (up to 8) } -> { found: [{ mint, signature, launchWallet, trail }] }   step 2
 // It follows the money out of every wallet on the account: SOL sent to a wallet that is not on the account is either a private
 // vault (it talks to Privacy Rings; its payouts are followed to the launch wallets) or a launch wallet funded directly. Every
 // launch found is returned with its trail; the page registers it with POST /api/launched { private: true, trail }, which checks
@@ -31,17 +32,6 @@ export default async function handler(req, res) {
   const me = await profileOf(req); if (!me) return res.status(401).json({ error: 'sign in first' })
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   const since = +b.since || Date.UTC(2026, 10, 21) / 1000, W = new Set(me.wallets), stopAt = Date.now() + 50000
-  // 1. SOL sent from the account's wallets to wallets that are not on the account
-  const sent = new Map(); let txRead = 0
-  const recent = (await pool([...W], 8, async (w) => (await sigsOf(w)).filter((s) => (s.blockTime || 0) >= since).map((s) => s.signature))).flat()
-  await pool([...new Set(recent)], 10, async (sig) => {
-    if (Date.now() > stopAt) return; const t = await ptx(sig); txRead++; if (!t) return
-    for (const ix of allIx(t)) if (ix.program === 'system' && ix.parsed?.type === 'transfer' && W.has(ix.parsed.info.source) && !W.has(ix.parsed.info.destination)) {
-      const d = ix.parsed.info.destination; const cur = sent.get(d); if (!cur || (t.blockTime || 0) < cur.at) sent.set(d, { from: ix.parsed.info.source, sig, at: t.blockTime || 0 })
-    }
-  })
-  // 2. each such wallet: a launch wallet (it created a coin) or a vault (Privacy Rings payouts to launch wallets)
-  const found = [], launchWallets = new Map()   // launch wallet -> trail
   const launchesOf = async (L) => {
     const out = []
     for (const s of (await sigsOf(L, 200)).slice(0, 60)) {
@@ -58,6 +48,26 @@ export default async function handler(req, res) {
     }
     return out
   }
+  if (Array.isArray(b.wallets)) {
+    const found = []
+    await pool(b.wallets.slice(0, 8), 4, async ({ wallet: L, trail }) => {
+      if (!L || !trail) return
+      if (trail.route === 'vault') { const s = await sigsOf(L, 200); if (!s.length || s[s.length - 1].signature !== trail.payoutSig) return }
+      for (const c of await launchesOf(L)) found.push({ ...c, launchWallet: L, trail })
+    })
+    return res.status(200).json({ found })
+  }
+  // 1. SOL sent from the account's wallets to wallets that are not on the account
+  const sent = new Map(); let txRead = 0
+  const recent = (await pool([...W], 8, async (w) => (await sigsOf(w)).filter((s) => (s.blockTime || 0) >= since).map((s) => s.signature))).flat()
+  await pool([...new Set(recent)], 10, async (sig) => {
+    if (Date.now() > stopAt) return; const t = await ptx(sig); txRead++; if (!t) return
+    for (const ix of allIx(t)) if (ix.program === 'system' && ix.parsed?.type === 'transfer' && W.has(ix.parsed.info.source) && !W.has(ix.parsed.info.destination)) {
+      const d = ix.parsed.info.destination; const cur = sent.get(d); if (!cur || (t.blockTime || 0) < cur.at) sent.set(d, { from: ix.parsed.info.source, sig, at: t.blockTime || 0 })
+    }
+  })
+  // 2. each such wallet: a launch wallet (it created a coin) or a vault (Privacy Rings payouts to launch wallets)
+  const launchWallets = new Map()   // launch wallet -> trail
   await pool([...sent.entries()], 6, async ([d, fund]) => {
     if (Date.now() > stopAt) return
     const sigs = await sigsOf(d, 200)
@@ -75,11 +85,5 @@ export default async function handler(req, res) {
     }
     if (!vault) launchWallets.set(d, { route: 'direct', fundSig: fund.sig })
   })
-  // 3. the coins those wallets launched (a payout recipient counts only if that payout was its first transaction)
-  await pool([...launchWallets.entries()], 6, async ([L, trail]) => {
-    if (Date.now() > stopAt) return
-    if (trail.route === 'vault') { const s = await sigsOf(L, 200); if (!s.length || s[s.length - 1].signature !== trail.payoutSig) return }
-    for (const c of await launchesOf(L)) found.push({ ...c, launchWallet: L, trail })
-  })
-  return res.status(200).json({ found, scanned: { wallets: W.size, txRead, funded: sent.size, launchWallets: launchWallets.size, complete: Date.now() <= stopAt } })
+  return res.status(200).json({ wallets: [...launchWallets.entries()].map(([wallet, trail]) => ({ wallet, trail })), scanned: { wallets: W.size, txRead, funded: sent.size, launchWallets: launchWallets.size, complete: Date.now() <= stopAt } })
 }
