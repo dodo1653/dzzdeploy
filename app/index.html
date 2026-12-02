@@ -636,6 +636,7 @@ body.pc-on { overflow: hidden; }
       <div id="feesCard"><div id="feesTotal"><div class="lempty">reading…</div></div></div>
       <div class="card" id="claimCard" style="margin-top:16px">
         <div class="card-h"><h3>Claim</h3><span class="sub">Your Meteora, Float and token-paired pump.fun coins</span><span class="end"><button class="btn sm" id="claimReload" type="button">Refresh</button></span></div>
+        <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span></div>
         <div id="claimRows"><div class="lempty">reading…</div></div>
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
         <p class="hint" id="claimMsg" style="margin-top:12px">Connect the wallet that launched the coin to claim. On Float anyone can press Claim: the fees always go to the coin's fee wallet. pump.fun coins paired with a token are claimed here too; pump.fun coins paired with SOL are claimed on pump.fun: your profile, Creator rewards.</p>
@@ -2301,8 +2302,35 @@ summary(); stats()
     list.push(...found); list.sort((a, b) => (b.fee?.born || b.at || 0) - (a.fee?.born || a.at || 0))
     draw(); if (pumps.length) say(found.length ? 'Connect the wallet that launched the coin and press Claim. On pump.fun one claim collects every coin that wallet launched.' : 'Connect the wallet that launched the coin to claim.')
   }
+  // sorting + "hide empty": the rows keep their index into `list` (the claim buttons use it), only the order changes
+  const SK = 'dzz-claim-sort', HK = 'dzz-claim-hide'
+  let sortBy = (() => { try { return localStorage.getItem(SK) || 'waiting' } catch { return 'waiting' } })(), hideEmpty = (() => { try { return localStorage.getItem(HK) === '1' } catch { return false } })()
+  // what is waiting, in SOL where it is SOL; rows in another unit (a token, HYPE) rank after every SOL amount but above empty rows
+  const waitOf = (c) => {
+    if (c.venue === 'ely') return c.waiting == null ? null : { v: c.waiting, sol: false }
+    if (c.venue === 'pumpsol') return { v: (c.split ? c.v?.split?.waiting : c.v?.vault) || 0, sol: true }
+    if (c.venue === 'pumpq') return { v: c.q?.waiting || 0, sol: false }
+    return c.fee?.waiting == null ? null : { v: c.fee.waiting, sol: true }
+  }
+  const rankWait = (c) => { const w = waitOf(c); if (!w) return -1; if (!(w.v > 0)) return 0; return w.sol ? 1e6 + w.v : 1 }
+  const bornOf = (c) => c.fee?.born || c.at || c.coins?.[0]?.at || 0
+  const collectedOf = (c) => +c.fee?.claimed || 0
+  const isEmpty = (c) => { const w = waitOf(c); return !!w && !(w.v > 0) }
+  function view() {
+    const rows = list.map((c, i) => ({ c, i })).filter(({ c }) => !(hideEmpty && isEmpty(c)))
+    const by = { waiting: (a, b) => rankWait(b.c) - rankWait(a.c) || bornOf(b.c) - bornOf(a.c), new: (a, b) => bornOf(b.c) - bornOf(a.c), old: (a, b) => (bornOf(a.c) || Infinity) - (bornOf(b.c) || Infinity), collected: (a, b) => collectedOf(b.c) - collectedOf(a.c) || rankWait(b.c) - rankWait(a.c) }[sortBy] || (() => 0)
+    return rows.sort(by)
+  }
+  function sortUi() {
+    document.querySelectorAll('#claimSort button').forEach((b) => b.classList.toggle('on', b.dataset.s === sortBy)); $('claimHide').checked = hideEmpty
+    const waiting = list.filter((c) => { const w = waitOf(c); return w && w.v > 0 }).length
+    $('claimN').textContent = list.length ? `${list.length} coin${list.length > 1 ? 's' : ''} · ${waiting} with fees waiting` : ''
+  }
+  $('claimSort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; sortBy = b.dataset.s; try { localStorage.setItem(SK, sortBy) } catch {} draw() })
+  $('claimHide').addEventListener('change', () => { hideEmpty = $('claimHide').checked; try { localStorage.setItem(HK, hideEmpty ? '1' : '0') } catch {} draw() })
   function draw() {
-    $('claimRows').innerHTML = list.length ? list.map((c, i) => {
+    sortUi(); const rows = view()
+    $('claimRows').innerHTML = rows.length ? rows.map(({ c, i }) => {
       const w = c.fee?.waiting, F = window.DzzFig, born = c.fee?.born || c.at, lastC = (c.fee?.claims || []).find((k) => k.at)
       if (c.venue === 'ely') { const none = c.waiting != null && !(c.waiting > 0)
         return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who"><img class="vlogo" src="/assets/venues/elysium.svg" alt=""> Elysium · ${c.splitter ? 'fee split: paid out to every wallet in it' : 'claim with ' + short(c.creator)}</span></div></div>
@@ -2319,7 +2347,7 @@ summary(); stats()
       const amt = w == null ? '<span class="solv none">—</span>' : F.sol(w)
       return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">from ${short(c.dev)}${born ? ` · launched ${F.date(born)} ${F.time(born).slice(0, 5)}` : ''}${lastC ? ` · last claim ${F.ago(lastC.at)}` : ''}</span></div></div>
         <div class="amt">${amt}<small>${w == null ? 'fees in its token' : 'waiting'}${c.fee?.claimed ? ` · ${F.text(c.fee.claimed)} collected` : ''}</small></div>${w === 0 ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>`
-    }).join('') : '<div class="lempty">No coins with fees to claim found for this browser or your account. Paste a contract address below.</div>'
+    }).join('') : list.length && hideEmpty ? '<div class="lempty">Nothing is waiting on any of your coins right now. Untick Hide empty to see them all.</div>' : '<div class="lempty">No coins with fees to claim found for this browser or your account. Paste a contract address below.</div>'
   }
   async function claim(b) {
     const c = list[+b.dataset.i]; if (!c || b.disabled) return
