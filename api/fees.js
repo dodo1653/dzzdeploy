@@ -10,6 +10,7 @@
 // transaction as the claim, so a claim is read from pump.fun's own CollectCreatorFee event (the vault's net change misses the sweep),
 // and fees not swept yet count as waiting.
 import { put, getJson } from './_store.js'
+import { PRIV_LIST, PRIV_SNAP, PRIV_HIST, profileOf } from './_private.js'
 import { waitUntil } from '@vercel/functions'
 import { ed25519 } from '@noble/curves/ed25519'
 import crypto from 'node:crypto'
@@ -229,9 +230,9 @@ async function pumpRows(coins) {
 //                    tx: { signature: [block time, amount in the pool's quote token] } }      (Meteora; pump.fun claims come from flows)
 // A pool is read again only when its claimed figure moves. A claim is a dev-wallet transaction that runs Meteora's
 // ClaimCreatorTradingFee on this pool; what it paid is how far the pool's quote vault dropped in it.
-const HIST = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, GIVE_UP = 30
+const HIST_PUBLIC = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, GIVE_UP = 30
 const keysOf = (tx) => [...tx.transaction.message.accountKeys, ...(tx.meta.loadedAddresses?.writable || []), ...(tx.meta.loadedAddresses?.readonly || [])]
-async function history(coins, rows) {
+async function history(coins, rows, HIST = HIST_PUBLIC) {
   const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
   const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500
   let changed = false, reading = false, left = 60
@@ -323,16 +324,32 @@ async function history(coins, rows) {
 // One read of everything, saved as a snapshot. Requests answer from the snapshot at once (reading the chain on public RPC takes
 // 30 s or more), and a stale snapshot is refreshed in the background after the answer has gone out.
 const SNAP = 'fees/snapshot.json'
-async function readAll(budget) {
-  const end = Date.now() + budget; stopAt = end - 10000   // the last 10 s are kept for history (launch costs, dev trades, claims)
-  const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzdeploy.vercel.app/api/launched')).json()).coins || []
+// one set of coins read the same way: fees by venue, then launch costs, dev trades and claims from history
+async function rowsOf(coins, hist) {
   const met = coins.filter((c) => c.venue === 'meteora' && c.pool), flo = coins.filter((c) => c.venue === 'float'), pump = coins.filter((c) => c.venue !== 'meteora' && c.venue !== 'float')
   const [m, f, p] = await Promise.all([met.length ? meteoraRows(met) : [], flo.length ? floatRows(flo).catch(() => flo.map((c) => ({ ...base(c), note: 'could not read this coin on Float' }))) : [], pump.length ? pumpRows(pump) : { rows: [], reading: false }])
   const rows = [...m, ...f, ...p.rows]
-  let histError; stopAt = Math.max(stopAt, end)
-  const histReading = await history(coins, rows).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
-  const snap = { coins: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, ...(histError ? { histError } : {}), at: Date.now() }
-  await save(SNAP, snap); return snap
+  let histError
+  const histReading = await history(coins, rows, hist).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
+  return { rows: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, histError }
+}
+async function readAll(budget) {
+  const end = Date.now() + budget; stopAt = end - 10000   // the last 10 s are kept for history (launch costs, dev trades, claims)
+  const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzdeploy.vercel.app/api/launched')).json()).coins || []
+  const pcoins = (await load(PRIV_LIST))?.coins || []
+  const [pub, prv] = await Promise.all([rowsOf(coins, HIST_PUBLIC), pcoins.length ? rowsOf(pcoins, PRIV_HIST) : null])
+  const snap = { coins: pub.rows, reading: pub.reading, histReading: pub.histReading, ...(pub.histError ? { histError: pub.histError } : {}), at: Date.now() }
+  await save(SNAP, snap)
+  // private launches: their own snapshot; each row keeps the account it counts for (never served in public)
+  if (prv) { const own = new Map(pcoins.map((c) => [c.mint, c])); await save(PRIV_SNAP, { coins: prv.rows.map((r) => ({ ...r, profile: own.get(r.mint)?.profile, boardKey: own.get(r.mint)?.boardKey, private: true })), reading: prv.reading, histReading: prv.histReading, at: Date.now() }) }
+  return snap
+}
+// with a session: the public rows plus that account's own private launches
+async function withMine(req, snap) {
+  if (!req.headers?.authorization) return null
+  const me = await profileOf(req); if (!me) return null
+  const p = await load(PRIV_SNAP), mine = (p?.coins || []).filter((r) => r.profile === me.id).map(({ profile, boardKey, ...r }) => r)
+  return { ...snap, coins: [...mine, ...snap.coins].sort((a, b) => (b.at || 0) - (a.at || 0)), reading: snap.reading || !!p?.reading, histReading: snap.histReading || !!p?.histReading }
 }
 
 export default async function handler(req, res) {
@@ -340,15 +357,19 @@ export default async function handler(req, res) {
   try {
     const snap = await load(SNAP), age = snap ? Date.now() - snap.at : Infinity
     // ?fresh=1 right after a claim: read again now (at most every 8 s), so the page shows the claim at once
-    if (req.query?.fresh && age > 8000) { const s2 = await readAll(20000); res.setHeader('cache-control', 'no-store'); return res.status(200).json(s2) }
-    if (!snap) { const s = await readAll(BUDGET); res.setHeader('cache-control', 'public, s-maxage=10'); return res.status(200).json(s) }
+    res.setHeader('access-control-allow-headers', 'authorization')
+    if (req.method === 'OPTIONS') return res.status(204).end()
+    if (req.query?.fresh && age > 8000) { const s2 = await readAll(20000); res.setHeader('cache-control', 'no-store'); return res.status(200).json((await withMine(req, s2)) || s2) }
+    if (!snap) { const s = await readAll(BUDGET); const m0 = await withMine(req, s); res.setHeader('cache-control', m0 ? 'private, no-store' : 'public, s-maxage=10'); return res.status(200).json(m0 || s) }
     // stale: one refresh at a time (busy marks one in flight), up to ~50 s after the answer
     if (age > (snap.reading || snap.histReading ? 15000 : 90000) && !(snap.busy && Date.now() - snap.busy < 65000)) {
       await save(SNAP, { ...snap, busy: Date.now() })
       waitUntil(readAll(48000).catch(() => save(SNAP, { ...snap, busy: 0 })))
     }
-    res.setHeader('cache-control', 'public, s-maxage=10, stale-while-revalidate=60')
     const { busy, ...out } = snap
+    const mine = await withMine(req, out)
+    if (mine) { res.setHeader('cache-control', 'private, no-store'); return res.status(200).json(mine) }
+    res.setHeader('cache-control', 'public, s-maxage=10, stale-while-revalidate=60')
     return res.status(200).json(out)
   } catch (e) { return res.status(500).json({ error: String(e.message || e).slice(0, 200) }) }
 }

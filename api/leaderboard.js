@@ -9,6 +9,7 @@
 // stay private. A profile can leave the board from its account page (dzz-store POST /p/board { show: false }).
 // pump.fun keeps fees per wallet, not per coin, so a wallet's pump.fun figures count once (the same rule as assets/feestotal.js).
 import { getJson, STORE } from './_store.js'
+import { PRIV_SNAP } from './_private.js'
 
 const WSOL = 'So11111111111111111111111111111111111111112'
 // a profile still called by its first wallet ("AbCd…WxYz") or the default name shows as unnamed: the short form points at a wallet
@@ -37,6 +38,16 @@ export default async function handler(req, res) {
       u.coins++; if (!u.wallets.includes(r.dev)) u.wallets.push(r.dev); const v = r.venue || 'pump'; if (!u.venues.includes(v)) u.venues.push(v)
       if (r.born || r.at) u.ev.push([r.born || r.at, r.spent != null ? (r.sold || 0) - r.spent : null, 0])
       if (r.born || r.at) u.first = u.first ? Math.min(u.first, r.born || r.at) : r.born || r.at
+      if (r.generated == null) continue
+      if (v !== 'meteora') { if (pumpSeen.has(r.dev + v)) continue; pumpSeen.add(r.dev + v) }
+      u.claimed += r.claimed || 0; u.waiting += r.waiting || 0
+      for (const c of r.claims || []) { if (sigSeen.has(c.sig)) continue; sigSeen.add(c.sig); u.claims++; if (c.at > u.last) u.last = c.at; if (c.at) u.ev.push([c.at, c.n ?? null, 1]) }
+    }
+    // private launches count toward their account's totals and calendar; their coins and wallets are never shown
+    for (const r of (await getJson(PRIV_SNAP))?.coins || []) {
+      const u = by[r.boardKey]; if (!u) continue
+      u.coins++; const v = r.venue || 'pump'; if (!u.venues.includes(v)) u.venues.push(v)
+      if (r.born || r.at) { u.ev.push([r.born || r.at, r.spent != null ? (r.sold || 0) - r.spent : null, 0]); u.first = u.first ? Math.min(u.first, r.born || r.at) : r.born || r.at }
       if (r.generated == null) continue
       if (v !== 'meteora') { if (pumpSeen.has(r.dev + v)) continue; pumpSeen.add(r.dev + v) }
       u.claimed += r.claimed || 0; u.waiting += r.waiting || 0

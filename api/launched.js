@@ -6,6 +6,10 @@
 // jsDelivr-served dzzdeploy repo, or the old Blob store). `dev` is the wallet that signed and paid for the launch (profiles
 // group coins by it). The list is one JSON file in dzz's store (launched.json).
 import { put, getJson, STORE } from './_store.js'
+import { PRIV_LIST, proofOk, profileOf } from './_private.js'
+//   POST /api/launched { mint, signature, private: true, proof } (Bearer session): a private launch, counted for the signed-in
+//   account only (see _private.js). proof = the launch wallet's signature of proofText(profile, mint), base64.
+//   GET with a session also returns that account's own private coins (marked private: true).
 
 const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
 const DBC = 'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN'                  // Meteora's bonding curve program
@@ -43,16 +47,25 @@ async function readList() {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('access-control-allow-origin', '*'); res.setHeader('access-control-allow-headers', 'content-type')
+  res.setHeader('access-control-allow-origin', '*'); res.setHeader('access-control-allow-headers', 'content-type, authorization')
   if (req.method === 'OPTIONS') return res.status(204).end()
   try {
-    if (req.method === 'GET') { res.setHeader('cache-control', 'public, s-maxage=15, stale-while-revalidate=60'); return res.status(200).json({ coins: await readList() }) }
+    if (req.method === 'GET') {
+      if (req.headers.authorization) {
+        const me = await profileOf(req), mine = me ? ((await getJson(PRIV_LIST))?.coins || []).filter((c) => c.profile === me.id).map(({ profile, boardKey, ...c }) => ({ ...c, private: true })) : []
+        res.setHeader('cache-control', 'private, no-store'); return res.status(200).json({ coins: [...mine, ...(await readList())] })
+      }
+      res.setHeader('cache-control', 'public, s-maxage=15, stale-while-revalidate=60'); return res.status(200).json({ coins: await readList() })
+    }
     if (req.method !== 'POST') return res.status(405).json({ error: 'method' })
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
     const mint = String(b.mint || ''), sig = String(b.signature || '')
     if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return res.status(400).json({ error: 'bad mint or signature' })
     let list = await readList()
     if (list.some((c) => c.mint === mint)) return res.status(200).json({ ok: true, already: true })
+    const priv = !!b.private, me = priv ? await profileOf(req) : null
+    if (priv && !me) return res.status(401).json({ error: 'sign in to dzz first: a private launch counts for the account you are signed in with' })
+    if (priv && ((await getJson(PRIV_LIST))?.coins || []).some((c) => c.mint === mint)) return res.status(200).json({ ok: true, already: true })
     // the transaction, as Solana has it
     let tx = null
     for (let i = 0; i < 6 && !tx; i++) { tx = await rpc('getTransaction', [sig, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }]); if (!tx) await new Promise((r) => setTimeout(r, 2500)) }
@@ -71,10 +84,18 @@ export default async function handler(req, res) {
     }
     if (!meta) return res.status(400).json({ error: 'no pump.fun, Meteora or Float create for this mint in that transaction' })
     if (!OURS.test(meta.uri)) return res.status(400).json({ error: 'not launched with dzz' })
+    let image = ''; try { image = (await (await fetch(meta.uri)).json()).image || '' } catch {}
+    // a private launch: the launch wallet proves the coin is this account's, and the coin is kept off every public list
+    if (priv) {
+      if (!proofOk(keys[0], me.id, mint, b.proof)) return res.status(403).json({ error: 'the launch wallet did not sign for this account' })
+      const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 10), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra, profile: me.id, boardKey: me.boardKey }
+      const plist = [coin, ...((await getJson(PRIV_LIST))?.coins || []).filter((c) => c.mint !== mint)].slice(0, 2000)
+      await put(PRIV_LIST, JSON.stringify({ coins: plist }))
+      const { profile, boardKey, ...out } = coin; return res.status(200).json({ ok: true, coin: { ...out, private: true } })
+    }
     // the launching wallet has to be on a dzz profile (signed in with Discord, X or that wallet): no anonymous launches
     const dev = keys[0], own = await fetch(STORE + '/admin/board', { method: 'POST', headers: { authorization: 'Bearer ' + (process.env.STORE_KEY || ''), 'content-type': 'application/json' }, body: JSON.stringify({ wallets: [dev] }), signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null)
     if (own && !own.owners?.[dev] && !(await linked(dev))) return res.status(403).json({ error: 'sign in to dzz and link this wallet before launching: launches from wallets on no profile are not listed' })
-    let image = ''; try { image = (await (await fetch(meta.uri)).json()).image || '' } catch {}
     const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 10), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra }
     list = [coin, ...(await readList()).filter((c) => c.mint !== mint)].slice(0, 500)
     await put('launched.json', JSON.stringify({ coins: list }))
