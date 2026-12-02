@@ -33,6 +33,9 @@
     },
     "api/h.js": {
       "maxDuration": 60
+    },
+    "api/mine.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
