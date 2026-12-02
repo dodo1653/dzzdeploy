@@ -50,7 +50,7 @@
       let wallets = [], name = ''
       if (token.get()) { try { const p = (await api('me')).profile; wallets = p.wallets; name = p.name } catch { token.set(null) } }
       const [f, px] = await Promise.all([
-        fetch(SITE + '/api/fees').then((r) => r.json()),
+        fetch(SITE + '/api/fees', token.get() ? { headers: { authorization: 'Bearer ' + token.get() } } : {}).then((r) => r.json()),
         fetch('https://lite-api.jup.ag/price/v3?ids=' + WSOL).then((r) => r.json()).then((j) => j[WSOL]?.usdPrice).catch(() => 0),
       ])
       if (!f.coins) throw new Error('no fees')
@@ -63,7 +63,7 @@
   const last = { get: () => { try { return JSON.parse(localStorage.getItem('dzz.fees.last')) } catch { return null } }, set: (v) => { try { localStorage.setItem('dzz.fees.last', JSON.stringify(v)) } catch {} } }
   function render(f, px, wallets, name) {
       const rows = f.coins || [], mints = new Set(window.DZZ_MY_MINTS || [])
-      const mine = new Set(wallets); for (const r of rows) if (mints.has(r.mint) && r.dev) mine.add(r.dev)
+      const mine = new Set(wallets); for (const r of rows) if ((mints.has(r.mint) || r.private) && r.dev) mine.add(r.dev)   // private launches: their own fresh wallets, counted for this account
       let claimed = 0, waiting = 0, coins = 0, other = 0; const pumpSeen = new Set()
       for (const r of rows) {
         if (!mine.has(r.dev)) continue; coins++

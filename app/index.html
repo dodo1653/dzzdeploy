@@ -1686,7 +1686,7 @@ async function launch() {
     if (r.venue === 'meteora') $('done').insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:12px">Trading fees wait until you claim them. Press <b>fees</b> on your coin in the Launched list, before or after graduation.</p>')
     if (r.venue === 'float') $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:12px">The creator share of the fees goes to the fee wallet. If it has not arrived, press Claim under <a class="link" href="#fees">Creator fees</a>.</p>${r.buyError ? `<p class="hint low" style="margin-top:8px">The coin is live, but the dev buy did not go through: ${esc(String(r.buyError).slice(0, 160))}. You can buy it on Jupiter.</p>` : ''}`)
     if (priv) { const p = privGet(), lw = p.wallets.find((x) => x.publicKey === priv.publicKey) || p.wallets[0]; lw.used = true; lw.mint = r.mint; privSet(p); if (!pick) privInit().catch(() => {}); fromFill(); $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:8px">Launched from your dzz wallet ${esc(shortA(priv.publicKey))}. Its key is saved in this browser (copy it under Wallets): it claims this coin's fees.</p>`) }
-    else registerLaunch(r.mint, r.signature)
+    if (priv) registerPrivate(r.mint, r.signature, priv.secretKey); else registerLaunch(r.mint, r.signature)
     $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.mint); e.target.textContent = 'Copied' }
   } catch (e) {
     let m = String(e?.message || e)
@@ -1718,6 +1718,8 @@ $('sSave').onclick = async () => { const r = await post('settings', { rpc: $('sR
 
 // ---------------------------------------------------------------- launched with dzz: every verified dzz launch, with its CA
 const DZZ_API = 'https://dzzdeploy.vercel.app/api/launched'
+// reads that know who is signed in: /api/launched and /api/fees then also return this account's private launches
+window.dzzAuthed = (url) => { const t = window.DzzAuth?.token?.(); return fetch(url, t ? { headers: { authorization: 'Bearer ' + t } } : {}) }
 const ago = (t) => { const s = Math.max(1, (Date.now() - t) / 1000); return s < 60 ? Math.round(s) + 's' : s < 3600 ? Math.round(s / 60) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd' }
 const usd = (v) => (v == null ? '–' : '$' + (v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : Math.round(v)))
 // the coin's own colour, from its picture (images are served with open CORS); remembered per address
@@ -1745,6 +1747,45 @@ async function copyCa(b) {
   try { await navigator.clipboard.writeText(b.dataset.ca) } catch { const t = document.createElement('textarea'); t.value = b.dataset.ca; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove() }
   b.classList.add('ok'); b.querySelector('span').textContent = 'Copied'; S.click()
   setTimeout(() => { b.classList.remove('ok'); b.querySelector('span').textContent = was }, 1400)
+}
+// a private launch (or one from a dzz wallet picked under Launch from): it counts for the account signed in here, never listed in
+// public. The launch wallet signs one line naming the account and the coin, so nobody else can claim it; the wallet is not linked.
+const PRIV_PK8 = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20])
+async function privProof(secret, profile, mint) {
+  const seed = Uint8Array.from(Array.from(secret).slice(0, 32)), der = new Uint8Array(48); der.set(PRIV_PK8); der.set(seed, 16)
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(`dzz private launch\nprofile: ${profile}\nmint: ${mint}`)))
+  return btoa(String.fromCharCode(...sig))
+}
+async function registerPrivate(mint, signature, secret) {
+  try {
+    const me = await window.DzzAuth?.me(), t = window.DzzAuth?.token?.(); if (!me?.id || !t || !secret) return false
+    const proof = await privProof(secret, me.id, mint)
+    for (let i = 0; i < 3; i++) {
+      try { const r = await (await fetch(DZZ_API, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ mint, signature, private: true, proof }) })).json(); if (r.ok) return true; if (/did not sign|sign in/.test(r.error || '')) return false } catch {}
+      await new Promise((ok) => setTimeout(ok, 8000))
+    }
+  } catch {}
+  return false
+}
+// launches from this browser's own wallets that no account has yet (private launches before this fix): register them, once
+async function dzzPrivBackfill(known) {
+  if (dzzPrivBackfill.busy) return; dzzPrivBackfill.busy = true
+  try {
+    const have = new Set(known.map((c) => c.mint)), ws = new Map(((privGet() || {}).wallets || []).map((w) => [w.publicKey, w]))
+    let hist = []; try { hist = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
+    const todo = hist.filter((h) => h.mint && h.signature && !have.has(h.mint) && h.venue !== 'elysium').slice(0, 25); let added = 0
+    for (const h of todo) {
+      // which wallet paid for the launch: only this browser's own wallets can sign for it
+      let payer = null
+      for (const u of ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']) {
+        try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [h.signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }] }) })).json(); payer = j.result?.transaction?.message?.accountKeys?.[0] || null; if (payer) break } catch {}
+      }
+      const w = payer && ws.get(payer); if (!w) continue
+      if (await registerPrivate(h.mint, h.signature, w.secretKey)) added++
+    }
+    if (added) { window.dzzToast?.(`${added} private launch${added > 1 ? 'es' : ''} added to your account`); fetch('/api/fees?fresh=1').catch(() => {}) }
+  } finally { dzzPrivBackfill.busy = false }
 }
 // after a launch: hand the coin to the public list (the server checks it on chain before listing it)
 async function registerLaunch(mint, signature) {
@@ -1798,7 +1839,7 @@ summary(); stats()
   // the coins of every wallet on the account, for My coins
   async function accountCoins(p) {
     if (!p) return
-    try { const l = await (await fetch('/api/launched')).json(), w = new Set(p.wallets); window.dzzAccountCoins = (l.coins || []).filter((c) => w.has(c.dev)); drawHist() } catch {}
+    try { const l = await (await dzzAuthed('/api/launched')).json(), w = new Set(p.wallets); window.dzzAccountCoins = (l.coins || []).filter((c) => w.has(c.dev) || c.private); drawHist() } catch {}
   }
   DzzAuth.me().then(accountCoins)
   addEventListener('dzz-auth', (e) => { if (!e.detail) return location.replace('/login?next=' + encodeURIComponent('/app' + location.hash)); meCard(e.detail); accountCoins(e.detail); const v = document.querySelector('.view:not([hidden])')?.dataset.view; if (v === 'account' || v === 'dashboard' || v === 'history') account(); window.DzzFeesTotal?.refresh() })
@@ -1977,15 +2018,15 @@ summary(); stats()
     const mine = new Set(p.wallets)
     try {
       const [l, f, px] = await Promise.all([
-        fetch('/api/launched').then((r) => r.json()),
-        fetch('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })),
+        dzzAuthed('/api/launched').then((r) => r.json()),
+        dzzAuthed('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })),
         fetch('https://lite-api.jup.ag/price/v3?ids=So11111111111111111111111111111111111111112').then((r) => r.json()).then((j) => j.So11111111111111111111111111111111111111112?.usdPrice).catch(() => 0),
       ])
       // coins launched in this browser count too, even before their wallet is linked; those wallets are offered for linking
       let local = []; try { local = JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}
-      const here = new Set(local), list = (l.coins || []).filter((c) => mine.has(c.dev) || here.has(c.mint)), fees = new Map((f.coins || []).map((x) => [x.mint, x]))
+      const here = new Set(local), list = (l.coins || []).filter((c) => mine.has(c.dev) || here.has(c.mint) || c.private), fees = new Map((f.coins || []).map((x) => [x.mint, x]))
       D = { list, fees, px, ev: eventsOf(list, fees), reading: !!(f.reading || f.histReading), wallets: p.wallets.length }
-      const loose = new Map(); for (const c of list) if (c.dev && !mine.has(c.dev)) loose.set(c.dev, [...(loose.get(c.dev) || []), '$' + c.symbol])
+      dzzPrivBackfill(l.coins || []); const loose = new Map(); for (const c of list) if (c.dev && !mine.has(c.dev) && !c.private) loose.set(c.dev, [...(loose.get(c.dev) || []), '$' + c.symbol])
       $('aLink').hidden = !loose.size
       if (loose.size) $('aLinkTxt').innerHTML = [...loose].map(([w, s]) => `${esc(s.join(', '))} from <code>${short(w)}</code>`).join(' · ') + '. They show here because they were launched in this browser. To see them on every device, switch your wallet app to that wallet and press Link wallet.'
       $('aLinkBtn').onclick = async () => { try { const np = await DzzAuth.linkWallet(); toast('Wallet linked'); launches(np) } catch (e) { toast(e.message, true) } }
@@ -2230,15 +2271,15 @@ summary(); stats()
   async function load() {
     $('claimRows').innerHTML = '<div class="lempty">reading…</div>'
     let mine = []; try { mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
-    const [l, f, p] = await Promise.all([fetch('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] })), fetch('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })), window.DzzAuth?.me().catch(() => null)])
+    const [l, f, p] = await Promise.all([dzzAuthed('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] })), dzzAuthed('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })), window.DzzAuth?.me().catch(() => null)])
     const wallets = new Set(p?.wallets || []), pub = l.coins || [], fees = new Map((f.coins || []).map((x) => [x.mint, x])), seen = new Set()
     list = []
-    for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev))]) {
+    for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev) || c.private)]) {
       if (!(c.venue === 'float' || (c.venue === 'meteora' && c.pool)) || seen.has(c.mint)) continue
       seen.add(c.mint); list.push({ ...c, fee: fees.get(c.mint) })
     }
     // pump.fun coins paired with another token: their creator fees wait in that token inside the curve (newest 12, read live)
-    const pumps = []; for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev))]) if (!c.venue && !seen.has(c.mint)) { seen.add(c.mint); pumps.push(c) }
+    const pumps = []; for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev) || c.private)]) if (!c.venue && !seen.has(c.mint)) { seen.add(c.mint); pumps.push(c) }
     // Elysium coins launched in this browser: fees wait in HYPE in Montra's hook, only the launching wallet can claim
     if (mine.some((h) => h.venue === 'elysium' && !h.pool)) { try { await window.dzzElyRepair?.(); mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {} }
     const elys = mine.filter((h) => h.venue === 'elysium' && h.pool && !seen.has(h.mint))
