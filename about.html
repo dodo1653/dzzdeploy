@@ -216,6 +216,10 @@ html.flow .hint { display: none; }
 @media (max-height: 760px) { html.paged .hero .p { font-size: 15px; margin-top: 18px; } html.paged .hero .cta { margin-top: 22px; } html.paged .own { margin-top: 18px; } html.paged .board { padding: 24px 18px 18px; } html.paged .log { min-height: 80px; } }
 </style>
 
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
 </head>
 <body>
 <div class="frame" aria-hidden="true"></div>

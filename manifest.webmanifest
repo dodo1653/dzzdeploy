@@ -1,0 +1,22 @@
+{
+  "name": "dzz",
+  "short_name": "dzz",
+  "description": "Launch coins at the contract address you choose. Your dashboard, wallets and fees, in its own window.",
+  "id": "/app",
+  "start_url": "/app#dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
+  "icons": [
+    { "src": "/assets/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Launch", "url": "/app#launch", "icons": [{ "src": "/assets/app-192.png", "sizes": "192x192" }] },
+    { "name": "Dashboard", "url": "/app#dashboard", "icons": [{ "src": "/assets/app-192.png", "sizes": "192x192" }] },
+    { "name": "Wallets", "url": "/app#wallets", "icons": [{ "src": "/assets/app-192.png", "sizes": "192x192" }] },
+    { "name": "Creator fees", "url": "/app#fees", "icons": [{ "src": "/assets/app-192.png", "sizes": "192x192" }] }
+  ]
+}

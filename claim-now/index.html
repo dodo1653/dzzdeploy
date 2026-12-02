@@ -6,7 +6,11 @@
 <style>body{background:#0b0b0c;color:#eee;font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:60px auto;padding:0 16px}
 button{font:600 16px system-ui;padding:12px 20px;border-radius:8px;border:0;background:#a9bfff;color:#0b0b0c;cursor:pointer;margin:6px 6px 6px 0}
 button:disabled{opacity:.5}input{width:100%;font:14px monospace;padding:10px;border-radius:8px;border:1px solid #333;background:#151517;color:#eee;margin:6px 0 12px}
-pre{white-space:pre-wrap;word-break:break-all;background:#151517;padding:14px;border-radius:8px;font-size:13px;min-height:60px}a{color:#a9bfff}</style></head>
+pre{white-space:pre-wrap;word-break:break-all;background:#151517;padding:14px;border-radius:8px;font-size:13px;min-height:60px}a{color:#a9bfff}</style><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
+</head>
 <body>
 <h2>Claim Meteora creator fees</h2>
 <label>Pool<input id="pool" value="CevTzvx8ZvtzGMC2ehY5bDrX2Q3wC6E7GSmMPA5rNtJy"></label>

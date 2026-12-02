@@ -13,4 +13,8 @@
   location.replace((t && !h ? '/app' : '/login') + h) })()
 </script>
 <style>html,body{margin:0;background:#0b0b0c}</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
 </head><body><noscript style="color:#aaa;font:14px system-ui;display:block;padding:40px">dzz needs JavaScript. <a href="/about" style="color:#fff">About dzz</a></noscript></body></html>

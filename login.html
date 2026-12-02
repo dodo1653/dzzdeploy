@@ -44,6 +44,10 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
 .fine b { color: var(--t2); font-weight: 500; }
 .in-1 { animation: rise .8s var(--ease) both; } .in-2 { animation: rise .8s var(--ease) .08s both; } .in-3 { animation: rise .8s var(--ease) .16s both; } .in-4 { animation: rise .8s var(--ease) .24s both; }
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
 </head>
 <body data-hud>
 <header class="top">

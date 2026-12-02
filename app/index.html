@@ -459,6 +459,10 @@ button.pav.editable:hover::after { opacity: 1; }
 .pcall { display: flex; align-items: baseline; gap: 10px; } .pcall span { color: var(--t3); font-size: 13px; }
 body.pc-on { overflow: hidden; }
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
 </head>
 <body data-bg="soft">
 
@@ -473,6 +477,7 @@ body.pc-on { overflow: hidden; }
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
     <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
     <a class="nv" href="#account" data-view="account"><svg class="ic"><use href="/assets/icons.svg#user"/></svg>Account</a>
+    <a class="nv" href="#" id="installApp" hidden title="Install dzz as an app: its own window, pinnable to the taskbar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>Install app</a>
     <div class="fill"></div>
     <a class="me" href="#account" id="meCard"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a>
     <div class="tools">
@@ -2402,5 +2407,26 @@ summary(); stats()
 <script src="/assets/statusbar.js"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
+<script>
+;(() => {
+  const btn = document.getElementById('installApp'); if (!btn) return
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
+  let ask = null
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; if (!installed()) btn.hidden = false })
+  addEventListener('appinstalled', () => { ask = null; btn.hidden = true; window.dzzToast?.('dzz is installed. Right-click its icon in the taskbar and choose Pin to taskbar.') })
+  // browsers that never fire the prompt (Safari, Firefox): show the link with the steps for that browser
+  setTimeout(() => { if (!ask && !installed()) btn.hidden = false }, 2500)
+  btn.addEventListener('click', async (e) => {
+    e.preventDefault()
+    if (ask) { ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') btn.hidden = true; ask = null; return }
+    const ua = navigator.userAgent
+    const how = /Edg\//.test(ua) ? 'In Edge: menu (···) > Apps > Install this site as an app.'
+      : /Chrome\//.test(ua) ? 'In Chrome: menu (⋮) > Cast, save and share > Install page as app.'
+      : /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'In Safari: File > Add to Dock (on iPhone: Share > Add to Home Screen).'
+      : 'Open dzz in Chrome or Edge to install it as an app.'
+    window.dzzToast ? window.dzzToast(how) : alert(how)
+  })
+})()
+</script>
 </body>
 </html>
