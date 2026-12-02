@@ -225,6 +225,8 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .wd .q { color: var(--t3); font: 400 11.5px var(--mono); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd .btn { height: 30px; padding: 0 12px; font-size: 12px; }
 .wl-e { padding: 28px 12px; text-align: center; color: var(--t3); font-size: 13px; }
+.wl-rec { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12.5px; color: var(--t3); } .wl-rec .lb { flex: none; }
+#wRecList .rr { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; } #wRecList .rr b { font-variant-numeric: tabular-nums; } #wRecList .rr .sp { flex: 1; color: var(--t3); } #wRecList .rr code { font-size: 12px; }
 .wl-msg { margin-top: 10px; min-height: 18px; font-size: 12.5px; color: var(--t3); }
 @media (max-width: 860px) { .wl-h { display: none; } .wl-r { grid-template-columns: 22px 1fr auto; height: auto; padding: 10px 12px; row-gap: 6px; } .wl-r .wa { grid-column: 2 / 4; } .wl-r .wst { display: none; } .wl-r .wx { grid-column: 1 / -1; justify-content: flex-start; } .wd { padding-left: 12px; flex-wrap: wrap; } .wl-tot { margin-left: 0; width: 100%; } }
 .crow .nothing { min-width: 108px; text-align: center; font: 400 12.5px var(--ui); color: var(--t3); }
@@ -563,7 +565,8 @@ body.pc-on { overflow: hidden; }
               <div class="fl" data-only="pump">Creator fee<div class="seg" id="fee" style="justify-self:start"><span class="thumb"></span><button data-v="0">default</button><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button></div><p class="hint" id="feeNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Paired with<div class="seg" id="mpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TTWO">Take-Two (TTWO)</button><button data-v="ZEC">ZEC</button><button data-v="ANY">Any token</button></div><div id="manyRow" hidden style="margin-top:10px"><input class="in mono" id="manyMint" placeholder="Paste the token's mint address" spellcheck="false" autocomplete="off"></div><p class="hint" id="mpairNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Trading fee<div class="seg" id="mfee" style="justify-self:start"><span class="thumb"></span><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button><button data-v="200">2%</button><button data-v="300">3%</button></div><p class="hint">Paid on every trade. Meteora keeps 20% of it, the rest is yours to claim. It is not sent to you by itself.</p></div>
-              <div class="fl" data-only="meteora" hidden>Graduates at<div class="seg" id="mgrad" style="justify-self:start"><span class="thumb"></span><button data-v="200">200 SOL</button><button data-v="400" class="on">400 SOL</button><button data-v="800">800 SOL</button></div><p class="hint" id="mgradNote"></p></div>
+              <div class="fl" data-only="meteora" hidden>Starts at<div class="seg" id="mstart" style="justify-self:start"><span class="thumb"></span><button data-v="0" class="on">Standard</button><button data-v="10000">$10K</button><button data-v="20000">$20K</button><button data-v="50000">$50K</button></div><p class="hint" id="mstartNote"></p></div>
+              <div class="fl" data-only="meteora" hidden>Graduates at<div class="seg" id="mgrad" style="justify-self:start"><span class="thumb"></span><button data-v="200">200 SOL</button><button data-v="400" class="on">400 SOL</button><button data-v="800">800 SOL</button><button data-v="1600">1,600 SOL</button><button data-v="3200">3,200 SOL</button></div><p class="hint" id="mgradNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Anti-snipe<div class="seg" id="msnipe" style="justify-self:start"><span class="thumb"></span><button data-v="1" class="on">On</button><button data-v="0">Off</button></div><p class="hint" id="msnipeNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Private launch<div class="seg" id="mpriv" style="justify-self:start"><span class="thumb"></span><button data-v="0" class="on">Off</button><button data-v="1">On</button></div>
                 <p class="hint">On: the coin launches from a fresh wallet whose only funding is a Solana Privacy Rings withdrawal, so nobody can trace who funded the dev. Your connected wallet funds a private vault; the vault pays the launch wallet.</p>
@@ -644,6 +647,8 @@ body.pc-on { overflow: hidden; }
           <div class="wl-tot" id="wTot"></div>
         </div>
         <div class="wl" id="wList"><div class="wl-h"><span></span><span>Wallet</span><span>Address</span><span>Balance</span><span>Status</span><span></span></div><div id="wRows"></div></div>
+        <div class="wl-rec"><button class="lb" id="wFind" type="button">Find missing funds</button><span>Scans the private vault, Privacy Rings and every bridge wallet in this browser for SOL a private funding left behind.</span></div>
+        <div id="wRecList"></div>
         <div class="wl-msg" id="wMsg">Keys live in this browser only. Press + to make a wallet: its key is copied straight away, save it.</div>
       </div>
     </section>
@@ -1072,9 +1077,26 @@ const fNotes = () => {
   $('buyNote').textContent = fPair === 'SOL' ? '0 means no dev buy. On Float the buy is a second transaction right after the launch, in the same approval.' : 'A dev buy on Float needs the SOL pair. Leave this at 0.'
 }
 // the first launch with a set of settings creates the shared config; later ones skip its rent
-const mCheck = async () => { try { const M = await meteora(); mShared = mPair === 'SOL' && await M.sharedReady({ feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad }); if (mQuote()) { mRate = await M.perSolOf(mQuote()); mNotes() } } catch { mShared = false } lowCheck(); summary() }
+const mCheck = async () => { try { const M = await meteora(); mShared = mPair === 'SOL' && await M.sharedReady({ feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol() || 30 }); if (mQuote()) { mRate = await M.perSolOf(mQuote()); mNotes() } } catch { mShared = false } lowCheck(); summary() }
+// starting market cap: picked in dollars, set on the curve in SOL at today's price (rounded to 5 SOL so launches share configs).
+// null = a dollar start was picked but the SOL price could not be read: the launch refuses rather than start at the wrong cap
+let mStart = 0
+const mStartSol = () => (!mStart ? 30 : solUsd ? Math.max(35, Math.round(mStart / solUsd / 5) * 5) : null)
+const usdOf = (s) => (solUsd ? '$' + Math.round(s * solUsd).toLocaleString() : '')
+const loadSolUsd = () => { if (!solUsd) fetch('https://lite-api.jup.ag/tokens/v2/search?query=So11111111111111111111111111111111111111112').then((r) => r.json()).then((j) => { solUsd = j[0]?.usdPrice || 0; fixGrad(); mNotes(); summary(); mCheck() }).catch(() => {}) }
+// graduation has to sit well above the start, or the curve has almost nothing to fill: options under 3x the start are off
+const fixGrad = () => {
+  const need = (mStartSol() || 30) * 3, bs = [...$('mgrad').querySelectorAll('button')]
+  bs.forEach((b) => (b.disabled = +b.dataset.v < need))
+  if (mGrad < need) { const b = bs.find((x) => +x.dataset.v >= need) || bs[bs.length - 1]; mGrad = +b.dataset.v; bs.forEach((x) => x.classList.toggle('on', x === b)); dispatchEvent(new Event('resize')) }
+}
 const mNotes = () => {
-  $('mgradNote').textContent = GRAD_NOTE[mGrad] + ' The coin then moves to a Meteora pool with its liquidity locked for good.' + (mQuote() ? ` In ${mUnit()} that is about ${mRate ? Math.round(mGrad * mRate).toLocaleString() + ' ' + mUnit() : 'the same in ' + mUnit()}, at today's rate.` : '')
+  const s0 = mStartSol(), M = window.MeteoraLaunch; let raised = null
+  try { if (M?.rules) raised = Number(M.rules({ startAt: s0 || 30, graduateAt: mGrad }).migrationQuoteThreshold) / 1e9 } catch {}
+  $('mstartNote').textContent = !mStart ? `The first buy happens at a ${usdOf(30) || '30 SOL'} market cap (30 SOL), like pump.fun.`
+    : s0 == null ? 'Reading the SOL price…'
+    : `The first buy happens at a $${(mStart / 1000).toLocaleString()}K market cap (${s0} SOL at today's price) instead of about ${usdOf(30) || '30 SOL'}. Same launch cost: no SOL is needed to back the price. Early buyers get fewer tokens per SOL, and the chart starts there.`
+  $('mgradNote').textContent = (raised != null ? `The curve fills after about ${Math.round(raised).toLocaleString()} SOL of buying${solUsd ? ` (${usdOf(raised)})` : ''}.` : (GRAD_NOTE[mGrad] || '')) + ' The coin then moves to a Meteora pool with its liquidity locked for good.' + (mQuote() ? ` In ${mUnit()} that is about ${mRate ? Math.round(mGrad * mRate).toLocaleString() + ' ' + mUnit() : 'the same in ' + mUnit()}, at today's rate.` : '')
   $('manyRow').hidden = mPair !== 'ANY'
   const keeperNote = "Meteora's keeper only graduates SOL and USDC pairs, so a full curve waits for someone to press Graduate."
   $('mpairNote').textContent = mPair === 'ANY' ? (anyErr || (anyQ ? `Priced in ${anyQ.symbol}${anyQ.name && anyQ.name !== anyQ.symbol ? ' (' + anyQ.name + ')' : ''}: 1 SOL = ${anyQ.rate.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${anyQ.symbol} now. Buyers pay in ${anyQ.symbol}, or in SOL through Jupiter. ` + (anyQ.keeper ? "Meteora's keeper graduates this pair by itself." : keeperNote) + (anyQ.freezable ? ` Note: ${anyQ.symbol}'s issuer can freeze accounts.` : '') : 'Paste the mint address of any Solana token Jupiter can trade. dzz checks it on chain before you launch.'))
@@ -1089,7 +1111,7 @@ function setVenue(v) {
   document.querySelectorAll('[data-only]').forEach((d) => { d.hidden = d.dataset.only !== v })
   $('splitNote').textContent = ely ? 'optional · Elysium (0x…) wallets and their % · written on chain at launch · the rest is yours' : met ? 'optional · one wallet on Meteora · it claims its own share' : flo ? 'optional · the wallet that gets the creator share · empty means your wallet' : 'optional · written on chain at launch · the rest is yours'
   if (met || flo) [...$('splits').children].slice(1).forEach((d) => d.remove())
-  if (met) { meteora().catch((e) => note(e.message, true)); mNotes(); mCheck() }
+  if (met) { loadSolUsd(); meteora().then(() => mNotes()).catch((e) => note(e.message, true)); mNotes(); mCheck() }
   $('addSplit').hidden = (met || flo) && $('splits').children.length > 0
   $('splits').classList.toggle('one', flo)              // Float pays the whole creator share to one wallet: no % to type
   $('buyNote').textContent = met ? '0 means no dev buy. It lands in the same transaction as the pool, so nobody can buy before you.' : '0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.'
@@ -1132,6 +1154,7 @@ if (METEORA_JS) {
   $('fromSel').addEventListener('change', () => { fromSet(venue === 'elysium' ? 'ely' : 'sol', $('fromSel').value); if (venue === 'elysium') eRefresh(); summary() })
   seg('mfee', (v) => { mFee = +v; mNotes(); summary(); mCheck() })
   seg('mgrad', (v) => { mGrad = +v; mNotes(); summary(); mCheck() })
+  seg('mstart', (v) => { mStart = +v; if (mStart) loadSolUsd(); fixGrad(); mNotes(); summary(); mCheck() })
   seg('msnipe', (v) => { mSnipe = v === '1'; mNotes(); summary(); mCheck() })
   seg('mpriv', (v) => { mPriv = v === '1'; $('privBox').hidden = !mPriv; if (mPriv) privInit().catch((e) => pnote(String(e.message || e), true)); summary() })
   seg('mpair', (v) => { mPair = v; if (v === 'ANY') { mRate = anyQ?.rate || 0; setTimeout(() => $('manyMint').focus(), 50) } mNotes(); summary(); if (v !== 'ANY') mCheck() })
@@ -1265,7 +1288,7 @@ const splits = () => [...$('splits').children].map((d) => { const [a, p] = d.que
 function summary() {
   const sp = splits(), others = sp.reduce((a, s) => a + s.shareBps, 0) / 100, m = st?.selected, k = st?.keys.find((x) => x.mint === m)
   const name = $('name').value.trim(), sym = $('sym').value.trim()
-  $('sum').innerHTML = `<span class="nm">${name ? esc(name) : 'Unnamed coin'}</span> ${sym ? '<b>$' + esc(sym) + '</b>' : ''}<br>${m ? mark(m, k?.pattern, 'span class="a"') : venue !== 'pump' ? 'random address · made at launch' : 'normal pump.fun address · …<span class="a">pump</span> · found at launch'}<br>${venue === 'elysium' ? `on <b>Elysium</b> (Montra) · paired with <b>${ePair}</b> · <b>${eFee}%</b> trading fee` : venue === 'meteora' ? `on <b>Meteora</b> · paired with <b>${esc(mLabel())}</b> · <b>${mFee / 100}%</b> trading fee · anti-snipe <b>${mSnipe ? 'on' : 'off'}</b>` : venue === 'float' ? `on <b>Float</b> · paired with <b>${fPair}</b> · <b>2.5%</b> trading fee${/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(fWallet()) ? ` · creator share to <b>${esc(fWallet().slice(0, 4))}…${esc(fWallet().slice(-4))}</b>` : ''}` : `paired with <b>${esc(pairLabel())}</b> · <b>${feeBps ? feeBps / 100 + '%' : 'default'}</b> creator fee`}${sp.length && venue !== 'float' ? ` · you keep <b>${100 - others}%</b>` : ''} ·${+$('buy').value > 0 ? 'dev buy <b>' + esc($('buy').value) + '</b>' : 'no dev buy'}<br>${venue === 'elysium' ? `needs about <b>${ePair === 'HYPE' ? (0.001 + (+$('buy').value || 0)).toFixed(4) + ' HYPE</b> on Elysium (gas ~0.0008 + dev buy)' : '0.004 HYPE</b> for gas' + ((+$('buy').value || 0) > 0 ? ' + <b>' + (+$('buy').value) + ' ' + ePair + '</b> dev buy (topped up from Phantom if short)' : '')}${elyBal != null ? ` · launch wallet <b class="${elyBal < 0.001 + (+$('buy').value || 0) ? 'low' : ''}">${elyBal.toFixed(4)} HYPE</b>${elyBal < 0.001 + (+$('buy').value || 0) ? ' <span class="low">· fund it with Phantom above</span>' : ''}` : ' · connects when you launch'}` : `needs about <b>${needSol().toFixed(4)} SOL</b>${bal != null ? ` · wallet <b class="${bal < needSol() ? 'low' : ''}">${bal.toFixed(4)} SOL</b>${bal < needSol() ? ' <span class="low">· not enough SOL</span>' : ''}` : ''}`}`
+  $('sum').innerHTML = `<span class="nm">${name ? esc(name) : 'Unnamed coin'}</span> ${sym ? '<b>$' + esc(sym) + '</b>' : ''}<br>${m ? mark(m, k?.pattern, 'span class="a"') : venue !== 'pump' ? 'random address · made at launch' : 'normal pump.fun address · …<span class="a">pump</span> · found at launch'}<br>${venue === 'elysium' ? `on <b>Elysium</b> (Montra) · paired with <b>${ePair}</b> · <b>${eFee}%</b> trading fee` : venue === 'meteora' ? `on <b>Meteora</b> · paired with <b>${esc(mLabel())}</b> · <b>${mFee / 100}%</b> trading fee · anti-snipe <b>${mSnipe ? 'on' : 'off'}</b>${mStart ? ` · starts at <b>$${mStart / 1000}K</b>` : ''}` : venue === 'float' ? `on <b>Float</b> · paired with <b>${fPair}</b> · <b>2.5%</b> trading fee${/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(fWallet()) ? ` · creator share to <b>${esc(fWallet().slice(0, 4))}…${esc(fWallet().slice(-4))}</b>` : ''}` : `paired with <b>${esc(pairLabel())}</b> · <b>${feeBps ? feeBps / 100 + '%' : 'default'}</b> creator fee`}${sp.length && venue !== 'float' ? ` · you keep <b>${100 - others}%</b>` : ''} ·${+$('buy').value > 0 ? 'dev buy <b>' + esc($('buy').value) + '</b>' : 'no dev buy'}<br>${venue === 'elysium' ? `needs about <b>${ePair === 'HYPE' ? (0.001 + (+$('buy').value || 0)).toFixed(4) + ' HYPE</b> on Elysium (gas ~0.0008 + dev buy)' : '0.004 HYPE</b> for gas' + ((+$('buy').value || 0) > 0 ? ' + <b>' + (+$('buy').value) + ' ' + ePair + '</b> dev buy (topped up from Phantom if short)' : '')}${elyBal != null ? ` · launch wallet <b class="${elyBal < 0.001 + (+$('buy').value || 0) ? 'low' : ''}">${elyBal.toFixed(4)} HYPE</b>${elyBal < 0.001 + (+$('buy').value || 0) ? ' <span class="low">· fund it with Phantom above</span>' : ''}` : ' · connects when you launch'}` : `needs about <b>${needSol().toFixed(4)} SOL</b>${bal != null ? ` · wallet <b class="${bal < needSol() ? 'low' : ''}">${bal.toFixed(4)} SOL</b>${bal < needSol() ? ' <span class="low">· not enough SOL</span>' : ''}` : ''}`}`
 }
 
 // ---------------------------------------------------------------- hold to launch
@@ -1364,6 +1387,35 @@ window.DzzWalletsPage = (() => {
   }
   let tab = 'all', open = null
   const msg = (t, bad) => { $('wMsg').textContent = t; $('wMsg').style.color = bad ? 'var(--bad, #ff6b5a)' : '' }
+  // ---- find missing funds
+  let found = []
+  const paintFound = () => { $('wRecList').innerHTML = found.map((x, i) => `<div class="rr"><span>${esc(x.label)}</span><code>${esc(x.addr ? x.addr.slice(0, 4) + '…' + x.addr.slice(-4) : '')}</code><span class="sp">${esc(x.note || '')}</span><b>${x.sol.toFixed(4)} SOL</b><button class="lb acc" type="button" data-i="${i}">Send to my Phantom</button></div>`).join('') }
+  $('wFind').onclick = async () => {
+    const b = $('wFind'); b.disabled = true; found = []; paintFound(); msg('Scanning…')
+    try {
+      const p = privGet(), W = await walL(), rpc = st?.settings?.rpc
+      if (!p) { msg('No private funding was ever started in this browser. If you used another browser or device, open dzz there and press this again.', true); return }
+      for (const w of p.wallets || []) { const v = await W.solBalance(w.publicKey, rpc).catch(() => 0); if (v > 0.00001) found.push({ kind: 'key', label: w.bridge ? 'Private bridge wallet' : (w.name || 'Solana wallet'), addr: w.publicKey, secret: w.secretKey, sol: v, note: w.bridge ? 'SOL paid out privately, never crossed to Elysium' : '' }) }
+      if (p.vault) {
+        const D = await dark(), va = await D.vaultAddress(p.vault), vv = await W.solBalance(va, rpc).catch(() => 0)
+        if (vv > 0.00001) found.push({ kind: 'vault', label: 'Private vault', addr: va, sol: vv, note: 'deposited from Phantom, not yet in Privacy Rings' })
+        try { const pv = await D.privateBalance(p.vault); if (pv > 0) found.push({ kind: 'rings', label: 'Privacy Rings balance', addr: '', sol: pv, note: 'inside Privacy Rings, not paid out yet' }) } catch (e) { msg('Could not read the Privacy Rings balance right now: ' + String(e.message || e).slice(0, 120), true) }
+      }
+      paintFound()
+      if (!found.length) msg('Nothing found: every private funding in this browser was delivered. If the SOL is still missing, it was in another browser or device.')
+      else msg('Found ' + found.reduce((v, x) => v + x.sol, 0).toFixed(4) + ' SOL. Press Send to my Phantom on each line.')
+    } catch (e) { msg(String(e.message || e).slice(0, 220), true) } finally { b.disabled = false }
+  }
+  $('wRecList').onclick = async (e) => {
+    const b = e.target.closest('button[data-i]'); if (!b) return; const x = found[+b.dataset.i]; b.disabled = true
+    try {
+      if (!sol) await connect(); const W = await walL(), rpc = st?.settings?.rpc
+      if (x.kind === 'key') { const r = await W.sweepSol({ secret: x.secret, to: sol, rpc }); msg(`Sent ${r.sol.toFixed(4)} SOL to your Phantom.`) }
+      else if (x.kind === 'vault') { const D = await dark(); const r = await W.sweepSol({ secret: await D.vaultSecret(privGet().vault), to: sol, rpc }); msg(`Sent ${r.sol.toFixed(4)} SOL to your Phantom.`) }
+      else { const D = await dark(), p = privGet(); msg('Paying out of Privacy Rings: building the proof, 10-30 s…'); await D.fund(p.vault, sol, String(x.sol), () => {}, p, () => privSet(p)); msg('Paid ' + x.sol.toFixed(4) + ' SOL out of Privacy Rings to your Phantom.') }
+      found.splice(+b.dataset.i, 1); paintFound(); draw()
+    } catch (err) { b.disabled = false; let m = String(err.message || err); msg((darkLib && x.kind === 'rings' ? darkLib.explain(err) : m).slice(0, 220), true) }
+  }
   // every wallet (bridges hidden), oldest first for default names, shown newest first
   const all = () => {
     const sl = (privGet()?.wallets || []).map((w) => ({ chain: 'sol', a: w.publicKey, w, bridge: !!w.bridge }))
@@ -1622,8 +1674,9 @@ async function launch() {
       if (/send/i.test(t) && cur !== 'live') { step('meta', 'ok'); step('sign', 'ok'); step((cur = 'live'), 'run'); S.soft() }
     }
     const coin = { owner: priv ? priv.publicKey : sol, ...(priv ? { signerSecret: priv.secretKey } : {}), image: pic64, name, symbol, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value }
+    if (venue === 'meteora' && mStartSol() == null) throw new Error('Could not read the SOL price for the starting market cap. Try again in a moment.')
     const r = venue === 'meteora'
-      ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0 }, prog)
+      ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0 }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
       : await pumpLaunch({ ...coin, pair: pair === 'COIN' ? 'SOL' : pair === 'TOKEN' ? tokenPick.mint : pair, quoteCoin: pair === 'COIN' ? $('qc').value.trim() : undefined, feeBps, buy: +$('buy').value || 0, split: sp.length ? sp : undefined }, prog)
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool })
