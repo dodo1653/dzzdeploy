@@ -1260,7 +1260,7 @@ const pick = async (f) => {
 }
 $('file').onchange = (e) => pick(e.target.files[0])
 const drop = $('drop'); drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag') }; drop.ondragleave = () => drop.classList.remove('drag'); drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); pick(e.dataTransfer.files[0]) }
-$('sym').oninput = (e) => { e.target.value = e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 10); summary() }
+$('sym').oninput = (e) => { e.target.value = e.target.value.replace(/[^A-Za-z0-9=]/g, '').slice(0, 10); summary() }
 for (const id of ['name', 'buy', 'qc']) $(id).addEventListener('input', summary)
 $('addSplit').onclick = () => {
   if ($('splits').children.length >= 3) return S.err()

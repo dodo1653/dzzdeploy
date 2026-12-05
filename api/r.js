@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
     const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().replace(/^\$+/, '').slice(0, 10)
     if (!name || !symbol) return res.status(400).json({ error: 'name and ticker are required' })
-    if (!/^[A-Za-z0-9]{1,10}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 10 letters or digits' })
+    if (!/^[A-Za-z0-9=]{1,10}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 10 letters, digits or =' })
     const m = String(b.image || '').match(/^data:image\/(png|jpeg|webp|gif);base64,(.+)$/)
     if (!m) return res.status(400).json({ error: 'the picture must be png, jpg, webp or gif' })
     const bytes = Buffer.from(m[2], 'base64'); if (bytes.length > 1_900_000) return res.status(400).json({ error: 'the picture is too large (max 1.9 MB)' })
