@@ -568,7 +568,7 @@ body.pc-on { overflow: hidden; }
                 <div class="tp" id="tp" hidden><div class="tbar"><input class="in" id="tq" placeholder="search stocks, pre-IPO, crypto · Tesla, SpaceX, WIF…" spellcheck="false"><div class="seg" id="tk"><span class="thumb"></span><button data-v="All" class="on">All</button><button data-v="Stocks">Stocks</button><button data-v="Pre-IPO">Pre-IPO</button><button data-v="Crypto">Crypto</button></div></div>
                   <div class="tlist" id="tlist"><div class="empty">loading pump.fun's list…</div></div></div></div>
               <div class="fl" data-only="pump">Creator fee<div class="seg" id="fee" style="justify-self:start"><span class="thumb"></span><button data-v="0">default</button><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button></div><p class="hint" id="feeNote"></p></div>
-              <div class="fl" data-only="meteora" hidden>Paired with<div class="seg" id="mpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TTWO">Take-Two (TTWO)</button><button data-v="ZEC">ZEC</button><button data-v="ANY">Any token</button></div><div id="manyRow" hidden style="margin-top:10px"><input class="in mono" id="manyMint" placeholder="Paste the token's mint address" spellcheck="false" autocomplete="off"></div><p class="hint" id="mpairNote"></p></div>
+              <div class="fl" data-only="meteora" hidden>Paired with<div class="seg" id="mpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TTWO">Take-Two (TTWO)</button><button data-v="ZEC">ZEC</button><button data-v="ANY">Any token</button></div><div id="manyRow" hidden style="margin-top:10px"><input class="in mono" id="manyMint" placeholder="Paste the token's mint address" spellcheck="false" autocomplete="off"><input class="in mono" id="manyUsd" placeholder="No market: price of 1 token in USD" inputmode="decimal" autocomplete="off" hidden style="margin-top:8px"></div><p class="hint" id="mpairNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Trading fee<div class="seg" id="mfee" style="justify-self:start"><span class="thumb"></span><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button><button data-v="200">2%</button><button data-v="300">3%</button></div><p class="hint">Paid on every trade. Meteora keeps 20% of it, the rest is yours to claim. It is not sent to you by itself.</p></div>
               <div class="fl" data-only="meteora" hidden>Starts at<div class="seg" id="mstart" style="justify-self:start"><span class="thumb"></span><button data-v="0" class="on">Standard</button><button data-v="10000">$10K</button><button data-v="20000">$20K</button><button data-v="50000">$50K</button></div><p class="hint" id="mstartNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Graduates at<div class="seg" id="mgrad" style="justify-self:start"><span class="thumb"></span><button data-v="200">200 SOL</button><button data-v="400" class="on">400 SOL</button><button data-v="800">800 SOL</button><button data-v="1600">1,600 SOL</button><button data-v="3200">3,200 SOL</button></div><p class="hint" id="mgradNote"></p></div>
@@ -979,7 +979,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js'
+const METEORA_JS = '/assets/meteora.js?v=20261205'
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
 const TTWO_Q = { mint: 'TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo', decimals: 6, program: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', symbol: 'TTWO' }
@@ -994,7 +994,12 @@ const mLabel = () => (mPair === 'ANY' ? (anyQ ? anyQ.symbol : 'a token') : M_LAB
 function anyResolve() {
   clearTimeout(anyT); anyQ = null; anyErr = ''; const v = $('manyMint').value.trim(); mNotes(); summary(); if (!v) return
   anyErr = 'checking that token…'; mNotes()
-  anyT = setTimeout(async () => { try { const q = await (await meteora()).resolveQuote(v); if ($('manyMint').value.trim() !== v) return; anyQ = q; mRate = q.rate; anyErr = '' } catch (e) { anyQ = null; anyErr = e.message } mNotes(); summary(); lowCheck() }, 450)
+  anyT = setTimeout(async () => { try { const q = await (await meteora()).resolveQuote(v); if ($('manyMint').value.trim() !== v) return; anyQ = q; anyErr = ''; $('manyUsd').hidden = !q.noRoute; if (q.noRoute) anyManual(); else mRate = q.rate } catch (e) { anyQ = null; anyErr = e.message; $('manyUsd').hidden = true } mNotes(); summary(); lowCheck() }, 450)
+}
+// a token with no market (no Jupiter route): its price is set by hand in USD and turned into units per SOL at the live SOL price
+function anyManual() {
+  if (!anyQ?.noRoute) return; const usd = +$('manyUsd').value || 0
+  anyQ.manualRate = anyQ.rate = usd > 0 && solUsd > 0 ? solUsd / usd : 0; mRate = anyQ.rate; mNotes(); summary()
 }
 const GRAD_NOTE = { 200: 'The curve fills after about 56 SOL of buying.', 400: 'The curve fills after about 86 SOL of buying, about the same as pump.fun.', 800: 'The curve fills after about 130 SOL of buying.' }
 const meteora = () => (meteoraLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = METEORA_JS; t.onload = () => ok(window.MeteoraLaunch); t.onerror = () => { meteoraLib = null; no(new Error('the Meteora launcher did not load, try again')) }; document.head.append(t) }))
@@ -1105,7 +1110,7 @@ const mNotes = () => {
   $('mgradNote').textContent = (raised != null ? `The curve fills after about ${Math.round(raised).toLocaleString()} SOL of buying${solUsd ? ` (${usdOf(raised)})` : ''}.` : (GRAD_NOTE[mGrad] || '')) + ' The coin then moves to a Meteora pool with its liquidity locked for good.' + (mQuote() ? ` In ${mUnit()} that is about ${mRate ? Math.round(mGrad * mRate).toLocaleString() + ' ' + mUnit() : 'the same in ' + mUnit()}, at today's rate.` : '')
   $('manyRow').hidden = mPair !== 'ANY'
   const keeperNote = "Meteora's keeper only graduates SOL and USDC pairs, so a full curve waits for someone to press Graduate."
-  $('mpairNote').textContent = mPair === 'ANY' ? (anyErr || (anyQ ? `Priced in ${anyQ.symbol}${anyQ.name && anyQ.name !== anyQ.symbol ? ' (' + anyQ.name + ')' : ''}: 1 SOL = ${anyQ.rate.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${anyQ.symbol} now. Buyers pay in ${anyQ.symbol}, or in SOL through Jupiter. ` + (anyQ.keeper ? "Meteora's keeper graduates this pair by itself." : keeperNote) + (anyQ.freezable ? ` Note: ${anyQ.symbol}'s issuer can freeze accounts.` : '') : 'Paste the mint address of any Solana token Jupiter can trade. dzz checks it on chain before you launch.'))
+  $('mpairNote').textContent = mPair === 'ANY' ? (anyErr || (anyQ?.noRoute ? `${anyQ.symbol}${anyQ.name && anyQ.name !== anyQ.symbol ? ' (' + anyQ.name + ')' : ''} has no market: no pool, so nothing can swap SOL into it. Set its USD price above${anyQ.rate ? ` (now 1 SOL = ${anyQ.rate.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${anyQ.symbol})` : ''}. The dev buy must be 0, and buyers will need ${anyQ.symbol} in their wallet to buy your coin.` + (anyQ.freezable ? ` ${anyQ.symbol}'s issuer can freeze accounts.` : '') : anyQ ? `Priced in ${anyQ.symbol}${anyQ.name && anyQ.name !== anyQ.symbol ? ' (' + anyQ.name + ')' : ''}: 1 SOL = ${anyQ.rate.toLocaleString(undefined, { maximumFractionDigits: 3 })} ${anyQ.symbol} now. Buyers pay in ${anyQ.symbol}, or in SOL through Jupiter. ` + (anyQ.keeper ? "Meteora's keeper graduates this pair by itself." : keeperNote) + (anyQ.freezable ? ` Note: ${anyQ.symbol}'s issuer can freeze accounts.` : '') : 'Paste the mint address of any Solana token Jupiter can trade. dzz checks it on chain before you launch.'))
     : mPair === 'TTWO' ? `Priced in Backpack's tokenized Take-Two${mRate ? ` (1 SOL = ${mRate.toFixed(3)} TTWO now)` : ''}. Buyers pay in TTWO, or in SOL through Jupiter. ${keeperNote}`
     : mPair === 'ZEC' ? `Priced in ZEC, Zcash on Solana${mRate ? ` (1 SOL = ${mRate.toFixed(4)} ZEC now)` : ''}. Every trade's fees are paid in ZEC. Buyers pay in ZEC, or in SOL through Jupiter. Meteora's keeper only graduates SOL and USDC pairs, so a full curve waits for someone to press Graduate.`
     : mPair === 'HYPE' ? `Priced in HYPE, Hyperliquid's token on Solana${mRate ? ` (1 SOL = ${mRate.toFixed(3)} HYPE now)` : ''}. Every trade's fees are paid in HYPE. Buyers pay in HYPE, or in SOL through Jupiter. ${keeperNote}` : 'Priced in SOL, like pump.fun.'
@@ -1165,6 +1170,7 @@ if (METEORA_JS) {
   seg('mpriv', (v) => { mPriv = v === '1'; $('privBox').hidden = !mPriv; if (mPriv) privInit().catch((e) => pnote(String(e.message || e), true)); summary() })
   seg('mpair', (v) => { mPair = v; if (v === 'ANY') { mRate = anyQ?.rate || 0; setTimeout(() => $('manyMint').focus(), 50) } mNotes(); summary(); if (v !== 'ANY') mCheck() })
   $('manyMint').addEventListener('input', anyResolve)
+  $('manyUsd').addEventListener('input', () => { if (solUsd) return anyManual(); fetch('https://lite-api.jup.ag/tokens/v2/search?query=So11111111111111111111111111111111111111112').then((r) => r.json()).then((j) => { solUsd = j[0]?.usdPrice || 0; anyManual() }).catch(() => {}) })
   seg('fpair', (v) => { fPair = v; fNotes(); lowCheck(); summary() })
 }
 
