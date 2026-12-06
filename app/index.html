@@ -112,11 +112,13 @@ body { min-height: 100vh; background: radial-gradient(1200px 520px at 60% -180px
 
 /* the coin + the market */
 .grid { display: grid; gap: 14px; } .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: 1fr 1fr 1fr; }
-.drop { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: center; cursor: pointer; padding: 12px; border-radius: 12px; border: 1px dashed var(--line2); transition: border-color .2s, background .2s; }
+.drop { display: grid; grid-template-columns: 84px 1fr auto; gap: 16px; align-items: center; cursor: pointer; padding: 12px; border-radius: 12px; border: 1px dashed var(--line2); transition: border-color .2s, background .2s; }
 .drop:hover, .drop.drag { border-color: rgba(var(--acc-rgb), .6); background: rgba(var(--acc-rgb), .04); }
 .drop .pv { width: 84px; height: 84px; border-radius: 12px; background: var(--s2); display: grid; place-items: center; overflow: hidden; color: var(--t3); }
 .drop .pv img { width: 100%; height: 100%; object-fit: cover; animation: rise .5s var(--ease); }
 .drop .pv svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.drop .pvx { font: inherit; font-size: 12.5px; color: var(--t2); background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: color .2s, border-color .2s; }
+.drop .pvx:hover { color: var(--t1); border-color: rgba(var(--acc-rgb), .6); }
 .drop b { display: block; font-weight: 500; } .drop small { color: var(--t3); font-size: 12.5px; }
 .row2 { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .tp { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); }
@@ -551,7 +553,7 @@ body.pc-on { overflow: hidden; }
           <div class="card">
             <div class="card-h"><span class="step">02</span><h3>The coin</h3></div>
             <div class="grid">
-              <label class="drop" id="drop"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>drop or choose · square, 512 px</small></span><input type="file" id="file" accept="image/*" hidden></label>
+              <label class="drop" id="drop"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>optional · drop or choose · square, 512 px</small></span><button type="button" class="pvx" id="pvX" hidden>Remove</button><input type="file" id="file" accept="image/*" hidden></label>
               <div class="grid g2"><label class="fl">Name<input class="in" id="name" maxlength="32" placeholder="Coin name"></label><label class="fl">Ticker<input class="in mono" id="sym" maxlength="10" placeholder="TICKER"></label></div>
               <label class="fl">Description<textarea class="in" id="desc" maxlength="600" placeholder="One or two lines"></textarea></label>
               <div class="grid g3"><label class="fl">X<input class="in" id="x" placeholder="x.com/…"></label><label class="fl">Website<input class="in" id="web" placeholder="https://…"></label><label class="fl">Telegram<input class="in" id="tg" placeholder="t.me/…"></label></div>
@@ -1255,8 +1257,11 @@ const pick = async (f) => {
   const bmp = await createImageBitmap(f), side = Math.min(bmp.width, bmp.height), cv = document.createElement('canvas'); cv.width = cv.height = 512
   cv.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512)
   pic64 = f.type === 'image/gif' && f.size < 1_000_000 ? await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f) }) : cv.toDataURL('image/jpeg', 0.9)
-  $('pv').innerHTML = `<img src="${pic64}" alt="">`; S.soft(); summary(); saveDraft()
+  $('pv').innerHTML = `<img src="${pic64}" alt="">`; $('pvX').hidden = false; S.soft(); summary(); saveDraft()
 }
+// take the picture off again: the coin then launches with no image
+const PV_EMPTY = $('pv').innerHTML
+$('pvX').onclick = (e) => { e.preventDefault(); e.stopPropagation(); pic64 = null; $('pv').innerHTML = PV_EMPTY; $('pvX').hidden = true; $('file').value = ''; S.soft(); summary(); saveDraft() }
 $('file').onchange = (e) => pick(e.target.files[0])
 const drop = $('drop'); drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag') }; drop.ondragleave = () => drop.classList.remove('drag'); drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); pick(e.dataTransfer.files[0]) }
 $('sym').oninput = (e) => { e.target.value = e.target.value.replace(/[^A-Za-z0-9=]/g, '').slice(0, 10); summary() }
@@ -1288,7 +1293,7 @@ setTimeout(() => {   // after the whole page script has run (note, summary and t
   let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null') } catch {}
   if (!d) return
   for (const id of ['name', 'sym', 'desc', 'x', 'web', 'tg', 'buy', 'qc']) if (d[id] != null) $(id).value = d[id]
-  if (d.pic) { pic64 = d.pic; $('pv').innerHTML = `<img src="${pic64}" alt="">` }
+  if (d.pic) { pic64 = d.pic; $('pv').innerHTML = `<img src="${pic64}" alt="">`; $('pvX').hidden = false }
   const pickSeg = (id, v) => { const b = $(id).querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click() }
   if (d.pair) pickSeg('pair', d.pair)
   if (d.fee != null) pickSeg('fee', String(d.fee))
