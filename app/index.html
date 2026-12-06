@@ -119,7 +119,8 @@ body { min-height: 100vh; background: radial-gradient(1200px 520px at 60% -180px
 .drop .pv svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .drop .pvx { font: inherit; font-size: 12.5px; color: var(--t2); background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: color .2s, border-color .2s; }
 .drop .pvx:hover { color: var(--t1); border-color: rgba(var(--acc-rgb), .6); }
-.drop b { display: block; font-weight: 500; } .drop small { color: var(--t3); font-size: 12.5px; }
+.drop b { display: block; font-weight: 500; }
+.caimg { display: flex; gap: 8px; margin-top: -4px; } .caimg .in { flex: 1; min-width: 0; } .caimg .btn { white-space: nowrap; } .drop small { color: var(--t3); font-size: 12.5px; }
 .row2 { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .tp { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); }
 .tp .tbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .tp .tbar .in { flex: 1; min-width: 180px; }
@@ -554,6 +555,7 @@ body.pc-on { overflow: hidden; }
             <div class="card-h"><span class="step">02</span><h3>The coin</h3></div>
             <div class="grid">
               <label class="drop" id="drop" for="file"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>optional · drop or choose · square, 512 px</small></span><button type="button" class="pvx" id="pvX" hidden>Remove</button><input type="file" id="file" accept="image/*" hidden></label>
+              <div class="caimg"><input class="in mono" id="caImg" placeholder="Or paste a CA to use its picture" spellcheck="false" autocomplete="off"><button type="button" class="btn ghost" id="caImgGo">Use picture</button></div>
               <div class="grid g2"><label class="fl">Name<input class="in" id="name" maxlength="32" placeholder="Coin name"></label><label class="fl">Ticker<input class="in mono" id="sym" maxlength="10" placeholder="TICKER"></label></div>
               <label class="fl">Description<textarea class="in" id="desc" maxlength="600" placeholder="One or two lines"></textarea></label>
               <div class="grid g3"><label class="fl">X<input class="in" id="x" placeholder="x.com/…"></label><label class="fl">Website<input class="in" id="web" placeholder="https://…"></label><label class="fl">Telegram<input class="in" id="tg" placeholder="t.me/…"></label></div>
@@ -1259,6 +1261,21 @@ const pick = async (f) => {
   pic64 = f.type === 'image/gif' && f.size < 1_000_000 ? await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f) }) : cv.toDataURL('image/jpeg', 0.9)
   $('pv').innerHTML = `<img src="${pic64}" alt="">`; $('pvX').hidden = false; S.soft(); summary(); saveDraft()
 }
+// copy another coin's picture by its contract address (any chain DexScreener knows, or Solana metadata)
+async function useCaPicture() {
+  const ca = $('caImg').value.trim(); if (!ca) return note('paste a contract address first', true)
+  const btn = $('caImgGo'); btn.disabled = true; btn.textContent = 'Finding…'
+  try {
+    const r = await fetch('/api/caimg?ca=' + encodeURIComponent(ca))
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'could not get that picture') }
+    const blob = await r.blob(), sym = decodeURIComponent(r.headers.get('x-coin-symbol') || '')
+    await pick(new File([blob], 'coin', { type: blob.type }))
+    note(sym ? `Using the picture of $${sym}.` : 'Using that coin\'s picture.')
+  } catch (e) { note(e.message, true) }
+  finally { btn.disabled = false; btn.textContent = 'Use picture' }
+}
+$('caImgGo').onclick = useCaPicture
+$('caImg').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); useCaPicture() } }
 // take the picture off again: the coin then launches with no image
 const PV_EMPTY = $('pv').innerHTML
 $('pvX').onclick = (e) => { e.preventDefault(); e.stopPropagation(); pic64 = null; $('pv').innerHTML = PV_EMPTY; $('pvX').hidden = true; $('file').value = ''; S.soft(); summary(); saveDraft() }
