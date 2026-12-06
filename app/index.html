@@ -1584,15 +1584,6 @@ function lowCheck() {                                   // live: the pill and th
 const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
 const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
-// no picture chosen: a plain dark square with the ticker, so every venue still gets the image it expects
-function plainPic() {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')
-  g.fillStyle = '#111114'; g.fillRect(0, 0, 512, 512)
-  const t = (symbol() || '?').toUpperCase().slice(0, 8)
-  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'
-  g.font = `700 ${t.length > 5 ? Math.round(560 / t.length) : 150}px Geist, Inter, system-ui, sans-serif`; g.fillText(t, 256, 262)
-  return c.toDataURL('image/png')
-}
 function check() {
   if (!$('name').value.trim() || !$('sym').value.trim()) return 'a name and a ticker first'
   const sp = splits(), buy = +$('buy').value || 0
@@ -1652,7 +1643,7 @@ async function launchEly() {
       const P = E.PAIRS[ePair], w = await eWallet(), have = await E.tokenBalance(P.token, w.address)
       if (have < devBuy) { if (!sol) await connect(); await E.fund({ solWallet: PumpLaunch.wallet(), owner: sol, to: w.address, currency: P.token, out: +(devBuy - have + 0.000001).toFixed(6), rpc: st?.settings?.rpc }, (t) => note(t)) }
     }
-    const r = await E.launch({ name, symbol: sym, image: pic64 || plainPic(), description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value, fee: eFee, pair: ePair, buy: devBuy, split: splits() }, prog)
+    const r = await E.launch({ name, symbol: sym, image: pic64, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value, fee: eFee, pair: ePair, buy: devBuy, split: splits() }, prog)
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched()
     L.launched(r.token, r.hash, { name, symbol: sym, image: r.image, venue: 'elysium', pair: ePair, pool: r.poolId, splitter: r.splitter || '', creator: r.creator })
     { const l = elyList(), lw = l.find((x) => x.address.toLowerCase() === String(r.creator || '').toLowerCase()); if (lw) { lw.used = true; lw.mint = r.token; elySave(l) } } fromFill()
@@ -1693,7 +1684,7 @@ async function launch() {
       if (/approve|sign/i.test(t) && cur === 'meta') { step('meta', 'ok'); step((cur = 'sign'), 'run'); S.soft() }
       if (/send/i.test(t) && cur !== 'live') { step('meta', 'ok'); step('sign', 'ok'); step((cur = 'live'), 'run'); S.soft() }
     }
-    const coin = { owner: priv ? priv.publicKey : sol, ...(priv ? { signerSecret: priv.secretKey } : {}), image: pic64 || plainPic(), name, symbol, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value }
+    const coin = { owner: priv ? priv.publicKey : sol, ...(priv ? { signerSecret: priv.secretKey } : {}), image: pic64, name, symbol, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value }
     if (venue === 'meteora' && mStartSol() == null) throw new Error('Could not read the SOL price for the starting market cap. Try again in a moment.')
     const r = venue === 'meteora'
       ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0 }, prog)

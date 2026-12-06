@@ -18,14 +18,18 @@ export default async function handler(req, res) {
     const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().replace(/^\$+/, '').slice(0, 10)
     if (!name || !symbol) return res.status(400).json({ error: 'name and ticker are required' })
     if (!/^[A-Za-z0-9=]{1,10}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 10 letters, digits or =' })
-    const m = String(b.image || '').match(/^data:image\/(png|jpeg|webp|gif);base64,(.+)$/)
-    if (!m) return res.status(400).json({ error: 'the picture must be png, jpg, webp or gif' })
-    const bytes = Buffer.from(m[2], 'base64'); if (bytes.length > 1_900_000) return res.status(400).json({ error: 'the picture is too large (max 1.9 MB)' })
-    const id = crypto.randomBytes(10).toString('hex'), ext = m[1] === 'jpeg' ? 'jpg' : m[1]
-    const pic = await put(`i/${id}.${ext}`, bytes, `image/${m[1]}`)
-    const json = { name, symbol, description: String(b.description || '').slice(0, 600), image: pic.url, showName: true, twitter: link(b.twitter), telegram: link(b.telegram), website: link(b.website) }
+    // the picture is optional: without one the coin launches with no image at all
+    const id = crypto.randomBytes(10).toString('hex')
+    let pic = null
+    if (b.image) {
+      const m = String(b.image).match(/^data:image\/(png|jpeg|webp|gif);base64,(.+)$/)
+      if (!m) return res.status(400).json({ error: 'the picture must be png, jpg, webp or gif' })
+      const bytes = Buffer.from(m[2], 'base64'); if (bytes.length > 1_900_000) return res.status(400).json({ error: 'the picture is too large (max 1.9 MB)' })
+      pic = await put(`i/${id}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`, bytes, `image/${m[1]}`)
+    }
+    const json = { name, symbol, description: String(b.description || '').slice(0, 600), ...(pic ? { image: pic.url } : {}), showName: true, twitter: link(b.twitter), telegram: link(b.telegram), website: link(b.website) }
     if (json.website) json.createdOn = json.website
     const meta = await put(`m/${id}.json`, JSON.stringify(json))
-    return res.status(200).json({ uri: meta.url, image: pic.url, id })
+    return res.status(200).json({ uri: meta.url, image: pic ? pic.url : '', id })
   } catch (e) { return res.status(500).json({ error: String(e.message || e).slice(0, 200) }) }
 }
