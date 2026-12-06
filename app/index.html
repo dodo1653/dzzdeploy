@@ -982,7 +982,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=laura1'
+const METEORA_JS = '/assets/meteora.js?v=laura2'
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
 const TTWO_Q = { mint: 'TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo', decimals: 6, program: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', symbol: 'TTWO' }
@@ -1005,7 +1005,7 @@ function anyManual() {
   anyQ.manualRate = anyQ.rate = usd > 0 && solUsd > 0 ? solUsd / usd : 0; mRate = anyQ.rate; mNotes(); summary()
 }
 const GRAD_NOTE = { 200: 'The curve fills after about 56 SOL of buying.', 400: 'The curve fills after about 86 SOL of buying, about the same as pump.fun.', 800: 'The curve fills after about 130 SOL of buying.' }
-const meteora = () => (meteoraLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = METEORA_JS; t.onload = () => ok(window.MeteoraLaunch); t.onerror = () => { meteoraLib = null; no(new Error('the Meteora launcher did not load, try again')) }; document.head.append(t) }))
+const meteora = () => (meteoraLib ||= new Promise((ok, no) => { globalThis.PUMP_LAUNCH_CONFIG = Object.assign(globalThis.PUMP_LAUNCH_CONFIG || {}, { rpc: location.origin + '/api/h/rpc' }); const t = document.createElement('script'); t.src = METEORA_JS; t.onload = () => ok(window.MeteoraLaunch); t.onerror = () => { meteoraLib = null; no(new Error('the Meteora launcher did not load, try again')) }; document.head.append(t) }))
 // Float: the third place a coin can launch (Raydium LaunchLab through Float's program). Always the 2.5% tier.
 const FLOAT_JS = '/assets/float.js'
 let floatLib = null, fPair = 'SOL'
