@@ -477,7 +477,6 @@ body.pc-on { overflow: hidden; }
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
     <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
     <a class="nv" href="#account" data-view="account"><svg class="ic"><use href="/assets/icons.svg#user"/></svg>Account</a>
-    <a class="nv" href="#" id="installApp" hidden title="Install dzz as an app: its own window, pinnable to the taskbar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>Install app</a>
     <div class="fill"></div>
     <a class="me" href="#account" id="meCard"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a>
     <div class="tools">
@@ -754,7 +753,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js?v=local1"></script>
+<script src="/assets/launcher.js?v=claim2"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -979,7 +978,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=20261205'
+const METEORA_JS = '/assets/meteora.js?v=claim2'
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
 const TTWO_Q = { mint: 'TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo', decimals: 6, program: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', symbol: 'TTWO' }
@@ -2278,6 +2277,7 @@ summary(); stats()
   const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '—')
   const say = (t, err) => { const m = $('claimMsg'); m.textContent = t; m.style.color = err ? 'var(--bad)' : '' }
   let list = []
+  const claimedAt = new Map()   // pool or mint -> when it was claimed here; the fee index can lag behind the chain for a while
   async function load() {
     $('claimRows').innerHTML = '<div class="lempty">reading…</div>'
     let mine = []; try { mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
@@ -2286,7 +2286,8 @@ summary(); stats()
     list = []
     for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev) || c.private)]) {
       if (!(c.venue === 'float' || (c.venue === 'meteora' && c.pool)) || seen.has(c.mint)) continue
-      seen.add(c.mint); list.push({ ...c, fee: fees.get(c.mint) })
+      const fee = fees.get(c.mint), t = claimedAt.get(c.pool || c.mint)
+      seen.add(c.mint); list.push({ ...c, fee: t && Date.now() - t < 180000 && fee ? { ...fee, waiting: 0 } : fee })
     }
     // pump.fun coins paired with another token: their creator fees wait in that token inside the curve (newest 12, read live)
     const pumps = []; for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev) || c.private)]) if (!c.venue && !seen.has(c.mint)) { seen.add(c.mint); pumps.push(c) }
@@ -2375,6 +2376,7 @@ summary(); stats()
         const r = await PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, (k, x) => {
           if (k === 'approve') { label(pw ? 'Claiming…' : 'Approve…'); say(pw ? `Claiming ${x.toFixed(4)} SOL with the coin's private launch wallet.` : `Approve the claim of ${x.toFixed(4)} SOL in your wallet.`) }
           if (k === 'sending') label('Sending…')
+          if (k === 'retry') { label('Retrying…'); say('The network dropped it. Sending a fresh claim with a higher priority fee…') }
           if (k === 'sent') { label('Confirming…'); $('claimMsg').innerHTML = `Sent. Confirming on Solana… <a class="link" href="https://solscan.io/tx/${esc(x)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = '' }
         })
         label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${r.amount.toFixed(4)} SOL into ${short(pw ? pw.publicKey : sol)}. <a class="link" href="https://solscan.io/tx/${esc(r.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
@@ -2405,6 +2407,7 @@ summary(); stats()
       const amt = `${v.sol.toFixed(4)} ${v.unit}`
       const sig = await M.claim({ owner: who, ...(pw ? { signerSecret: pw.secretKey } : {}), ...(fl ? { mint: c.mint } : { pool: c.pool }), note: (k, x) => {
         if (k === 'sending') { label('Sending…'); say('Sending the claim…') }
+        if (k === 'retry') { label('Retrying…'); say('The network dropped it. Sending a fresh claim with a higher priority fee…') }
         if (k === 'sent') { label('Confirming…'); $('claimMsg').innerHTML = `Sent. Confirming on Solana… <a class="link" href="https://solscan.io/tx/${esc(x)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = '' }
       } })
       // done: say so at once, zero the row, then re-read the real figures
@@ -2412,7 +2415,8 @@ summary(); stats()
       window.dzzToast?.(`Claimed ${amt} from ${c.symbol}`)
       const row = b.closest('.crow'); if (row) { row.querySelector('.amt').innerHTML = `${window.DzzFig.sol(0)}<small>waiting</small>`; setTimeout(() => b.replaceWith(Object.assign(document.createElement('span'), { className: 'nothing', textContent: 'Claimed ✓' })), 1500) }
       S.click(); balance()
-      fetch('/api/fees?fresh=1').then(() => { window.DzzFeesTotal?.refresh(); setTimeout(() => { b.disabled = false; b.classList.add('acc'); label('Claim'); load() }, 2500) }).catch(() => {})
+      claimedAt.set(c.pool || c.mint, Date.now())   // the fee index lags a few seconds: hold this row at 0 until it catches up
+      fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {})
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
   $('claimRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) claim(b) })
@@ -2441,26 +2445,5 @@ summary(); stats()
 <script src="/assets/statusbar.js"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script>
-;(() => {
-  const btn = document.getElementById('installApp'); if (!btn) return
-  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone
-  let ask = null
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; if (!installed()) btn.hidden = false })
-  addEventListener('appinstalled', () => { ask = null; btn.hidden = true; window.dzzToast?.('dzz is installed. Right-click its icon in the taskbar and choose Pin to taskbar.') })
-  // browsers that never fire the prompt (Safari, Firefox): show the link with the steps for that browser
-  setTimeout(() => { if (!ask && !installed()) btn.hidden = false }, 2500)
-  btn.addEventListener('click', async (e) => {
-    e.preventDefault()
-    if (ask) { ask.prompt(); const r = await ask.userChoice.catch(() => null); if (r?.outcome === 'accepted') btn.hidden = true; ask = null; return }
-    const ua = navigator.userAgent
-    const how = /Edg\//.test(ua) ? 'In Edge: menu (···) > Apps > Install this site as an app.'
-      : /Chrome\//.test(ua) ? 'In Chrome: menu (⋮) > Cast, save and share > Install page as app.'
-      : /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'In Safari: File > Add to Dock (on iPhone: Share > Add to Home Screen).'
-      : 'Open dzz in Chrome or Edge to install it as an app.'
-    window.dzzToast ? window.dzzToast(how) : alert(how)
-  })
-})()
-</script>
 </body>
 </html>
