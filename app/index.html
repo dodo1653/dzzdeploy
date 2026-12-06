@@ -565,7 +565,7 @@ body.pc-on { overflow: hidden; }
           <div class="card">
             <div class="card-h"><span class="step">03</span><h3>The market</h3></div>
             <div class="grid" style="gap:20px">
-              <div class="fl" id="venueRow" hidden>Launch on<div class="seg" id="venue" style="justify-self:start"><span class="thumb"></span><button data-v="pump" class="on vbtn" title="pump.fun" aria-label="pump.fun"><img class="vlogo" src="/assets/venues/pump.png" alt="pump.fun"></button><button data-v="meteora" class="vbtn" title="Meteora" aria-label="Meteora"><img class="vlogo" src="/assets/venues/meteora.svg" alt="Meteora"></button><button data-v="float" class="vbtn" title="Float" aria-label="Float"><img class="vlogo" src="/assets/venues/float.png" alt="Float"></button><button data-v="elysium" class="vbtn" title="Elysium (Montra)" aria-label="Elysium"><img class="vlogo" src="/assets/venues/elysium.svg" alt="Elysium"></button></div></div>
+              <div class="fl" id="venueRow" hidden>Launch on<div class="seg" id="venue" style="justify-self:start"><span class="thumb"></span><button data-v="pump" class="on vbtn" title="pump.fun" aria-label="pump.fun"><img class="vlogo" src="/assets/venues/pump.png" alt="pump.fun"></button><button data-v="meteora" class="vbtn" title="Meteora" aria-label="Meteora"><img class="vlogo" src="/assets/venues/meteora.svg" alt="Meteora"></button><button data-v="float" class="vbtn" title="Float" aria-label="Float"><img class="vlogo" src="/assets/venues/float.png" alt="Float"></button><button data-v="elysium" class="vbtn" title="Elysium (Montra)" aria-label="Elysium"><img class="vlogo" src="/assets/venues/elysium.svg" alt="Elysium"></button><button data-v="etchy" class="vbtn" title="Etchy (Bitcoin Runes)" aria-label="Etchy"><img class="vlogo" src="/assets/venues/etchy.png" alt="Etchy" style="border-radius:6px"></button></div></div>
               <div class="fl" data-only="pump">Paired with<div class="seg" id="pair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TOKEN">Any token</button><button data-v="COIN">A pump.fun coin</button></div>
                 <input class="in mono" id="qc" placeholder="that coin's CA" spellcheck="false" hidden>
                 <div class="tp" id="tp" hidden><div class="tbar"><input class="in" id="tq" placeholder="search stocks, pre-IPO, crypto · Tesla, SpaceX, WIF…" spellcheck="false"><div class="seg" id="tk"><span class="thumb"></span><button data-v="All" class="on">All</button><button data-v="Stocks">Stocks</button><button data-v="Pre-IPO">Pre-IPO</button><button data-v="Crypto">Crypto</button></div></div>
@@ -597,6 +597,13 @@ body.pc-on { overflow: hidden; }
                 <div class="row2" id="eFundRow" style="gap:8px;align-items:center;flex-wrap:wrap"><input class="in mono" id="eAmt" type="number" min="0" step="0.01" placeholder="SOL" style="width:130px"><button class="ghost" id="eFund" style="font-weight:600">Fund with Phantom</button><span class="hint" id="eQuote"></span></div>
                 <p class="hint" id="eNote"></p>
                 <p class="hint low"><a href="#" class="link" id="eKey">Copy wallet key</a> (back it up: it holds your HYPE and claims your fees) · <a href="#" class="link" id="eOut">Send HYPE out</a> · <a href="#" class="link" id="eExt">Use Rabby / MetaMask instead</a></p></div>
+              <div class="fl" data-only="etchy" hidden>Etchy venue<div class="seg" id="xvenue" style="justify-self:start"><span class="thumb"></span><button data-v="METEORA" class="on">Meteora</button><button data-v="PUMP">pump.fun</button><button data-v="LAUNCHLAB">Raydium</button></div><p class="hint" id="xvenueNote">Every Etchy coin is also a real Rune on Bitcoin, etched in the same launch.</p></div>
+              <div class="fl" data-only="etchy" hidden>Paired with<select class="in" id="xpair" style="max-width:320px"><option value="">WBTC (default)</option></select></div>
+              <div class="fl" data-only="etchy" hidden id="xtierRow">Trading fee<div class="seg" id="xtier" style="justify-self:start"><span class="thumb"></span><button data-v="" class="on">Standard</button><button data-v="PCT3">3%</button></div></div>
+              <div class="fl" data-only="etchy" hidden>Fees go to<div class="seg" id="xmode" style="justify-self:start"><span class="thumb"></span><button data-v="CREATOR" class="on">You</button><button data-v="HOLDERS">Holders</button><button data-v="ROUTED">Chosen wallets</button></div><p class="hint" id="xmodeNote"></p></div>
+              <div class="fl" data-only="etchy" hidden id="xroutesRow">Fee wallets<textarea class="in mono" id="xroutes" rows="3" placeholder="one per line: address or github:username or bc1… address, then %&#10;e.g. 9r9K…Bn3S 70&#10;github:someone 30" style="resize:vertical"></textarea><p class="hint" id="xroutesNote">1 to 10 wallets, shares adding up to 100%.</p></div>
+              <div class="fl" data-only="etchy" hidden>Rune name <span class="hint">optional · A–Z, words joined with • · leave empty and Bitcoin picks one</span><input class="in mono" id="xrune" placeholder="e.g. MICRO•LAURA" maxlength="40" style="max-width:320px;text-transform:uppercase"><p class="hint" id="xruneNote"></p></div>
+              <div class="fl" data-only="etchy" hidden>On Etchy<div class="hint" id="xest" style="line-height:1.7">reading Etchy…</div></div>
               <div class="fl" id="fromRow">Launch from<select class="in" id="fromSel" style="max-width:460px"></select><p class="hint" id="fromNote"></p></div>
               <div class="row2">
                 <label class="fl" style="width:180px"><span>Dev buy, <span id="unit">SOL</span></span><input class="in mono" id="buy" type="number" min="0" step="0.01" value="0"></label>
@@ -1131,6 +1138,10 @@ function setVenue(v) {
   $('splits').classList.toggle('one', flo)              // Float pays the whole creator share to one wallet: no % to type
   $('buyNote').textContent = met ? '0 means no dev buy. It lands in the same transaction as the pool, so nobody can buy before you.' : '0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.'
   if (flo) { floatL().catch((e) => note(e.message, true)); fNotes() }
+
+  const etc = v === 'etchy'; $('fromRow').hidden = etc; $('splits').closest('.fl').hidden = etc
+  $('holdTxt').textContent = etc ? 'Hold to open on Etchy' : 'Hold to launch'
+  if (etc) { if (!(+$('buy').value > 0)) $('buy').value = '0.01'; $('buyNote').textContent = 'Etchy requires a dev buy of at least 0.01 SOL, paid in SOL and swapped into the pair.'; xLoad() }
   setTimeout(fromFill, 0)
   if (ely) { elyL().then(() => eRepair()).then(eRefresh).catch((e) => note(e.message, true)); eNotes(); $('buyNote').textContent = '0 means no dev buy. It lands in the same transaction as the coin and its pool, so nobody can buy before you.' }
   if (v === 'pump') pairUi(); else $('unit').textContent = ely ? ePair : 'SOL'
@@ -1142,6 +1153,8 @@ function setVenue(v) {
 if (METEORA_JS) {
   $('venueRow').hidden = false
   seg('venue', setVenue)
+  seg('xvenue', (v) => { xVenue = v; xLoad() }); seg('xtier', (v) => { xTier = v; xNotes() }); seg('xmode', (v) => { xMode = v; xNotes() })
+  $('xpair').addEventListener('change', xNotes); $('xrune').addEventListener('input', xRune); $('buy').addEventListener('input', xNotes); $('xroutes').addEventListener('input', () => { const r = xRoutes(); $('xroutesNote').textContent = r.error || 'OK: ' + r.list.length + ' fee wallet' + (r.list.length > 1 ? 's' : '') + ', 100%' })
   seg('efee', (v) => { eFee = +v; eNotes(); summary() })
   seg('epair', (v) => { ePair = v; ePairNote(); summary() })
   let eqT = 0
@@ -1607,8 +1620,105 @@ function lowCheck() {                                   // live: the pill and th
 const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
 const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
+// ---------------------------------------------------------------- Etchy (live numbers from Etchy's public endpoints; the launch itself happens on etchy.fun)
+let xVenue = 'METEORA', xTier = '', xMode = 'CREATOR', xSite = null, xPairs = {}, xRuneOk = null, xRuneT = 0, xEstT = 0
+const xGet = async (q) => { const r = await fetch('/api/etchy?' + new URLSearchParams(q)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Etchy did not answer'); return j }
+const xWbtc = '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh'
+async function xLoad() {
+  try { xSite ||= await xGet({ p: 'site' }) } catch (e) { $('xest').textContent = 'Could not read Etchy right now: ' + e.message; return }
+  try { if (!xPairs[xVenue]) xPairs[xVenue] = (await xGet({ p: 'pairs', venue: xVenue })).pairs || [] } catch { xPairs[xVenue] = [] }
+  const sel = $('xpair'), cur = sel.value, list = xPairs[xVenue].filter((p) => p.mint !== xWbtc)
+  sel.innerHTML = '<option value="">WBTC (default)</option>' + list.map((p) => `<option value="${p.mint}">${esc(p.symbol || p.mint.slice(0, 4))}${p.fee3 ? ' · 3% available' : ''}</option>`).join('')
+  sel.value = list.some((p) => p.mint === cur) ? cur : ''
+  xNotes()
+}
+// which fee splits apply, from Etchy's own config
+function xSplit() {
+  const L = xSite?.launch || {}, fr = xSite?.feeRouter || {}, pair = $('xpair').value, fc = L.feeChoice || {}
+  const tierOk = xVenue === 'PUMP' ? false : xVenue === 'LAUNCHLAB' ? !!fc.raydium : !!fc.meteora && (!pair || (fc.meteora.pairs || []).includes(pair))
+  const tier = tierOk ? xTier : ''
+  if (xVenue === 'PUMP') { const p = L.pump || {}; return { tierOk, tier, total: p.feePct, you: xMode === 'HOLDERS' ? 0 : p.holdersPct, holders: xMode === 'HOLDERS' ? p.holdersPct : 0, etchy: p.etchyPct, venueFee: p.venuePct, venueName: 'pump.fun' } }
+  if (xVenue === 'LAUNCHLAB') { const c = tier ? fc.raydium?.curve : null, l = L.launchLab || {}
+    if (c) { const m = xMode === 'HOLDERS' ? c.holders : c.paid; return { tierOk, tier, total: m.totalPct, you: xMode === 'HOLDERS' ? 0 : m.paidOutPct, holders: xMode === 'HOLDERS' ? m.paidOutPct : 0, burn: m.buybackPct || 0, etchy: m.etchyPct, venueFee: m.venuePct, venueName: 'Raydium' } }
+    return { tierOk, tier, total: l.feePct, you: xMode === 'HOLDERS' ? 0 : l.routedPct, holders: xMode === 'HOLDERS' ? l.holdersPct : 0, burn: xMode === 'HOLDERS' ? l.buybackPct : 0, etchy: l.etchyPct, venueFee: l.venuePct, venueName: 'Raydium' } }
+  if (tier) { const m = xMode === 'HOLDERS' ? fc.meteora.holders : fc.meteora.paid; return { tierOk, tier, total: m.totalPct, you: xMode === 'HOLDERS' ? 0 : m.paidOutPct, holders: xMode === 'HOLDERS' ? m.paidOutPct : 0, burn: m.buybackPct || 0, etchy: m.etchyPct, venueFee: m.venuePct, venueName: 'Meteora' } }
+  const t = fr.toMe || {}
+  return xMode === 'HOLDERS' ? { tierOk, tier, total: 1.56, you: 0, holders: 0.7, burn: 0.23, etchy: null, venueFee: null, venueName: 'Meteora' }
+    : { tierOk, tier, total: t.feePct, you: t.creatorPct, holders: 0, etchy: t.etchyPct, venueFee: t.venuePct, venueName: 'Meteora' }
+}
+function xRoutes() {
+  const lines = $('xroutes').value.split(/\n/).map((l) => l.trim()).filter(Boolean), out = []
+  for (const l of lines) {
+    const m = l.match(/^(\S+)\s+(\d+(?:\.\d+)?)\s*%?$/); if (!m) return { error: 'each line is an address, then a %: ' + l.slice(0, 40) }
+    const who = m[1], bps = Math.round(+m[2] * 100)
+    if (who.startsWith('github:')) { if (!/^[A-Za-z0-9-]{1,39}$/.test(who.slice(7))) return { error: 'that GitHub name is not valid: ' + who }; out.push({ github: who.slice(7), bps }) }
+    else if (/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{20,80}$/.test(who)) out.push({ bitcoin: who, bps })
+    else if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(who)) out.push({ wallet: who, bps })
+    else return { error: 'not a Solana, Bitcoin or github: address: ' + who.slice(0, 20) }
+  }
+  if (!out.length) return { error: 'add at least one fee wallet' }
+  if (out.length > 10) return { error: 'at most 10 fee wallets' }
+  if (out.reduce((a, x) => a + x.bps, 0) !== 10000) return { error: `the shares add up to ${out.reduce((a, x) => a + x.bps, 0) / 100}%, not 100%` }
+  if ((xVenue !== 'METEORA') && out.some((x) => !x.bitcoin)) return { error: 'on pump.fun and Raydium, chosen fee wallets must be Bitcoin addresses' }
+  if (out.some((x) => x.bitcoin) && $('xpair').value) return { error: 'Bitcoin fee addresses only work with the WBTC pair' }
+  return { list: out }
+}
+function xNotes() {
+  if (venue !== 'etchy') return
+  const sp = xSplit(), money = (pct) => pct == null ? '—' : '$' + Math.round(pct * 1000).toLocaleString('en-US')
+  $('xtierRow').hidden = !sp.tierOk; $('xroutesRow').hidden = xMode !== 'ROUTED'
+  $('xmodeNote').textContent = xMode === 'HOLDERS' ? `Paid every hour to the top ${xSite?.feeRouter?.holders?.holders || 100} holders, half on Solana and half in BTC to holders of the Rune. Nobody claims; you only earn if you hold.`
+    : xMode === 'ROUTED' ? (xVenue === 'METEORA' ? 'Split between up to 10 Solana wallets, GitHub accounts or Bitcoin addresses. Solana wallets claim on their Etchy account page; Bitcoin addresses are paid in BTC.' : 'On pump.fun and Raydium, chosen fee wallets must be Bitcoin addresses, paid in BTC.')
+    : xVenue === 'PUMP' ? 'On pump.fun Etchy has no plain "to you": choose Holders, or Chosen wallets with your own Bitcoin address.' : 'You claim them on your Etchy account page, in WBTC (one signature). After graduation your share of the locked pool keeps earning.'
+  if (xVenue === 'PUMP' && xMode === 'CREATOR') { xMode = 'ROUTED'; document.querySelectorAll('#xmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'ROUTED')); return xNotes() }
+  const buy = +$('buy').value || 0, dev = buy > 0 ? '…' : 'no dev buy'
+  const line = (est) => {
+    $('xest').innerHTML = `<b>Every trade pays ${sp.total}%</b>: ${sp.you ? `<b>${sp.you}% to ${xMode === 'ROUTED' ? 'your fee wallets' : 'you'}</b>` : ''}${sp.holders ? `${sp.you ? ', ' : ''}${sp.holders}% to holders` : ''}${sp.burn ? `, ${sp.burn}% buys and burns $ETCHY` : ''}${sp.etchy != null ? `, ${sp.etchy}% Etchy, ${sp.venueFee}% ${sp.venueName}` : ', the rest Etchy and Meteora'}.<br>
+      At $100K of volume that is <b>${sp.you ? money(sp.you) + ' to ' + (xMode === 'ROUTED' ? 'your fee wallets' : 'you') : money(sp.holders) + ' to holders'}</b>.<br>
+      Dev buy: ${est}<br>
+      Cost: Etchy's launch fee is ${xSite?.launch?.platformFeeLamports === '0' ? 'free' : (+xSite?.launch?.platformFeeLamports / 1e9) + ' SOL'}; the Bitcoin Rune fee (paid in SOL, lately about 0.07 SOL) and your dev buy are shown by Etchy before you sign${xVenue === 'PUMP' ? '; about 0.02 SOL rent' : xVenue === 'LAUNCHLAB' ? '; about 0.03 SOL rent' : ''}. Keep about your dev buy + 0.05 SOL in the wallet.<br>
+      <span class="low">Hold the button to open etchy.fun with these settings copied, ready to fill in.</span>` }
+  line(buy > 0 ? 'reading…' : '<b>at least ' + (+(xSite?.launch?.minDevBuyLamports || 1e7) / 1e9) + ' SOL</b> (Etchy requires a dev buy)')
+  clearTimeout(xEstT); if (!(buy > 0)) return
+  xEstT = setTimeout(async () => {
+    const lam = Math.round(buy * 1e9), min = +(xSite?.launch?.minDevBuyLamports || 1e7)
+    if (lam < min) return line(`<span style="color:var(--bad)">at least ${min / 1e9} SOL on Etchy</span>`)
+    try { const q = { p: 'dev-buy', lamports: String(lam) }; if ($('xpair').value) q.pair = $('xpair').value; if (xVenue !== 'METEORA') q.venue = xVenue; if (sp.tier) q.feeTier = sp.tier
+      const d = await xGet(q); line(`${buy} SOL gets you about <b>${(+d.supplyPct).toFixed(3)}% of the supply</b>`) } catch (e) { line('could not read the estimate (' + esc(e.message) + ')') }
+  }, 350)
+}
+function xRune() {
+  const v = $('xrune').value.toUpperCase().replace(/[ .]+/g, '•').replace(/[^A-Z•]/g, ''); if ($('xrune').value !== v) $('xrune').value = v
+  clearTimeout(xRuneT); xRuneOk = null
+  if (!v) { $('xruneNote').textContent = ''; return }
+  if (v.replace(/•/g, '').length > 26 || /^•|•$|••/.test(v)) { xRuneOk = false; $('xruneNote').textContent = 'A–Z only, at most 26 letters, single • between words.'; return }
+  $('xruneNote').textContent = 'checking…'
+  xRuneT = setTimeout(async () => { try { const r = await xGet({ p: 'rune-name', name: v, ...(sol ? { wallet: sol } : {}) }); if ($('xrune').value !== v) return; xRuneOk = !!r.available
+    $('xruneNote').innerHTML = r.available ? `<span style="color:var(--good)">${esc(r.spacedRune || v)} is free.</span> A chosen name is committed on Bitcoin first: about 6 blocks (~1 hour) before the coin goes live.` : `<span style="color:var(--bad)">Not available${r.reason ? ': ' + esc(r.reason) : ''}.</span>` } catch (e) { $('xruneNote').textContent = 'could not check: ' + e.message } }, 400)
+}
+// "launch": copy the settings, save the picture, open etchy.fun
+async function openEtchy() {
+  const name = $('name').value.trim(), sym = $('sym').value.trim().replace(/^\$/, '').toUpperCase(), sp = xSplit(), buy = +$('buy').value || 0, pair = $('xpair')
+  const lines = [`Name: ${name}`, `Ticker: ${sym}`, $('desc').value.trim() && `Description: ${$('desc').value.trim()}`, $('x').value.trim() && `X: ${$('x').value.trim()}`, $('tg').value.trim() && `Telegram: ${$('tg').value.trim()}`, $('web').value.trim() && `Website: ${$('web').value.trim()}`,
+    `Venue: ${{ METEORA: 'Meteora', PUMP: 'pump.fun', LAUNCHLAB: 'Raydium' }[xVenue]}`, `Pair: ${pair.value ? pair.options[pair.selectedIndex].text.split(' ·')[0] : 'WBTC'}`, sp.tierOk && `Fee: ${sp.tier ? '3%' : 'Standard'}`,
+    `Fees go to: ${{ CREATOR: 'You', HOLDERS: 'Holders', ROUTED: 'Chosen wallets' }[xMode]}`, xMode === 'ROUTED' && $('xroutes').value.trim(), $('xrune').value && `Rune name: ${$('xrune').value}`, `Dev buy: ${buy} SOL`].filter(Boolean)
+  const text = lines.join('\n')
+  try { await navigator.clipboard.writeText(text) } catch {}
+  if (pic64) { const a = document.createElement('a'); a.href = pic64; a.download = (sym || 'coin').toLowerCase() + (pic64.startsWith('data:image/gif') ? '.gif' : pic64.startsWith('data:image/png') ? '.png' : '.jpg'); a.click() }
+  window.open('https://etchy.fun/create', '_blank', 'noopener')
+  $('done').innerHTML = `<div class="hint" style="line-height:1.6"><b>Opened etchy.fun.</b> Your settings are copied to the clipboard${pic64 ? ' and your picture was saved to Downloads' : ''}. Connect the same wallet there, fill these in and launch:<pre class="mono" style="white-space:pre-wrap;margin:8px 0 0;font-size:12.5px">${esc(text)}</pre></div>`
+}
 function check() {
   if (!$('name').value.trim() || !$('sym').value.trim()) return 'a name and a ticker first'
+  if (venue === 'etchy') {
+    if (new TextEncoder().encode($('name').value.trim()).length > 32) return 'Etchy names are at most 32 bytes'
+    if (!/^[A-Z0-9]{2,10}$/.test($('sym').value.trim().replace(/^\$/, '').toUpperCase())) return 'Etchy tickers are 2 to 10 letters or digits'
+    if (!pic64) return 'Etchy needs a picture'
+    if ((+$('buy').value || 0) * 1e9 < +(xSite?.launch?.minDevBuyLamports || 1e7)) return 'Etchy needs a dev buy of at least ' + (+(xSite?.launch?.minDevBuyLamports || 1e7) / 1e9) + ' SOL'
+    if (xMode === 'ROUTED') { const r = xRoutes(); if (r.error) return r.error }
+    if (xRuneOk === false) return 'pick another Rune name, or leave it empty'
+    return
+  }
   const sp = splits(), buy = +$('buy').value || 0
   if (venue === 'meteora') {
     if (mPair === 'ANY' && !anyQ) return anyErr && !/checking/.test(anyErr) ? anyErr : 'paste the mint address of the token to pair with'
@@ -1688,6 +1798,7 @@ function lapStart() { LT.t0 = LT.last = performance.now(); LT.steps = []; LT.lab
 function lap(next) { const now = performance.now(); LT.steps.push([LT.label, (now - LT.last) / 1000]); LT.last = now; LT.label = String(next || '').replace(/…$/, '').slice(0, 48) }
 function lapReport() { lap('done'); const tot = (performance.now() - LT.t0) / 1000; const parts = LT.steps.filter(([, d]) => d >= 0.3).map(([l, d]) => `${l} ${d.toFixed(1)}s`); console.log('[dzz] launch timing', tot.toFixed(1) + 's', LT.steps); return `${tot.toFixed(1)}s in all${parts.length ? ': ' + parts.join(' · ') : ''}` }
 async function launch() {
+  if (venue === 'etchy') { const why = check(); if (why) { note(why, true); return } await openEtchy(); hold.classList.remove('busy', 'full'); hold.style.setProperty('--h', 0); return }
   if (venue === 'elysium') { busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'; await launchEly(); busy = false; hold.disabled = false; hold.classList.remove('busy', 'full'); hold.classList.add('back'); hold.style.setProperty('--h', 0); $('holdTxt').textContent = 'Hold to launch'; return }
   busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'; lapStart()
   const name = $('name').value.trim(), symbol = $('sym').value.trim(), sp = splits()
