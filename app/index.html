@@ -641,6 +641,7 @@ body.pc-on { overflow: hidden; }
         <div class="card-h"><h3>Claim</h3><span class="sub">Your Meteora, Float and token-paired pump.fun coins</span><span class="end"><button class="btn sm" id="claimReload" type="button">Refresh</button></span></div>
         <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span></div>
         <div id="claimRows"><div class="lempty">reading…</div></div>
+        <div class="claim-any"><input class="in mono" id="claimKey" type="password" placeholder="Or paste the launch wallet's private key (signs here, never saved or sent)" spellcheck="false" autocomplete="off"><button class="btn" id="claimKeyUse" type="button">Use key</button></div>
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
         <p class="hint" id="claimMsg" style="margin-top:12px">Connect the wallet that launched the coin to claim. On Float anyone can press Claim: the fees always go to the coin's fee wallet. pump.fun coins paired with a token are claimed here too; pump.fun coins paired with SOL are claimed on pump.fun: your profile, Creator rewards.</p>
       </div>
@@ -2424,7 +2425,7 @@ summary(); stats()
       }
       const fl = c.venue === 'float'                // on Float anyone can send the claim: the fees go to the coin's fee wallet
       // a coin launched from a private launch wallet: that wallet (its key is in this browser) claims and pays the fee itself
-      const pw = !fl ? (privGet()?.wallets || []).find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint)) : null
+      const pw = !fl ? ((privGet()?.wallets || []).find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint)) || (keyW && (!c.dev || keyW.publicKey === c.dev) ? keyW : null)) : null
       const who = pw ? pw.publicKey : sol
       if (!pw && !fl && c.dev && sol !== c.dev) { say(`${c.symbol} was launched from ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
       label('Reading…'); const M = fl ? await floatL() : await meteora(), v = await M.feesOf(fl ? c.mint : c.pool, who)
@@ -2447,6 +2448,20 @@ summary(); stats()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
   $('claimRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) claim(b) })
+  // a launch wallet key pasted here: kept in this page's memory only, used to sign claims for the coins it launched
+  let keyW = null
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  const b58d = (t) => { let n = 0n; for (const ch of t) { const i = B58.indexOf(ch); if (i < 0) throw new Error('bad character'); n = n * 58n + BigInt(i) } const o = []; while (n > 0n) { o.unshift(Number(n & 255n)); n >>= 8n } for (const ch of t) { if (ch === '1') o.unshift(0); else break } return o }
+  const b58e = (b) => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let r = ''; while (n > 0n) { r = B58[Number(n % 58n)] + r; n /= 58n } for (const x of b) { if (x === 0) r = '1' + r; else break } return r }
+  $('claimKeyUse').onclick = () => {
+    const t = $('claimKey').value.trim(); if (!t) return
+    try {
+      const bytes = t.startsWith('[') ? JSON.parse(t) : b58d(t)
+      if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error('that is not a 64-byte Solana private key')
+      keyW = { publicKey: b58e(bytes.slice(32)), secretKey: bytes }; $('claimKey').value = ''
+      say(`Key loaded for ${short(keyW.publicKey)}. Now press Claim on the coin it launched.`)
+    } catch (e) { keyW = null; say('That key could not be read: ' + e.message, true) }
+  }
   $('claimReload').onclick = load
   $('claimFind').onclick = async () => {
     const ca = $('claimCa').value.trim(); if (!ca) return
