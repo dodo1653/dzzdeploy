@@ -1625,7 +1625,7 @@ let xVenue = 'METEORA', xTier = '', xMode = 'CREATOR', xSite = null, xPairs = {}
 const xGet = async (q) => { const r = await fetch('/api/etchy?' + new URLSearchParams(q)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Etchy did not answer'); return j }
 const xWbtc = '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh'
 async function xLoad() {
-  try { xSite ||= await xGet({ p: 'site' }) } catch (e) { $('xest').textContent = 'Could not read Etchy right now: ' + e.message; return }
+  try { xSite ||= await xGet({ p: 'site', v: '2' }) } catch (e) { $('xest').textContent = 'Could not read Etchy right now: ' + e.message; return }
   try { if (!xPairs[xVenue]) xPairs[xVenue] = (await xGet({ p: 'pairs', venue: xVenue })).pairs || [] } catch { xPairs[xVenue] = [] }
   const sel = $('xpair'), cur = sel.value, list = xPairs[xVenue].filter((p) => p.mint !== xWbtc)
   sel.innerHTML = '<option value="">WBTC (default)</option>' + list.map((p) => `<option value="${p.mint}">${esc(p.symbol || p.mint.slice(0, 4))}${p.fee3 ? ' · 3% available' : ''}</option>`).join('')
