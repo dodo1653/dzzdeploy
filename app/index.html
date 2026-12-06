@@ -1681,9 +1681,14 @@ async function launchEly() {
     note(m.slice(0, 260), true)
   }
 }
+// how long each launch step took, so a slow launch shows where the time went
+const LT = { t0: 0, last: 0, steps: [], label: 'starting' }
+function lapStart() { LT.t0 = LT.last = performance.now(); LT.steps = []; LT.label = 'getting ready' }
+function lap(next) { const now = performance.now(); LT.steps.push([LT.label, (now - LT.last) / 1000]); LT.last = now; LT.label = String(next || '').replace(/…$/, '').slice(0, 48) }
+function lapReport() { lap('done'); const tot = (performance.now() - LT.t0) / 1000; const parts = LT.steps.filter(([, d]) => d >= 0.3).map(([l, d]) => `${l} ${d.toFixed(1)}s`); console.log('[dzz] launch timing', tot.toFixed(1) + 's', LT.steps); return `${tot.toFixed(1)}s in all${parts.length ? ': ' + parts.join(' · ') : ''}` }
 async function launch() {
   if (venue === 'elysium') { busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'; await launchEly(); busy = false; hold.disabled = false; hold.classList.remove('busy', 'full'); hold.classList.add('back'); hold.style.setProperty('--h', 0); $('holdTxt').textContent = 'Hold to launch'; return }
-  busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'
+  busy = true; holdStart = 0; hold.classList.add('busy'); hold.disabled = true; $('holdTxt').textContent = 'Launching…'; lapStart()
   const name = $('name').value.trim(), symbol = $('sym').value.trim(), sp = splits()
   ;['meta', 'sign', 'live'].forEach((k) => step(k)); $('done').innerHTML = ''; let cur = 'meta'
   try {
@@ -1702,7 +1707,7 @@ async function launch() {
     if (have != null && have < need) { const e = new Error('short'); e.short = { need, have }; throw e }
     step('meta', 'run')
     const prog = (t) => {
-      note(t)
+      note(t); lap(t)
       if (/approve|sign/i.test(t) && cur === 'meta') { step('meta', 'ok'); step((cur = 'sign'), 'run'); S.soft() }
       if (/send/i.test(t) && cur !== 'live') { step('meta', 'ok'); step('sign', 'ok'); step((cur = 'live'), 'run'); S.soft() }
     }
@@ -1712,7 +1717,7 @@ async function launch() {
       ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0 }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
       : await pumpLaunch({ ...coin, pair: pair === 'COIN' ? 'SOL' : pair === 'TOKEN' ? tokenPick.mint : pair, quoteCoin: pair === 'COIN' ? $('qc').value.trim() : undefined, feeBps, buy: +$('buy').value || 0, split: sp.length ? sp : undefined }, prog)
-    ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note(''); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool })
+    ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note('Launched in ' + lapReport()); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool })
     const k = st?.keys.find((x) => x.mint === r.mint)
     $('done').innerHTML = `<div class="done"><div class="t">$${esc(symbol)} is live.</div><code>${mark(r.mint, k?.pattern)}</code>
       ${r.venue === 'meteora' || r.venue === 'float' ? `<a href="https://jup.ag/tokens/${esc(r.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(r.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(r.pool || r.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://dexscreener.com/solana/${esc(r.mint)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="https://solscan.io/tx/${esc(r.signature)}" target="_blank" rel="noopener">Transaction ↗</a><a href="#" id="copyCa">Copy CA</a></div>`
@@ -1726,7 +1731,7 @@ async function launch() {
     if (!e?.short && !SHORT_RE.test(m)) step(cur, 'no')
     if (e?.short) showShort(e.short.need, e.short.have)
     else if (SHORT_RE.test(m)) { await balance(); showShort(needSol(), bal) }
-    else { if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'; note(m.slice(0, 260), true) }
+    else { if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'; note(m.slice(0, 220) + ' · ' + lapReport(), true) }
   }
   balance(); busy = false; hold.disabled = false; hold.classList.remove('busy', 'full'); hold.classList.add('back'); hold.style.setProperty('--h', 0); $('holdTxt').textContent = 'Hold to launch'
   render(await getState())
