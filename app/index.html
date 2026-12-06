@@ -2466,7 +2466,12 @@ summary(); stats()
   $('claimFind').onclick = async () => {
     const ca = $('claimCa').value.trim(); if (!ca) return
     const pub = (await fetch('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] }))).coins || [], c = pub.find((x) => x.mint === ca)
-    if (!c) return say('That coin is not on the dzz list. Only coins launched with dzz can be claimed here.', true)
+    if (!c) {   // not on the dzz list: if it is a Meteora curve coin, read its pool and add it anyway
+      const j = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + ca).then((r) => r.json()).catch(() => ({})), p = (j.pairs || []).find((x) => x.dexId === 'meteoradbc' && x.baseToken?.address === ca)
+      if (!p) return say('That coin is not on the dzz list, and no Meteora curve pool was found for it.', true)
+      list = list.filter((x) => x.mint !== ca); list.unshift({ mint: ca, pool: p.pairAddress, venue: 'meteora', name: p.baseToken.name, symbol: p.baseToken.symbol, image: p.info?.imageUrl }); draw()
+      return say(`${p.baseToken.symbol} added from its Meteora pool. Press Claim with the wallet that launched it connected.`)
+    }
     if (c.venue !== 'meteora' && c.venue !== 'float') {
       let q = null; try { q = await PumpLaunch.quoteFeesOf(ca) } catch {}
       if (!q) return say('Could not read that coin on pump.fun.', true)
