@@ -740,7 +740,7 @@ body.pc-on { overflow: hidden; }
           <ul><li>Keep dzz open and signed in (this site, or the dzz app on your PC)</li><li>Open Axiom, GMGN or Padre in another tab</li><li>Press Vamp or a deploy button on any coin card</li><li>Deploys launch from your "Launch from" wallet: Phantom asks to approve, a dzz wallet launches straight away</li><li>No extension login, no keys: dzz does the launching</li><li>Callout: be signed in to pump.fun in the same browser and hold the coin in a wallet linked to it; Shift+click writes a one-off line</li></ul>
           <h5>Chrome</h5>
           <ol><li>Download and unzip the Chrome build</li><li>Open <code>chrome://extensions</code> and turn on Developer mode</li><li>Load unpacked and pick the unzipped <code>dzz-extension</code> folder</li><li>Edge: the same at <code>edge://extensions</code>. If the buttons don't show on Axiom, open the extension's Details and turn on site access for it</li><li>Updating: unzip over the old folder, press Reload on the extension, then refresh Axiom</li></ol>
-          <div class="meta"><span>Version</span><b>v1.1.1</b><span>Released</span><b>Dec 7, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
+          <div class="meta"><span>Version</span><b>v1.1.2</b><span>Released</span><b>Dec 7, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
           <a class="btn primary dl" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Chrome</a>
         </div>
       </div>
@@ -1902,6 +1902,13 @@ function extMints() {
   try { for (const h of JSON.parse(localStorage.getItem('dzz-history') || '[]')) if (h?.mint) s.add(h.mint) } catch {}
   return [...s]
 }
+// a copied description keeps the other tool's stamp ("Deployed using https://j7tracker.io"): it becomes ours
+function ownStamp(d) {
+  const re = /\b(deployed|launched|created|made|minted)\s+(using|with|via|on|through|by)\s+(https?:\/\/\S+|(?:www\.)?[a-z0-9-]+\.[a-z]{2,8}(?:\/\S*)?)/gi
+  if (!re.test(d)) return d
+  let n = 0
+  return d.replace(re, () => (n++ ? '' : 'Deployed using dzz')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}
 async function extFill(c) {
   const ca = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c.ca || '') ? c.ca : ''
   if (location.hash !== '#launch') location.hash = '#launch'
@@ -1913,7 +1920,7 @@ async function extFill(c) {
     ca ? fetch('/api/caimg?meta=1&ca=' + ca).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
     (async () => { if (!ca) return; $('caImg').value = ca; await useCaPicture() })(),
   ])
-  if (meta) { if (meta.name) set('name', meta.name); if (meta.symbol) set('sym', meta.symbol); set('desc', meta.description || ''); set('x', meta.twitter || c.twitter || ''); set('web', meta.website || c.website || ''); set('tg', meta.telegram || c.telegram || '') }
+  if (meta) { if (meta.name) set('name', meta.name); if (meta.symbol) set('sym', meta.symbol); set('desc', ownStamp(meta.description || '')); set('x', meta.twitter || c.twitter || ''); set('web', meta.website || c.website || ''); set('tg', meta.telegram || c.telegram || '') }
   $('caImg').value = ''
   return { name: $('name').value, symbol: $('sym').value, picture: !!pic64 }
 }
