@@ -1829,7 +1829,7 @@ async function launch() {
       ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0 }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
       : await pumpLaunch({ ...coin, pair: pair === 'COIN' ? 'SOL' : pair === 'TOKEN' ? tokenPick.mint : pair, quoteCoin: pair === 'COIN' ? $('qc').value.trim() : undefined, feeBps, buy: +$('buy').value || 0, split: sp.length ? sp : undefined }, prog)
-    ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note('Launched in ' + lapReport()); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool })
+    ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note('Launched in ' + lapReport()); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool }); extNotify({ ok: true, mint: r.mint, symbol, name, venue: r.venue })
     const k = st?.keys.find((x) => x.mint === r.mint)
     $('done').innerHTML = `<div class="done"><div class="t">$${esc(symbol)} is live.</div><code>${mark(r.mint, k?.pattern)}</code>
       ${r.venue === 'meteora' || r.venue === 'float' ? `<a href="https://jup.ag/tokens/${esc(r.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(r.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(r.pool || r.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://dexscreener.com/solana/${esc(r.mint)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="https://solscan.io/tx/${esc(r.signature)}" target="_blank" rel="noopener">Transaction ↗</a><a href="#" id="copyCa">Copy CA</a></div>`
@@ -1844,10 +1844,63 @@ async function launch() {
     if (e?.short) showShort(e.short.need, e.short.have)
     else if (SHORT_RE.test(m)) { await balance(); showShort(needSol(), bal) }
     else { if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'; note(m.slice(0, 220) + ' · ' + lapReport(), true) }
+    extNotify({ ok: false, error: e?.short ? `not enough SOL: needs ${e.short.need.toFixed(3)}` : m.slice(0, 200) })
   }
   balance(); busy = false; hold.disabled = false; hold.classList.remove('busy', 'full'); hold.classList.add('back'); hold.style.setProperty('--h', 0); $('holdTxt').textContent = 'Hold to launch'
   render(await getState())
 }
+
+// ---------------------------------------------------------------- dzz External: the browser extension's buttons on Axiom, GMGN and Padre
+// The extension's relay script runs in this page and posts { dzzExtIn: 1, type, ... } to it. Only messages from this same page are
+// read (a site that opens dzz in a window can't post with dzz's origin). Answers go back as { dzzExtOut: 1, ... }.
+//   hello  -> ready (signed in?, the mints of your dzz coins, so the extension can mark them gold)
+//   vamp   -> fills the launch form from a coin (its own metadata from the chain, the row's text first) and its picture
+//   deploy -> vamp, then the preset (venue, pair, dev buy) and launches straight away: the press on the card is the go
+let extJob = null
+const extOut = (m) => window.postMessage({ dzzExtOut: 1, ...m }, location.origin)
+function extNotify(m) { if (extJob) { extOut({ type: 'result', job: extJob, ...m }); extJob = null } }
+function extMints() {
+  const s = new Set(); for (const h of [...(window.dzzLocalHist || []), ...(window.dzzAccountCoins || [])]) if (h?.mint) s.add(h.mint)
+  try { for (const h of JSON.parse(localStorage.getItem('dzz-history') || '[]')) if (h?.mint) s.add(h.mint) } catch {}
+  return [...s]
+}
+async function extFill(c) {
+  const ca = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c.ca || '') ? c.ca : ''
+  if (location.hash !== '#launch') location.hash = '#launch'
+  const set = (id, v) => { const el = $(id); if (!el || v == null) return; el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 1000); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
+  // the row's own text first (instant), then the coin's metadata from the chain (the real name, links and description)
+  set('name', c.name || ''); set('sym', c.symbol || ''); set('x', c.twitter || ''); set('web', c.website || ''); set('tg', c.telegram || ''); set('desc', '')
+  note(`Copying ${c.symbol ? '$' + c.symbol : 'the coin'}…`)
+  const [meta] = await Promise.all([
+    ca ? fetch('/api/caimg?meta=1&ca=' + ca).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
+    (async () => { if (!ca) return; $('caImg').value = ca; await useCaPicture() })(),
+  ])
+  if (meta) { if (meta.name) set('name', meta.name); if (meta.symbol) set('sym', meta.symbol); set('desc', meta.description || ''); set('x', meta.twitter || c.twitter || ''); set('web', meta.website || c.website || ''); set('tg', meta.telegram || c.telegram || '') }
+  $('caImg').value = ''
+  return { name: $('name').value, symbol: $('sym').value, picture: !!pic64 }
+}
+const EXT_PAIR = { pump: 'pair', meteora: 'mpair', float: 'fpair' }
+addEventListener('message', async (e) => {
+  if (e.source !== window || e.origin !== location.origin || e.data?.dzzExtIn !== 1) return
+  const m = e.data
+  if (m.type === 'hello') return extOut({ type: 'ready', signedIn: !!(await window.DzzAuth?.me().catch(() => null)), mints: extMints() })
+  if (m.type !== 'vamp' && m.type !== 'deploy') return
+  if (busy || extJob) return extOut({ type: 'result', job: m.job, ok: false, error: 'dzz is busy with another launch' })
+  try {
+    const got = await extFill(m.coin || {})
+    if (m.type === 'vamp') { note(`Copied ${got.symbol ? '$' + got.symbol : 'the coin'}${got.picture ? ' with its picture' : ''}. Change anything, then hold to launch.`); return extOut({ type: 'result', job: m.job, ok: true, vamped: true, ...got }) }
+    const p = m.preset || {}
+    if (!EXT_PAIR[p.venue]) throw new Error('that preset has no venue')
+    const seg = (id, v) => { const b = $(id)?.querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click() }
+    seg('venue', p.venue); if (p.pair) seg(EXT_PAIR[p.venue], p.pair)
+    $('buy').value = Math.max(0, +p.buy || 0); $('buy').dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 60))
+    const bad = check(); if (bad) throw new Error(bad)
+    extJob = m.job; extOut({ type: 'started', job: m.job, symbol: got.symbol })
+    await launch()
+    extNotify({ ok: false, error: 'the launch stopped (see dzz)' }) // only reached if launch() neither finished nor failed with a message
+  } catch (err) { extJob = null; extOut({ type: 'result', job: m.job, ok: false, error: String(err?.message || err).slice(0, 200) }) }
+})
 
 // my coins: launched from this browser, plus every coin from the wallets on your account
 var histRow = (h) => h.venue === 'elysium'

@@ -1,6 +1,7 @@
 // A coin's picture from its contract address, so a launch can reuse it.
 //   GET /api/caimg?ca=<address>            -> the image itself (png / jpeg / webp / gif), x-coin-name / x-coin-symbol headers
 //   GET /api/caimg?ca=<address>&info=1     -> { image, name, symbol, source }
+//   GET /api/caimg?ca=<address>&meta=1     -> { name, symbol, description, twitter, website, telegram, image } (the dzz extension's vamp)
 // Looks the picture up on DexScreener first (any chain), then in the coin's on-chain metadata (Solana: Helius DAS, then the
 // metadata JSON). The image is fetched here because most hosts don't send CORS headers, so the browser couldn't read it.
 const RPCS = [process.env.HELIUS_KEY ? `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}` : null, process.env.RPC_URL].filter(Boolean)
@@ -45,11 +46,41 @@ async function fromChain(ca) {
   return null
 }
 
+// everything a launch copies from a coin: its metadata JSON (Solana: DAS json_uri, or Token-2022's uri), DexScreener socials as a fallback
+async function metaOf(ca) {
+  const out = { name: '', symbol: '', description: '', twitter: '', website: '', telegram: '', image: '' }
+  let uri = ''
+  for (const url of [...RPCS, 'https://api.mainnet-beta.solana.com']) {
+    const j = await withTimeout(fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAsset', params: { id: ca } }) }).then((r) => r.json()), 7000).catch(() => null)
+    const a = j?.result; if (!a) continue
+    out.name = a.content?.metadata?.name || ''; out.symbol = a.content?.metadata?.symbol || ''; out.description = a.content?.metadata?.description || ''; out.image = ipfs(a.content?.links?.image || ''); uri = a.content?.json_uri || ''; break
+  }
+  if (!uri) for (const url of [...RPCS, 'https://solana-rpc.publicnode.com']) {
+    const j = await withTimeout(fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [ca, { encoding: 'jsonParsed' }] }) }).then((r) => r.json()), 7000).catch(() => null)
+    const md = (j?.result?.value?.data?.parsed?.info?.extensions || []).find((e) => e.extension === 'tokenMetadata')?.state; if (!md) continue
+    out.name ||= md.name || ''; out.symbol ||= md.symbol || ''; uri = md.uri || ''; break
+  }
+  if (uri && okUrl(ipfs(uri))) {
+    const m = await (await getFirst(ipfs(uri), 6000))?.json().catch(() => null)
+    if (m) { out.name ||= m.name || ''; out.symbol ||= m.symbol || ''; out.description = m.description || out.description; out.image = ipfs(m.image || '') || out.image; out.twitter = m.twitter || m.extensions?.twitter || ''; out.website = m.website || m.extensions?.website || ''; out.telegram = m.telegram || m.extensions?.telegram || '' }
+  }
+  if (!out.name || !out.twitter || !out.website) {
+    const j = await withTimeout(fetch('https://api.dexscreener.com/tokens/v1/solana/' + ca).then((r) => r.json()), 6000).catch(() => null)
+    const p = Array.isArray(j) ? j[0] : null
+    if (p) { out.name ||= p.baseToken?.name || ''; out.symbol ||= p.baseToken?.symbol || ''; out.image ||= p.info?.imageUrl || ''
+      out.twitter ||= (p.info?.socials || []).find((x) => x.type === 'twitter')?.url || ''; out.telegram ||= (p.info?.socials || []).find((x) => x.type === 'telegram')?.url || ''; out.website ||= p.info?.websites?.[0]?.url || '' }
+  }
+  for (const k of ['twitter', 'website', 'telegram']) if (out[k] && !/^https?:\/\//.test(out[k])) out[k] = /^@?\w{1,15}$/.test(out[k]) && k === 'twitter' ? 'https://x.com/' + out[k].replace('@', '') : ''
+  out.name = String(out.name).slice(0, 32); out.symbol = String(out.symbol).slice(0, 13); out.description = String(out.description).slice(0, 1000)
+  return out.name || out.symbol ? out : null
+}
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store')
   const ca = String(req.query.ca || '').trim()
   if (!/^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$/.test(ca)) return res.status(400).json({ error: 'paste a contract address' })
   try {
+    if (req.query.meta) { const m = await metaOf(ca); return m ? res.status(200).json(m) : res.status(404).json({ error: 'no coin found for that address' }) }
     const d = await fromDex(ca)
     const hit = d?.image ? d : (await fromChain(ca)) || null
     if (!hit?.image) return res.status(404).json({ error: d ? `${d.symbol || 'that coin'} has no picture to copy` : 'no picture found for that address' })
