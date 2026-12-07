@@ -479,6 +479,7 @@ body.pc-on { overflow: hidden; }
     <a class="nv" href="#fees" data-view="fees"><svg class="ic"><use href="/assets/icons.svg#fees"/></svg>Creator fees</a>
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
     <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
+    <a class="nv" href="#extension" data-view="extension"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2 2 0 1 1 4 0V6h3.5A1.5 1.5 0 0 1 18 7.5V11h1.5a2 2 0 1 1 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 1 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 1 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6H9z"/></svg>Extension</a>
     <a class="nv" href="#account" data-view="account"><svg class="ic"><use href="/assets/icons.svg#user"/></svg>Account</a>
     <div class="fill"></div>
     <a class="me" href="#account" id="meCard"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a>
@@ -707,6 +708,43 @@ body.pc-on { overflow: hidden; }
       <div id="pcBody"></div></div></div>
 
     <!-- ACCOUNT -->
+    <section class="view" data-view="extension" hidden>
+      <style>
+        .xt{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:18px;align-items:start}
+        @media (max-width:980px){.xt{grid-template-columns:1fr}}
+        .xt .shot{border:1px solid var(--line);border-radius:var(--r3);overflow:hidden;background:var(--s1)}
+        .xt .shot img{width:100%;display:block}
+        .xt .shot .cap{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--t2)}
+        .xt .pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:6px;font:600 10.5px/1 var(--ui);color:var(--acc);background:rgba(var(--acc-rgb),.13);border:1px solid rgba(var(--acc-rgb),.32)}
+        .xt .pill svg{width:10px;height:10px;fill:currentColor}.xt .pill img{width:13px;height:13px;border-radius:3px}
+        .xt .side{border:1px solid var(--line);border-radius:var(--r3);background:var(--s1);padding:18px}
+        .xt h5{margin:0 0 10px;font:600 10.5px/1 var(--ui);letter-spacing:.09em;color:var(--t3);text-transform:uppercase}
+        .xt h5:not(:first-child){margin-top:20px}
+        .xt ul,.xt ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;font-size:13px;color:var(--t2);line-height:1.5}
+        .xt ul li{display:flex;gap:9px}.xt ul li::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--t3);margin-top:8px;flex:none}
+        .xt ol{counter-reset:s}.xt ol li{display:flex;gap:9px;counter-increment:s}.xt ol li::before{content:counter(s) ".";color:var(--t3);font:500 12px/1.6 var(--mono);flex:none;width:14px}
+        .xt code{font:500 12px var(--mono);color:var(--ink);background:var(--s2);padding:1px 5px;border-radius:5px}
+        .xt .meta{display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--t3)}
+        .xt .meta b{font-weight:500;color:var(--ink);text-align:right;font-family:var(--mono);font-size:12px}
+        .xt .dl{width:100%;margin-top:14px}
+      </style>
+      <div class="vh"><div><h2>Extension</h2><p>Vamp or deploy any coin from Axiom, GMGN and Padre with dzz, in one click.</p></div><div class="pend"><a class="btn" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download</a></div></div>
+      <div class="xt">
+        <div class="shot"><img src="/ext/preview.jpg" alt="dzz buttons on coin cards" loading="lazy">
+          <div class="cap"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z"/></svg>Vamp</span><span class="pill"><img src="/assets/venues/pump.png" alt=""></span><span class="pill"><img src="/assets/venues/meteora.svg" alt=""></span><span>On every coin card: Vamp copies it into dzz, the venue buttons deploy a copy right away.</span></div>
+        </div>
+        <div class="side">
+          <h5>Features</h5>
+          <ul><li>Vamp any coin from Axiom, GMGN and Padre: name, ticker, description, X, website, Telegram and picture, read from the coin itself</li><li>One-click deploy presets for pump.fun, Meteora and Float, each with its own pair and dev buy</li><li>Your dzz coins get a gold row on every list</li><li>Button placement, colour and style are yours to set</li></ul>
+          <h5>Usage</h5>
+          <ul><li>Keep dzz open and signed in (this site, or the dzz app on your PC)</li><li>Open Axiom, GMGN or Padre in another tab</li><li>Press Vamp or a deploy button on any coin card</li><li>Deploys launch from your "Launch from" wallet: Phantom asks to approve, a dzz wallet launches straight away</li><li>No extension login, no keys: dzz does the launching</li></ul>
+          <h5>Chrome</h5>
+          <ol><li>Download and unzip the Chrome build</li><li>Open <code>chrome://extensions</code> and turn on Developer mode</li><li>Load unpacked and pick the unzipped <code>dzz-extension</code> folder</li></ol>
+          <div class="meta"><span>Version</span><b>v1.0.0</b><span>Released</span><b>Dec 7, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
+          <a class="btn primary dl" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Chrome</a>
+        </div>
+      </div>
+    </section>
     <section class="view" data-view="account" hidden>
       <div id="accOut">
         <div class="gate">
@@ -2005,7 +2043,7 @@ summary(); stats()
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', account: 'Account' }
+  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', extension: 'Extension', account: 'Account' }
   function show() {
     const v = (location.hash.slice(1).split('&')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'
     if (v === 'explore') return location.replace('#board')   // Explore became the leaderboard
