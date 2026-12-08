@@ -1072,7 +1072,7 @@ function elyList() {
 const elySave = (l) => { try { localStorage.setItem(ELIST, JSON.stringify(l)) } catch {} }
 const fromGet = () => { try { return JSON.parse(localStorage.getItem(FROM) || '{}') } catch { return {} } }
 const fromSet = (k, v) => { const o = fromGet(); o[k] = v; try { localStorage.setItem(FROM, JSON.stringify(o)) } catch {} }
-const WALLETS_JS = '/assets/wallets.js?v=2'
+const WALLETS_JS = '/assets/wallets.js?v=3'
 let walLib = null
 const walL = () => (walLib ||= new Promise((ok, no) => { const t = document.createElement('script'); t.src = WALLETS_JS; t.onload = () => ok(window.DzzWallets); t.onerror = () => { walLib = null; no(new Error('the wallet tools did not load, try again')) }; document.head.append(t) }))
 const solWallets = () => (privGet()?.wallets || []).filter((w) => !w.bridge && !w.archived)
