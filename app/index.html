@@ -866,6 +866,7 @@ const L = (() => {
       if (p === 'stop') { eng?.stop(); if (job) job.done = true; return view() }
       if (p === 'select') { if (b.mint === null) selected = null; else if (keys.some((k) => k.mint === b.mint && !k.used)) selected = b.mint; return view() }
       if (p === 'forget') { keys = keys.filter((k) => !(k.mint === b.mint && !k.used)); save('dzz-keys', keys); if (selected === b.mint) selected = null; return view() }
+      if (p === 'import') { if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(b.mint || '') || !/^[0-9a-f]{64}$/.test(b.scalar || '')) throw new Error('bad address from dzz on your PC'); const k = keys.find((x) => x.mint === b.mint); if (k?.used) throw new Error('that address already launched a coin'); if (!k) { keys.push({ mint: b.mint, scalar: b.scalar, pattern: { prefix: '', suffix: '', ci: false }, from: 'pc', at: Date.now() }); save('dzz-keys', keys) } selected = b.mint; return view() }
       if (p === 'settings') { if (/^https:\/\//.test(b.rpc || '')) settings.rpc = b.rpc; if (b.threads) settings.threads = Math.max(1, Math.min(32, +b.threads)); save('dzz-settings', settings); PumpLaunch.config.rpc = settings.rpc; return view() }
     } catch (e) { return { error: e.message } }
   }
@@ -1959,6 +1960,27 @@ async function extFill(c) {
   $('caImg').value = ''
   return { name: $('name').value, symbol: $('sym').value, picture: !!pic64 }
 }
+// ---- dzz on your PC: its "Launch on dzzdeploy" button opens #launch&fill=<one-time code>&port=<port>. The coin comes straight from dzz
+// on this PC (127.0.0.1; it answers this site only, once per code): name, ticker, description, X, website, picture, Meteora, and the CA
+// it already picked (its website and posts show that CA), so you only check it and hold to launch.
+async function factoryFill() {
+  const parts = location.hash.slice(1).split('&'), q = new URLSearchParams(parts.slice(1).join('&')), code = q.get('fill'), port = Math.min(65535, Math.max(1, +q.get('port') || 7777))
+  if (parts[0] !== 'launch' || !/^[a-f0-9]{32,64}$/.test(code || '')) return
+  history.replaceState(null, '', location.pathname + '#launch')
+  if (busy) return note('dzz is busy with another launch. Press Launch on dzzdeploy again when it is done.', true)
+  note('Getting the coin from dzz on your PC…')
+  try {
+    const r = await fetch('http://127.0.0.1:' + port + '/api/handoff/' + code, { targetAddressSpace: 'local' }), c = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(c.error || 'dzz on your PC did not answer')
+    const vb = $('venue')?.querySelector('button[data-v="meteora"]'); if (vb && !vb.classList.contains('on')) vb.click()
+    const set = (id, v) => { const el = $(id); if (!el || v == null) return; el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 1000); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
+    set('name', c.name); set('sym', c.symbol); set('desc', c.description || ''); set('x', c.twitter || ''); set('web', c.website || ''); set('tg', c.telegram || '')
+    if (c.image) { const blob = await (await fetch(c.image)).blob(); await pick(new File([blob], 'coin', { type: blob.type || 'image/png' })) }
+    if (c.mint && c.scalar) { const v = await L.post('import', { mint: c.mint, scalar: c.scalar }); if (v?.error) throw new Error(v.error); render(v); show(c.mint, null, true) }
+    note('$' + c.symbol + ' from dzz on your PC: picture, links and its CA are in. Check it, then hold to launch.')
+  } catch (e) { note('Could not get the coin from dzz on your PC (' + String(e.message || e).slice(0, 120) + '). Keep dzz running and press Launch on dzzdeploy again.', true) }
+}
+setTimeout(factoryFill, 400); addEventListener('hashchange', factoryFill)
 const EXT_PAIR = { pump: 'pair', meteora: 'mpair', float: 'fpair' }
 addEventListener('message', async (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.dzzExtIn !== 1) return
