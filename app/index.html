@@ -237,7 +237,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .claim-any .in { flex: 1; }
 
 /* profile card: banner + icon */
-.phero { position: relative; border: 1px solid var(--line); border-radius: var(--r3); background: var(--card); overflow: hidden; margin-bottom: 18px; }
+.phero { position: relative; border: 1px solid var(--line); border-radius: var(--r3); background: var(--card); overflow: hidden; margin-bottom: 18px; box-shadow: var(--card-shadow); }
 .pbanner { position: relative; height: 150px; background: linear-gradient(120deg, #0b1020, #1e3a8a 60%, #3b82f6); background-size: cover; background-position: center; }
 .pbanner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,.35)); pointer-events: none; }
 .pedit { position: absolute; right: 14px; top: 14px; z-index: 1; background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -306,7 +306,7 @@ button.pav.editable:hover::after { opacity: 1; }
 .lbrank { font: 500 13px var(--mono); color: var(--t3); font-variant-numeric: tabular-nums; }
 .lbrank.lead { color: var(--ink); } .lbrank.lead::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; background: var(--medal); }
 /* list */
-.lbtable { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+.lbtable { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); box-shadow: var(--card-shadow); }
 .lbrow { display: grid; grid-template-columns: 56px minmax(0, 1fr) repeat(3, 128px) 104px; align-items: center; column-gap: 16px; padding: 14px 20px; border-top: 1px solid var(--line); animation: lbin .4s var(--ease) both; }
 .lbrow:first-child { border-top: 0; } .lbrow:not(.lbhead):hover { background: var(--s1); }
 .lbhead { padding-top: 11px; padding-bottom: 11px; font: 500 10.5px var(--mono); color: var(--t3); letter-spacing: .07em; text-transform: uppercase; animation: none; background: var(--s1); }
