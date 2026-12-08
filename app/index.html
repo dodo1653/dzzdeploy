@@ -480,6 +480,7 @@ body.pc-on { overflow: hidden; }
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
     <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
     <a class="nv" href="#extension" data-view="extension"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2 2 0 1 1 4 0V6h3.5A1.5 1.5 0 0 1 18 7.5V11h1.5a2 2 0 1 1 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 1 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 1 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6H9z"/></svg>Extension</a>
+    <a class="nv" href="#desktop" data-view="desktop"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>dzz for PC</a>
     <a class="nv" href="#account" data-view="account"><svg class="ic"><use href="/assets/icons.svg#user"/></svg>Account</a>
     <div class="fill"></div>
     <a class="me" href="#account" id="meCard"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a>
@@ -735,13 +736,30 @@ body.pc-on { overflow: hidden; }
         </div>
         <div class="side">
           <h5>Features</h5>
-          <ul><li>Vamp any coin from Axiom, GMGN and Padre: name, ticker, description, X, website, Telegram and picture, read from the coin itself</li><li>One-click deploy presets for pump.fun, Meteora and Float, each with its own pair and dev buy</li><li>pump.fun Callout button in Axiom's instant trade panel: waits until pump.fun sees your bag, then posts a line from your list, so no callout attempt is wasted</li><li>Your dzz coins get a gold row on every list</li><li>Button placement, colour and style are yours to set: a row button that never moves the site's layout (default), next to the name, in the socials row or on the picture</li></ul>
+          <ul><li>Vamp any coin from Axiom, GMGN and Padre: name, ticker, description, X, website, Telegram and picture, read from the coin itself</li><li>One-click deploy presets for pump.fun, Meteora and Float, each with its own pair and dev buy</li><li>pump.fun Callout button in Axiom's instant trade panel, on the Sell line left of your holding: waits until pump.fun sees your bag, then posts a line from your list, so no callout attempt is wasted</li><li>Your dzz coins get a gold row on every list, coins from dzz for PC too</li><li>With dzz for PC running, its launches are added to your account here, so their fees count on your dashboard</li><li>Button placement, colour and style are yours to set: a row button that never moves the site's layout (default), next to the name, in the socials row or on the picture</li></ul>
           <h5>Usage</h5>
           <ul><li>Keep dzz open and signed in (this site, or the dzz app on your PC)</li><li>Open Axiom, GMGN or Padre in another tab</li><li>Press Vamp or a deploy button on any coin card</li><li>Deploys launch from your "Launch from" wallet: Phantom asks to approve, a dzz wallet launches straight away</li><li>No extension login, no keys: dzz does the launching</li><li>Callout: be signed in to pump.fun in the same browser and hold the coin in a wallet linked to it; Shift+click writes a one-off line</li></ul>
           <h5>Chrome</h5>
           <ol><li>Download and unzip the Chrome build</li><li>Open <code>chrome://extensions</code> and turn on Developer mode</li><li>Load unpacked and pick the unzipped <code>dzz-extension</code> folder</li><li>Edge: the same at <code>edge://extensions</code>. If the buttons don't show on Axiom, open the extension's Details and turn on site access for it</li><li>Updating: unzip over the old folder, press Reload on the extension, then refresh Axiom</li></ol>
-          <div class="meta"><span>Version</span><b>v1.1.4</b><span>Released</span><b>Dec 7, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
+          <div class="meta"><span>Version</span><b>v1.2.0</b><span>Released</span><b>Dec 8, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
           <a class="btn primary dl" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Chrome</a>
+        </div>
+      </div>
+    </section>
+    <section class="view" data-view="desktop" hidden>
+      <div class="vh"><div><h2>dzz for PC</h2><p>The launch factory: coins with their own name, picture, site and X account, launched on Meteora one after another from your own PC, each from a fresh wallet.</p></div><div class="pend"><button class="btn" id="deskDl1"><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download</button></div></div>
+      <div class="xt">
+        <div class="shot"><img src="/ext/dzz-desk.jpg" alt="dzz for PC: the desk" loading="lazy">
+          <div class="cap"><span>The desk: coins waiting for your OK, the queue, launches, fees and activity on one screen.</span></div>
+        </div>
+        <div class="side">
+          <h5>Features</h5>
+          <ul><li>Ideas from the live metas (your Axiom Pulse) or from any coin you paste: pro coins get premium marks and short names, memes get cartoon mascots</li><li>Every coin gets its CA when you approve it, its own website (with the CA on it) before launch, an X kit and a banner</li><li>Launch rules like dzz: start market cap, graduation, creator fee, anti-snipe, SOL or any pair (WBTC, USDC…), as a default or per coin</li><li>Each launch is funded with only what it needs (about 0.01 SOL); the rest and every fee claim go back to your master wallet</li><li>A Windows notification for every launch, failure, pause and fee claim: click it to open the coin on Axiom</li><li>With the dzz extension, its coins get gold rows on Axiom, GMGN and Padre, and its launches count on your dzz dashboard</li></ul>
+          <h5>Usage</h5>
+          <ol><li>Install Node.js 20+ and have Edge or Chrome</li><li>Unzip, double-click <code>Start dzz</code>: it installs once and opens at <code>localhost:7777</code></li><li>Send SOL to the master wallet it shows, add your X accounts in Settings</li><li>Approve coins, press Start: dry run first, Live when you're ready</li><li>Optional: the Claude Code CLI for ideas, the Vercel CLI for sites, the GitHub CLI for repos (see README.txt)</li><li>Keep dzzdeploy open and signed in with the extension installed, and your launches are added to your account</li></ol>
+          <div class="meta"><span>Build</span><b id="deskBuild">…</b><span>Released</span><b id="deskAt">…</b><span>Runs on</span><b>Windows · Node 20+</b></div>
+          <button class="btn primary dl" id="deskDl2"><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Windows</button>
+          <p class="amsg" id="deskMsg"></p>
         </div>
       </div>
     </section>
@@ -1888,6 +1906,23 @@ async function launch() {
   render(await getState())
 }
 
+// ---------------------------------------------------------------- dzz for PC: the download (signed in only)
+;(() => {
+  fetch('/dl/dzz.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('deskBuild').textContent = 'build ' + j.build + ' · ' + Math.round(j.size / 1024) + ' KB'; $('deskAt').textContent = new Date(j.at + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }).catch(() => {})
+  async function get(btn) {
+    const msg = $('deskMsg'), t = window.DzzAuth?.token?.()
+    if (!t) { msg.textContent = 'Sign in to dzz first (Account), then download.'; return }
+    btn.disabled = true; msg.textContent = 'Preparing your download…'
+    try {
+      const r = await fetch('/api/factory', { headers: { authorization: 'Bearer ' + t } })
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'download failed')
+      const url = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = url; a.download = 'dzz.zip'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000)
+      msg.textContent = 'Downloaded: unzip it and double-click Start dzz.'
+    } catch (e) { msg.textContent = String(e.message || e) } finally { btn.disabled = false }
+  }
+  for (const id of ['deskDl1', 'deskDl2']) $(id).addEventListener('click', (e) => get(e.currentTarget))
+})()
+
 // ---------------------------------------------------------------- dzz External: the browser extension's buttons on Axiom, GMGN and Padre
 // The extension's relay script runs in this page and posts { dzzExtIn: 1, type, ... } to it. Only messages from this same page are
 // read (a site that opens dzz in a window can't post with dzz's origin). Answers go back as { dzzExtOut: 1, ... }.
@@ -1928,7 +1963,21 @@ const EXT_PAIR = { pump: 'pair', meteora: 'mpair', float: 'fpair' }
 addEventListener('message', async (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.dzzExtIn !== 1) return
   const m = e.data
-  if (m.type === 'hello') return extOut({ type: 'ready', signedIn: !!(await window.DzzAuth?.me().catch(() => null)), mints: extMints() })
+  if (m.type === 'hello') { const me = await window.DzzAuth?.me().catch(() => null); return extOut({ type: 'ready', signedIn: !!me, profile: me?.id || '', mints: extMints() }) }
+  // launches from dzz on your PC (the factory): each comes with its launch wallet's signature for this account, so it registers like a
+  // private launch here and its fees and costs count on your dashboard
+  if (m.type === 'factory') {
+    const t = window.DzzAuth?.token?.(); if (!t || !Array.isArray(m.items)) return
+    const done = []
+    for (const it of m.items.slice(0, 20)) {
+      try {
+        const r = await (await fetch(DZZ_API, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ mint: it.mint, signature: it.signature, private: true, proof: it.proof }) })).json()
+        if (r.ok) done.push(it.mint)
+      } catch {}
+    }
+    if (done.length) { extOut({ type: 'factoryDone', mints: done }); window.dzzToast?.(`${done.length} launch${done.length > 1 ? 'es' : ''} from dzz on your PC added to your account`); fetch('/api/fees?fresh=1').catch(() => {}) }
+    return
+  }
   if (m.type !== 'vamp' && m.type !== 'deploy') return
   if (busy || extJob) return extOut({ type: 'result', job: m.job, ok: false, error: 'dzz is busy with another launch' })
   try {
@@ -2050,7 +2099,7 @@ summary(); stats()
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', extension: 'Extension', account: 'Account' }
+  const TITLES = { dashboard: 'Dashboard', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', extension: 'Extension', desktop: 'dzz for PC', account: 'Account' }
   function show() {
     const v = (location.hash.slice(1).split('&')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'
     if (v === 'explore') return location.replace('#board')   // Explore became the leaderboard
