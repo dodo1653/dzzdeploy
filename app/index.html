@@ -648,7 +648,7 @@ body.pc-on { overflow: hidden; }
       <div id="feesCard"><div id="feesTotal"><div class="lempty">reading…</div></div></div>
       <div class="card" id="claimCard" style="margin-top:16px">
         <div class="card-h"><h3>Claim</h3><span class="sub">Your Meteora, Float and token-paired pump.fun coins</span><span class="end"><button class="btn sm" id="claimReload" type="button">Refresh</button></span></div>
-        <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span><button class="btn acc" id="claimAll" type="button" style="margin-left:auto" title="Claims every coin with fees waiting, then sends the SOL your launch wallets got to the wallet connected here">Claim all → my Phantom</button></div>
+        <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span><button class="btn acc" id="claimAll" type="button" style="margin-left:auto" title="Claims every Meteora coin with fees waiting in a few transactions: your wallet pays the network fee once per transaction and receives the fees">Claim all → my Phantom</button></div>
         <div id="claimRows"><div class="lempty">reading…</div></div>
         <div class="claim-any"><input class="in mono" id="claimKey" type="password" placeholder="Or paste the launch wallet's private key (signs here, never saved or sent)" spellcheck="false" autocomplete="off"><button class="btn" id="claimKeyUse" type="button">Use key</button></div>
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
@@ -2728,58 +2728,51 @@ summary(); stats()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
   $('claimRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) claim(b) })
-  // Claim all: every coin with fees waiting is claimed (private launch wallets in this browser sign it themselves; coins launched
-  // from the connected wallet ask for one approval each), then the SOL in those launch wallets goes to the connected wallet
+  // Claim all: every Meteora coin with fees waiting, packed several to a transaction. Your connected wallet pays the network fee
+  // once per transaction and receives the fees straight away (one approval for all of them); a private launch wallet in this
+  // browser only signs as its coin's creator, and its own leftover SOL comes along. No coin is claimed on its own, so small
+  // fees are not eaten by a fee per coin.
   async function claimAll() {
-    const btn = $('claimAll'); if (claimAll.running) { claimAll.stop = true; btn.textContent = 'Stopping after this coin…'; return }
-    const keys0 = privGet()?.wallets || [], inBrowser = (c) => keys0.some((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint))
-    // coins whose launch wallet is in this browser first (no approvals), then the ones your wallet has to approve
-    const todo = list.filter((c) => { const w = waitOf(c); return w && w.v > 0 && c.venue !== 'ely' }).sort((a, b) => inBrowser(b) - inBrowser(a))
-    if (!todo.length) return say(list.length ? 'Nothing is waiting on any of your coins right now.' : 'No coins found yet: wait for the list to load.')
-    claimAll.running = true; claimAll.stop = false; const label = (t) => { if (!claimAll.stop) btn.textContent = t }, sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-    // one coin can never hold up the rest: a claim that does not finish in time is skipped (if it lands later, it simply counts)
-    const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))])
-    let claimedSol = 0, n = 0; const skipped = [], tokens = [], used = new Map()
+    const btn = $('claimAll'); if (claimAll.running) return
+    const keys = privGet()?.wallets || [], keyOf = (c) => keys.find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint))
+    const waiting = list.filter((c) => { const w = waitOf(c); return w && w.v > 0 && c.venue !== 'ely' })
+    if (!waiting.length) return say(list.length ? 'Nothing is waiting on any of your coins right now.' : 'No coins found yet: wait for the list to load.')
+    claimAll.running = true; btn.disabled = true; const label = (t) => (btn.textContent = t), skipped = []
     try {
       label('Connecting…'); await connect()
-      const keys = privGet()?.wallets || [], W = await walL(), rpc = st?.settings?.rpc
-      for (const [k, c] of todo.entries()) {
-        if (claimAll.stop) { skipped.push(`stopped before ${todo.length - k} coin${todo.length - k > 1 ? 's' : ''}`); break }
-        const own = !inBrowser(c) && c.venue !== 'float', sym = c.symbol || (c.coins || []).map((x) => x.symbol).join(' $'), T = own ? 120000 : 60000, tmsg = own ? 'not approved in your wallet within 2 minutes' : 'the network did not confirm within a minute'
-        label(`Claiming ${k + 1} of ${todo.length} · $${sym}`); say(own ? `$${sym} was launched from your wallet: approve its claim in Phantom (skipped after 2 minutes). Press the button again to stop.` : `Claiming $${sym} with its launch wallet… Press the button again to stop.`)
-        try {
-          if (c.venue === 'pumpsol') {
-            const pw = keys.find((w) => w.publicKey === c.dev); if (!pw && c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)}`); continue }
-            const r = await within(PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, () => {}), T, tmsg)
-            claimedSol += r.amount || 0; n++; if (pw) used.set(pw.publicKey, pw); c.v.vault = 0; c.v.waiting = 0; if (c.v.split) c.v.split.waiting = 0; continue
-          }
-          if (c.venue === 'pumpq') {
-            if (c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)}`); continue }
-            const r = await within(PumpLaunch.claimQuoteFees({ mint: c.mint, owner: sol }, () => {}), T, tmsg); n++; tokens.push(`${r.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${r.unit}`); c.q.waiting = 0; continue
-          }
-          const fl = c.venue === 'float', pw = fl ? null : keys.find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint))
-          if (!pw && !fl && c.dev && c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)} (not in this browser)`); continue }
-          const M = fl ? await floatL() : await meteora(), who = pw ? pw.publicKey : sol, v = await within(M.feesOf(fl ? c.mint : c.pool, who), 30000, 'could not read its fees')
-          if (!fl && !v.yours) { skipped.push(`$${c.symbol}: this wallet is not its creator`); continue }
-          if (!(v.sol > 0)) continue
-          await within(M.claim({ owner: who, ...(pw ? { signerSecret: pw.secretKey } : {}), ...(fl ? { mint: c.mint } : { pool: c.pool }), note: () => {} }), T, tmsg)
-          n++; claimedAt.set(c.pool || c.mint, Date.now()); if (c.fee) c.fee = { ...c.fee, waiting: 0 }
-          if (v.unit === 'SOL') claimedSol += v.sol; else tokens.push(`${v.sol.toFixed(4)} ${v.unit}${pw ? ` (in launch wallet ${short(pw.publicKey)})` : ''}`)
-          if (pw) used.set(pw.publicKey, pw)
-        } catch (x) { const m = String(x?.message || x); skipped.push(`$${c.symbol}: ${/reject/i.test(m) ? 'cancelled in the wallet' : m.slice(0, 80)}`) }
+      const met = waiting.filter((c) => c.venue === 'meteora' && c.pool), items = []
+      for (const c of met) {
+        const pw = keyOf(c)
+        if (pw) items.push({ pool: c.pool, owner: pw.publicKey, signerSecret: pw.secretKey })
+        else if (c.dev === sol) items.push({ pool: c.pool, owner: sol })
+        else skipped.push(`$${c.symbol}: launched from ${short(c.dev)}, whose key is not in this browser`)
       }
-      // the launch wallets that just claimed: all their SOL to the connected wallet
-      let sent = 0
-      if (used.size) { label('Sending to your Phantom…'); await sleep(2000) }
-      for (const pw of used.values()) { try { const r = await within(W.sweepSol({ secret: pw.secretKey, to: sol, rpc }), 60000, 'the transfer did not confirm within a minute'); sent += r.sol || 0 } catch (x) { skipped.push(`launch wallet ${short(pw.publicKey)}: ${String(x?.message || x).slice(0, 80)}`) } }
-      const parts = [`Claimed ${n} of ${todo.length} coin${todo.length > 1 ? 's' : ''}${claimedSol ? ` (${claimedSol.toFixed(4)} SOL)` : ''}.`]
-      if (sent) parts.push(`Sent ${sent.toFixed(4)} SOL from ${used.size} launch wallet${used.size > 1 ? 's' : ''} to ${short(sol)}.`)
-      if (tokens.length) parts.push('Also claimed: ' + tokens.join(', ') + '.')
-      if (skipped.length) parts.push('Skipped: ' + skipped.join(' · ') + '.')
-      say(parts.join(' '), !n && skipped.length > 0); if (n) { window.dzzToast?.(`Claimed ${n} coin${n > 1 ? 's' : ''}${sent ? `, ${sent.toFixed(4)} SOL sent to your Phantom` : ''}`); S.click?.(); balance?.() }
+      const other = waiting.length - met.length
+      let got = 0, n = 0, txN = 0, total = 0; const tokens = []
+      if (items.length) {
+        label(`Preparing ${items.length} coins…`); say(`Building the claims for ${items.length} coin${items.length > 1 ? 's' : ''}, several to a transaction…`)
+        const M = await meteora()
+        const r = await M.claimBatch({ items, payer: sol, note: (k, x) => {
+          if (k === 'approve') { total = x; label('Approve in Phantom…'); say(`Approve ${x} transaction${x > 1 ? 's' : ''} in Phantom, all at once. Your wallet pays about ${(x * 0.00005).toFixed(4)} SOL in network fees and receives the fees.`) }
+          if (k === 'sending') label('Sending…')
+          if (k === 'landed') label(`Landed ${x} of ${total}…`)
+        } })
+        for (const k of r.claimed) {
+          n++; if (k.unit === 'SOL') got += k.amount; else tokens.push(`${k.amount.toFixed(4)} ${k.unit}`)
+          claimedAt.set(k.pool, Date.now()); const c = met.find((x) => x.pool === k.pool); if (c?.fee) c.fee = { ...c.fee, waiting: 0 }
+        }
+        txN = r.sigs.length
+        for (const s of r.skipped) { if (/nothing waiting/.test(s.why)) continue; const c = met.find((x) => x.pool === s.pool); skipped.push(`$${c?.symbol || short(s.pool)}: ${s.why}`) }
+      }
+      if (other) skipped.push(`${other} pump.fun / Float coin${other > 1 ? 's' : ''} (claim those on their own rows)`)
+      const parts = [n ? `Claimed ${n} coin${n > 1 ? 's' : ''} in ${txN} transaction${txN > 1 ? 's' : ''}${got ? `: ${got.toFixed(4)} SOL` : ''} into ${short(sol)}.` : 'Nothing was claimed.']
+      if (tokens.length) parts.push('Also: ' + tokens.join(', ') + '.')
+      if (skipped.length) parts.push('Skipped: ' + skipped.slice(0, 8).join(' · ') + (skipped.length > 8 ? ` · and ${skipped.length - 8} more` : '') + '.')
+      say(parts.join(' '), !n && skipped.length > 0)
+      if (n) { window.dzzToast?.(`Claimed ${n} coin${n > 1 ? 's' : ''}${got ? `: ${got.toFixed(4)} SOL` : ''}`); S.click?.(); balance?.() }
       fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); draw()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)) }
-    claimAll.running = false; claimAll.stop = false; btn.textContent = 'Claim all → my Phantom'
+    claimAll.running = false; btn.disabled = false; btn.textContent = 'Claim all → my Phantom'
   }
   $('claimAll').addEventListener('click', claimAll)
   // a launch wallet key pasted here: kept in this page's memory only, used to sign claims for the coins it launched
