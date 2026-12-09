@@ -1047,7 +1047,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=claimfix1'
+const METEORA_JS = '/assets/meteora.js?v=claimfix2'
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
 const TTWO_Q = { mint: 'TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo', decimals: 6, program: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', symbol: 'TTWO' }
@@ -2754,8 +2754,9 @@ summary(); stats()
         const M = await meteora()
         const r = await M.claimBatch({ items, payer: sol, note: (k, x) => {
           if (k === 'approve') { total = x; label('Approve in Phantom…'); say(`Approve ${x} transaction${x > 1 ? 's' : ''} in Phantom, all at once. Your wallet pays about ${(x * 0.00005).toFixed(4)} SOL in network fees and receives the fees.`) }
-          if (k === 'sending') label('Sending…')
+          if (k === 'sending') { label('Sending…'); say('Sent. Waiting for the network to confirm…') }
           if (k === 'landed') label(`Landed ${x} of ${total}…`)
+          if (k === 'retry') { label('Approve again…'); say(`The network dropped ${x} of them (the approval took a while). Approve them once more in Phantom.`) }
         } })
         for (const k of r.claimed) {
           n++; if (k.unit === 'SOL') got += k.amount; else tokens.push(`${k.amount.toFixed(4)} ${k.unit}`)
@@ -2768,7 +2769,7 @@ summary(); stats()
       const parts = [n ? `Claimed ${n} coin${n > 1 ? 's' : ''} in ${txN} transaction${txN > 1 ? 's' : ''}${got ? `: ${got.toFixed(4)} SOL` : ''} into ${short(sol)}.` : 'Nothing was claimed.']
       if (tokens.length) parts.push('Also: ' + tokens.join(', ') + '.')
       if (skipped.length) parts.push('Skipped: ' + skipped.slice(0, 8).join(' · ') + (skipped.length > 8 ? ` · and ${skipped.length - 8} more` : '') + '.')
-      say(parts.join(' '), !n && skipped.length > 0)
+      say(parts.join(' '), !n && skipped.length > 0); $('claimMsg').scrollIntoView({ block: 'center', behavior: 'smooth' }); if (!n) window.dzzToast?.('Nothing was claimed: see the note under the list')
       if (n) { window.dzzToast?.(`Claimed ${n} coin${n > 1 ? 's' : ''}${got ? `: ${got.toFixed(4)} SOL` : ''}`); S.click?.(); balance?.() }
       fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); draw()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)) }
