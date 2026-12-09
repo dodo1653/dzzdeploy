@@ -1970,7 +1970,11 @@ async function factoryFill() {
   if (busy) return note('dzz is busy with another launch. Press Launch on dzzdeploy again when it is done.', true)
   note('Getting the coin from dzz on your PC…')
   try {
-    const r = await fetch('http://127.0.0.1:' + port + '/api/handoff/' + code, { targetAddressSpace: 'local' }), c = await r.json().catch(() => ({}))
+    // Chrome's local-network rules: 127.0.0.1 is "loopback" in newer Chrome, "local" in older; a wrong hint fails the fetch outright
+    let r, last
+    for (const o of [{ targetAddressSpace: 'loopback' }, { targetAddressSpace: 'local' }, {}]) { try { r = await fetch('http://127.0.0.1:' + port + '/api/handoff/' + code, o); break } catch (e) { last = e } }
+    if (!r) throw new Error((last?.message || 'blocked') + ': allow "Local network access" for dzzdeploy (lock icon left of the address bar), then press Launch on dzzdeploy again')
+    const c = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(c.error || 'dzz on your PC did not answer')
     const vb = $('venue')?.querySelector('button[data-v="meteora"]'); if (vb && !vb.classList.contains('on')) vb.click()
     const set = (id, v) => { const el = $(id); if (!el || v == null) return; el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 1000); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
@@ -1978,7 +1982,7 @@ async function factoryFill() {
     if (c.image) { const blob = await (await fetch(c.image)).blob(); await pick(new File([blob], 'coin', { type: blob.type || 'image/png' })) }
     if (c.mint && c.scalar) { const v = await L.post('import', { mint: c.mint, scalar: c.scalar }); if (v?.error) throw new Error(v.error); render(v); show(c.mint, null, true) }
     note('$' + c.symbol + ' from dzz on your PC: picture, links and its CA are in. Check it, then hold to launch.')
-  } catch (e) { note('Could not get the coin from dzz on your PC (' + String(e.message || e).slice(0, 120) + '). Keep dzz running and press Launch on dzzdeploy again.', true) }
+  } catch (e) { note('Could not get the coin from dzz on your PC (' + String(e.message || e).slice(0, 240) + '). Keep dzz running and press Launch on dzzdeploy again.', true) }
 }
 setTimeout(factoryFill, 400); addEventListener('hashchange', factoryFill)
 const EXT_PAIR = { pump: 'pair', meteora: 'mpair', float: 'fpair' }
