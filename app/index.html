@@ -2731,32 +2731,38 @@ summary(); stats()
   // Claim all: every coin with fees waiting is claimed (private launch wallets in this browser sign it themselves; coins launched
   // from the connected wallet ask for one approval each), then the SOL in those launch wallets goes to the connected wallet
   async function claimAll() {
-    const btn = $('claimAll'); if (btn.disabled) return
-    const todo = list.filter((c) => { const w = waitOf(c); return w && w.v > 0 && c.venue !== 'ely' })
+    const btn = $('claimAll'); if (claimAll.running) { claimAll.stop = true; btn.textContent = 'Stopping after this coin…'; return }
+    const keys0 = privGet()?.wallets || [], inBrowser = (c) => keys0.some((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint))
+    // coins whose launch wallet is in this browser first (no approvals), then the ones your wallet has to approve
+    const todo = list.filter((c) => { const w = waitOf(c); return w && w.v > 0 && c.venue !== 'ely' }).sort((a, b) => inBrowser(b) - inBrowser(a))
     if (!todo.length) return say(list.length ? 'Nothing is waiting on any of your coins right now.' : 'No coins found yet: wait for the list to load.')
-    btn.disabled = true; const label = (t) => (btn.textContent = t), sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    claimAll.running = true; claimAll.stop = false; const label = (t) => { if (!claimAll.stop) btn.textContent = t }, sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    // one coin can never hold up the rest: a claim that does not finish in time is skipped (if it lands later, it simply counts)
+    const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what)), ms))])
     let claimedSol = 0, n = 0; const skipped = [], tokens = [], used = new Map()
     try {
       label('Connecting…'); await connect()
       const keys = privGet()?.wallets || [], W = await walL(), rpc = st?.settings?.rpc
       for (const [k, c] of todo.entries()) {
-        label(`Claiming ${k + 1} of ${todo.length}…`); say(`Claiming $${c.symbol || (c.coins || []).map((x) => x.symbol).join(' $')}…`)
+        if (claimAll.stop) { skipped.push(`stopped before ${todo.length - k} coin${todo.length - k > 1 ? 's' : ''}`); break }
+        const own = !inBrowser(c) && c.venue !== 'float', sym = c.symbol || (c.coins || []).map((x) => x.symbol).join(' $'), T = own ? 120000 : 60000, tmsg = own ? 'not approved in your wallet within 2 minutes' : 'the network did not confirm within a minute'
+        label(`Claiming ${k + 1} of ${todo.length} · $${sym}`); say(own ? `$${sym} was launched from your wallet: approve its claim in Phantom (skipped after 2 minutes). Press the button again to stop.` : `Claiming $${sym} with its launch wallet… Press the button again to stop.`)
         try {
           if (c.venue === 'pumpsol') {
             const pw = keys.find((w) => w.publicKey === c.dev); if (!pw && c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)}`); continue }
-            const r = await PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, () => {})
+            const r = await within(PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, () => {}), T, tmsg)
             claimedSol += r.amount || 0; n++; if (pw) used.set(pw.publicKey, pw); c.v.vault = 0; c.v.waiting = 0; if (c.v.split) c.v.split.waiting = 0; continue
           }
           if (c.venue === 'pumpq') {
             if (c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)}`); continue }
-            const r = await PumpLaunch.claimQuoteFees({ mint: c.mint, owner: sol }, () => {}); n++; tokens.push(`${r.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${r.unit}`); c.q.waiting = 0; continue
+            const r = await within(PumpLaunch.claimQuoteFees({ mint: c.mint, owner: sol }, () => {}), T, tmsg); n++; tokens.push(`${r.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${r.unit}`); c.q.waiting = 0; continue
           }
           const fl = c.venue === 'float', pw = fl ? null : keys.find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint))
           if (!pw && !fl && c.dev && c.dev !== sol) { skipped.push(`$${c.symbol}: launched from ${short(c.dev)} (not in this browser)`); continue }
-          const M = fl ? await floatL() : await meteora(), who = pw ? pw.publicKey : sol, v = await M.feesOf(fl ? c.mint : c.pool, who)
+          const M = fl ? await floatL() : await meteora(), who = pw ? pw.publicKey : sol, v = await within(M.feesOf(fl ? c.mint : c.pool, who), 30000, 'could not read its fees')
           if (!fl && !v.yours) { skipped.push(`$${c.symbol}: this wallet is not its creator`); continue }
           if (!(v.sol > 0)) continue
-          await M.claim({ owner: who, ...(pw ? { signerSecret: pw.secretKey } : {}), ...(fl ? { mint: c.mint } : { pool: c.pool }), note: () => {} })
+          await within(M.claim({ owner: who, ...(pw ? { signerSecret: pw.secretKey } : {}), ...(fl ? { mint: c.mint } : { pool: c.pool }), note: () => {} }), T, tmsg)
           n++; claimedAt.set(c.pool || c.mint, Date.now()); if (c.fee) c.fee = { ...c.fee, waiting: 0 }
           if (v.unit === 'SOL') claimedSol += v.sol; else tokens.push(`${v.sol.toFixed(4)} ${v.unit}${pw ? ` (in launch wallet ${short(pw.publicKey)})` : ''}`)
           if (pw) used.set(pw.publicKey, pw)
@@ -2765,7 +2771,7 @@ summary(); stats()
       // the launch wallets that just claimed: all their SOL to the connected wallet
       let sent = 0
       if (used.size) { label('Sending to your Phantom…'); await sleep(2000) }
-      for (const pw of used.values()) { try { const r = await W.sweepSol({ secret: pw.secretKey, to: sol, rpc }); sent += r.sol || 0 } catch (x) { skipped.push(`launch wallet ${short(pw.publicKey)}: ${String(x?.message || x).slice(0, 80)}`) } }
+      for (const pw of used.values()) { try { const r = await within(W.sweepSol({ secret: pw.secretKey, to: sol, rpc }), 60000, 'the transfer did not confirm within a minute'); sent += r.sol || 0 } catch (x) { skipped.push(`launch wallet ${short(pw.publicKey)}: ${String(x?.message || x).slice(0, 80)}`) } }
       const parts = [`Claimed ${n} of ${todo.length} coin${todo.length > 1 ? 's' : ''}${claimedSol ? ` (${claimedSol.toFixed(4)} SOL)` : ''}.`]
       if (sent) parts.push(`Sent ${sent.toFixed(4)} SOL from ${used.size} launch wallet${used.size > 1 ? 's' : ''} to ${short(sol)}.`)
       if (tokens.length) parts.push('Also claimed: ' + tokens.join(', ') + '.')
@@ -2773,7 +2779,7 @@ summary(); stats()
       say(parts.join(' '), !n && skipped.length > 0); if (n) { window.dzzToast?.(`Claimed ${n} coin${n > 1 ? 's' : ''}${sent ? `, ${sent.toFixed(4)} SOL sent to your Phantom` : ''}`); S.click?.(); balance?.() }
       fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); draw()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)) }
-    label('Claim all → my Phantom'); btn.disabled = false
+    claimAll.running = false; claimAll.stop = false; btn.textContent = 'Claim all → my Phantom'
   }
   $('claimAll').addEventListener('click', claimAll)
   // a launch wallet key pasted here: kept in this page's memory only, used to sign claims for the coins it launched
