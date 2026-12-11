@@ -1893,7 +1893,7 @@ async function launch() {
     if (r.venue === 'meteora') $('done').insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:12px">Trading fees wait until you claim them. Press <b>fees</b> on your coin in the Launched list, before or after graduation.</p>')
     if (r.venue === 'float') $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:12px">The creator share of the fees goes to the fee wallet. If it has not arrived, press Claim under <a class="link" href="#fees">Creator fees</a>.</p>${r.buyError ? `<p class="hint low" style="margin-top:8px">The coin is live, but the dev buy did not go through: ${esc(String(r.buyError).slice(0, 160))}. You can buy it on Jupiter.</p>` : ''}`)
     if (priv) { const p = privGet(), lw = p.wallets.find((x) => x.publicKey === priv.publicKey) || p.wallets[0]; lw.used = true; lw.mint = r.mint; privSet(p); if (!pick) privInit().catch(() => {}); fromFill(); $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:8px">Launched from your dzz wallet ${esc(shortA(priv.publicKey))}. Its key is saved in this browser (copy it under Wallets): it claims this coin's fees.</p>`) }
-    if (priv) registerPrivate(r.mint, r.signature, priv.secretKey); else registerLaunch(r.mint, r.signature)
+    if (priv) { registerPrivate(r.mint, r.signature, priv.secretKey); setTimeout(() => keySync(), 1500) } else registerLaunch(r.mint, r.signature)
     $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.mint); e.target.textContent = 'Copied' }
   } catch (e) {
     let m = String(e?.message || e)
@@ -1954,6 +1954,22 @@ async function vampPair(ca) {
   const click = (id, v) => { const b = $(id)?.querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); return !!b }
   let src = '', quote = null, qsym = ''
   try { const q = await window.PumpLaunch.quoteFeesOf(ca); src = 'pump'; quote = q.sol ? null : q.quoteMint; qsym = q.unit || '' } catch {}
+  // a Meteora coin: its curve pool, found on chain by the coin's mint (byte 136 of the pool); the pool's quote vault (bytes 200-232)
+  // holds the token it is paired with. Read straight from Solana, so a coin DexScreener has not listed yet still matches
+  if (!src) {
+    try {
+      const rpc = async (m, p) => (await (await fetch('/api/h/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: m, params: p }) })).json()).result
+      const got = await rpc('getProgramAccounts', ['dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN', { encoding: 'base64', filters: [{ memcmp: { offset: 136, bytes: ca } }], dataSlice: { offset: 200, length: 32 } }])
+      if (got?.length) {
+        const vault = b58(Array.from(atob(got[0].account.data[0]), (ch) => ch.charCodeAt(0)))
+        const mint = (await rpc('getAccountInfo', [vault, { encoding: 'jsonParsed' }]))?.value?.data?.parsed?.info?.mint
+        if (mint) {
+          src = 'meteora'; quote = mint === WSOL_MINT ? null : mint
+          if (quote) qsym = Object.values(M_QUOTES).find((q) => q.mint === quote)?.symbol || (await fetch('https://lite-api.jup.ag/tokens/v2/search?query=' + quote).then((r) => r.json()).then((j) => j[0]?.symbol).catch(() => '')) || ''
+        }
+      }
+    } catch {}
+  }
   if (!src) {
     const j = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + ca).then((r) => r.json()).catch(() => ({}))
     const ps = (j.pairs || []).filter((x) => x.chainId === 'solana' && x.baseToken?.address === ca)
@@ -2116,6 +2132,36 @@ async function privProof(secret, profile, mint) {
   const sig = new Uint8Array(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(`dzz private launch\nprofile: ${profile}\nmint: ${mint}`)))
   return btoa(String.fromCharCode(...sig))
 }
+// launch wallet keys follow the account: this browser's dzz wallets are saved to it (encrypted, /api/keys) and the account's keys
+// come back to every device signed in to it, so a coin launched on one device can be claimed from any other
+async function keySync() {
+  if (keySync.busy) return keySync.busy
+  return (keySync.busy = (async () => {
+    try {
+      const t = window.DzzAuth?.token?.(); if (!t) return
+      const p = privGet() || { vault: null, wallets: [] }; p.wallets ||= []
+      const up = p.wallets.filter((w) => Array.isArray(w.secretKey) && w.secretKey.length === 64 && !w.synced)
+      if (up.length) {
+        const r = await fetch('/api/keys', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ wallets: up.map((w) => ({ publicKey: w.publicKey, secretKey: Array.from(w.secretKey), mint: w.mint, name: w.name, at: w.at, used: w.used, bridge: w.bridge })) }) })
+        if (r.ok) { const q = privGet() || p; for (const w of q.wallets || []) if (up.some((u) => u.publicKey === w.publicKey)) w.synced = true; privSet(q) }
+      }
+      const g = await fetch('/api/keys', { headers: { authorization: 'Bearer ' + t } }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      if (!g?.wallets?.length) return
+      const q = privGet() || { vault: null, wallets: [] }; q.wallets ||= []; let added = 0
+      for (const w of g.wallets) {
+        const o = q.wallets.find((x) => x.publicKey === w.publicKey)
+        if (!o) { q.wallets.push({ ...w, synced: true, fromAccount: true }); added++ } else { o.synced = true; if (!o.mint && w.mint) o.mint = w.mint }
+      }
+      privSet(q); return added
+    } catch {} finally { setTimeout(() => (keySync.busy = null), 0) }
+  })())
+}
+// after a claim: its transaction ids go to the fee history at once, so the dashboard, calendar and history show it on every device
+function logClaims(sigs) {
+  sigs = (sigs || []).filter(Boolean); if (!sigs.length) return Promise.resolve()
+  return fetch('/api/fees', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sigs }) }).catch(() => {}).then(() => fetch('/api/fees?fresh=1').catch(() => {})).then(() => window.DzzFeesTotal?.refresh?.())
+}
+setTimeout(() => keySync(), 2500)
 async function registerPrivate(mint, signature, secret) {
   try {
     const me = await window.DzzAuth?.me(), t = window.DzzAuth?.token?.(); if (!me?.id || !t || !secret) return false
@@ -2354,21 +2400,39 @@ summary(); stats()
   let D = null   // { list, fees, px, ev, reading }: the last read, drawn by the dashboard, the calendar and History
 
   // every launch and every claim as one list, newest first. A pump.fun claim takes the whole wallet's rewards, so it is listed once
+  // A pump.fun claim takes the whole wallet's rewards, so it is listed once. A Meteora transaction that claimed several coins
+  // (Claim all) counts every coin, summed into one event, and claims sent within 2 minutes of each other are one event too
   function eventsOf(list, fees) {
-    const ev = [], seen = new Set(), pumpN = {}
+    const ev = [], seen = new Set(), pumpN = {}, bySig = new Map()
     for (const c of list) if ((c.venue || 'pump') === 'pump') pumpN[c.dev] = (pumpN[c.dev] || 0) + 1
     for (const c of list) {
       const x = fees.get(c.mint) || {}, pump = (c.venue || 'pump') === 'pump'
       ev.push({ kind: 'launch', t: x.born || c.at || 0, c, n: x.spent != null ? (x.sold || 0) - x.spent : null, sig: c.sig, wallet: c.dev })
       for (const k of x.claims || []) {
-        if (seen.has(k.sig)) continue; seen.add(k.sig)
-        ev.push({ kind: 'claim', t: k.at || 0, c, n: k.n, raw: k.raw, sig: k.sig, wallet: x.dev || c.dev, shared: pump && pumpN[c.dev] > 1 ? pumpN[c.dev] : 0 })
+        const key = pump ? k.sig : k.sig + c.mint
+        if (seen.has(key)) continue; seen.add(key)
+        const g = !pump && bySig.get(k.sig)
+        if (g) { g.coins.push(c); if (k.n != null) g.n = (g.n || 0) + k.n; continue }
+        const e = { kind: 'claim', t: k.at || 0, c, coins: [c], n: k.n, raw: k.raw, sig: k.sig, wallet: x.dev || c.dev, shared: pump && pumpN[c.dev] > 1 ? pumpN[c.dev] : 0 }
+        ev.push(e); if (!pump) bySig.set(k.sig, e)
       }
     }
-    return ev.sort((a, b) => b.t - a.t)
+    ev.sort((a, b) => b.t - a.t)
+    const out = []
+    for (const e of ev) {
+      const prev = out[out.length - 1]
+      if (e.kind === 'claim' && prev?.kind === 'claim' && !e.shared && !prev.shared && e.t && prev.t - e.t <= 120000) {
+        for (const c of e.coins) if (!prev.coins.includes(c)) prev.coins.push(c)
+        if (e.n != null) prev.n = (prev.n || 0) + e.n; continue
+      }
+      out.push(e)
+    }
+    return out
   }
-  const evName = (e) => (e.shared ? 'pump.fun creator rewards' : `${e.c.name}`)
-  const evSub = (e) => (e.shared ? `${vlogo(e.c)}${e.shared} coins on ${short(e.wallet)}` : `${vlogo(e.c)}$${esc(e.c.symbol)}`)
+  const many = (e) => e.kind === 'claim' && e.coins?.length > 1
+  const syms = (e) => e.coins.slice(0, 4).map((c) => '$' + esc(c.symbol)).join(' ') + (e.coins.length > 4 ? ` +${e.coins.length - 4}` : '')
+  const evName = (e) => (e.shared ? 'pump.fun creator rewards' : many(e) ? `Fees from ${e.coins.length} coins` : `${e.c.name}`)
+  const evSub = (e) => (e.shared ? `${vlogo(e.c)}${e.shared} coins on ${short(e.wallet)}` : many(e) ? `${vlogo(e.c)}${syms(e)}` : `${vlogo(e.c)}$${esc(e.c.symbol)}`)
   const evAmt = (e, o = {}) => (e.n != null ? F.sol(e.n, { sign: true, tone: e.kind === 'claim', ...o }) : `<span class="solv none">${e.kind === 'claim' ? 'in its token' : '—'}</span>`)
 
   async function launches(p) {
@@ -2462,7 +2526,7 @@ summary(); stats()
     if (!calSel) { $('calDay').innerHTML = `<h4>${MONTH[mo]} ${y}</h4><p class="none">No launches or claims this month.</p>`; return }
     const x = days.get(calSel), [yy, mm, dd] = calSel.split('-').map(Number)
     $('calDay').innerHTML = `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${F.sol(x?.net || 0, { sign: true, tone: true })}</div>` +
-      (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched' : 'Claimed'} ${esc(e.shared ? 'creator rewards' : '$' + e.c.symbol)}</b><small>${e.kind === 'launch' ? esc(e.c.name) + ' · ' + venueOf(e.c)[0] : e.shared ? `pump.fun · ${short(e.wallet)}` : esc(e.c.name)}</small></div>${evAmt(e)}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
+      (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched $' + esc(e.c.symbol) : e.shared ? 'Claimed creator rewards' : many(e) ? `Claimed fees from ${e.coins.length} coins` : 'Claimed $' + esc(e.c.symbol)}</b><small>${e.kind === 'launch' ? esc(e.c.name) + ' · ' + venueOf(e.c)[0] : e.shared ? `pump.fun · ${short(e.wallet)}` : many(e) ? syms(e) : esc(e.c.name)}</small></div>${evAmt(e)}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
   }
   $('calGrid').addEventListener('click', (e) => { const b = e.target.closest('.cday[data-k]'); if (b) { calSel = b.dataset.k; drawCal() } })
   $('calPrev').onclick = () => { calM = new Date(calM.getFullYear(), calM.getMonth() - 1, 1); calSel = null; drawCal() }
@@ -2472,7 +2536,7 @@ summary(); stats()
   let hKind = 'all'
   const hShown = () => {
     const q = $('hq').value.trim().toLowerCase()
-    return D.ev.filter((e) => (hKind === 'all' || e.kind === hKind) && (!q || [e.c.name, e.c.symbol, '$' + e.c.symbol, e.c.mint, e.wallet, e.sig].some((s) => String(s || '').toLowerCase().includes(q))))
+    return D.ev.filter((e) => (hKind === 'all' || e.kind === hKind) && (!q || [e.c.name, e.c.symbol, '$' + e.c.symbol, e.c.mint, e.wallet, e.sig, ...(e.coins || []).flatMap((c) => [c.name, c.symbol, '$' + c.symbol, c.mint])].some((s) => String(s || '').toLowerCase().includes(q))))
   }
   function drawHistory() {
     if (!D) return
@@ -2628,6 +2692,7 @@ summary(); stats()
   const claimedAt = new Map()   // pool or mint -> when it was claimed here; the fee index can lag behind the chain for a while
   async function load() {
     $('claimRows').innerHTML = '<div class="lempty">reading…</div>'
+    await keySync()
     let mine = []; try { mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
     const [l, f, p] = await Promise.all([dzzAuthed('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] })), dzzAuthed('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })), window.DzzAuth?.me().catch(() => null)])
     const wallets = new Set(p?.wallets || []), pub = l.coins || [], fees = new Map((f.coins || []).map((x) => [x.mint, x])), seen = new Set()
@@ -2731,7 +2796,7 @@ summary(); stats()
         })
         label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${r.amount.toFixed(4)} SOL into ${short(sol)}. <a class="link" href="https://solscan.io/tx/${esc(r.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
         window.dzzToast?.(`Claimed ${r.amount.toFixed(4)} SOL`); S.click(); balance(); c.v.vault = 0; c.v.waiting = 0; if (c.v.split) c.v.split.waiting = 0; setTimeout(draw, 1500)
-        fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); return
+        logClaims([r.sig]); return
       }
       if (c.venue === 'pumpq') {                     // pump.fun, paired with a token: sweep the curve's fees and collect them in one transaction
         if (c.dev && sol !== c.dev) { say(`${c.symbol} was launched from ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
@@ -2765,7 +2830,7 @@ summary(); stats()
           label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${esc(k.amount.toFixed(4) + ' ' + k.unit)} from ${esc(c.symbol)} into ${short(sol)}. <a class="link" href="https://solscan.io/tx/${esc(k.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
           window.dzzToast?.(`Claimed ${k.amount.toFixed(4)} ${k.unit} from ${c.symbol}`)
           const row = b.closest('.crow'); if (row) { row.querySelector('.amt').innerHTML = `${window.DzzFig.sol(0)}<small>waiting</small>`; setTimeout(() => b.replaceWith(Object.assign(document.createElement('span'), { className: 'nothing', textContent: 'Claimed ✓' })), 1500) }
-          S.click(); balance(); claimedAt.set(c.pool, Date.now()); fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); return
+          S.click(); balance(); claimedAt.set(c.pool, Date.now()); logClaims([k.sig]); return
         }
       }
       label('Reading…'); const M = fl ? await floatL() : await meteora(), v = await M.feesOf(fl ? c.mint : c.pool, who)
@@ -2784,7 +2849,7 @@ summary(); stats()
       const row = b.closest('.crow'); if (row) { row.querySelector('.amt').innerHTML = `${window.DzzFig.sol(0)}<small>waiting</small>`; setTimeout(() => b.replaceWith(Object.assign(document.createElement('span'), { className: 'nothing', textContent: 'Claimed ✓' })), 1500) }
       S.click(); balance()
       claimedAt.set(c.pool || c.mint, Date.now())   // the fee index lags a few seconds: hold this row at 0 until it catches up
-      fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {})
+      logClaims([sig])
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
   $('claimRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) claim(b) })
@@ -2822,7 +2887,7 @@ summary(); stats()
           n++; if (k.unit === 'SOL') got += k.amount; else tokens.push(`${k.amount.toFixed(4)} ${k.unit}`)
           claimedAt.set(k.pool, Date.now()); const c = met.find((x) => x.pool === k.pool); if (c?.fee) c.fee = { ...c.fee, waiting: 0 }
         }
-        txN = r.sigs.length
+        txN = r.sigs.length; logClaims(r.sigs)
         for (const s of r.skipped) { if (/nothing waiting/.test(s.why)) continue; const c = met.find((x) => x.pool === s.pool); skipped.push(`$${c?.symbol || short(s.pool)}: ${s.why}`) }
       }
       if (other) skipped.push(`${other} pump.fun / Float coin${other > 1 ? 's' : ''} (claim those on their own rows)`)
@@ -2831,7 +2896,7 @@ summary(); stats()
       if (skipped.length) parts.push('Skipped: ' + skipped.slice(0, 8).join(' · ') + (skipped.length > 8 ? ` · and ${skipped.length - 8} more` : '') + '.')
       say(parts.join(' '), !n && skipped.length > 0); $('claimMsg').scrollIntoView({ block: 'center', behavior: 'smooth' }); if (!n) window.dzzToast?.('Nothing was claimed: see the note under the list')
       if (n) { window.dzzToast?.(`Claimed ${n} coin${n > 1 ? 's' : ''}${got ? `: ${got.toFixed(4)} SOL` : ''}`); S.click?.(); balance?.() }
-      fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); draw()
+      if (!txN) fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); draw()
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)) }
     claimAll.running = false; btn.disabled = false; btn.textContent = 'Claim all → my Phantom'
   }
@@ -2861,7 +2926,7 @@ summary(); stats()
         added.push(w)
       }
       if (!added.length) return
-      privSet(p); keyW = added[added.length - 1]
+      privSet(p); keyW = added[added.length - 1]; keySync()
       say(`Saved ${added.length > 1 ? added.length + ' keys' : 'the key'} for ${added.map((w) => short(w.publicKey)).join(', ')} in this browser. Finding the coins ${added.length > 1 ? 'they' : 'it'} launched…`)
       // the coins each wallet launched, read from the chain (signed in), then added to this account with the key's own signature
       const tok = window.DzzAuth?.token?.(), found = []

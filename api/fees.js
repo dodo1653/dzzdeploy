@@ -232,10 +232,35 @@ async function pumpRows(coins) {
 // ClaimCreatorTradingFee on this pool; what it paid is how far the pool's quote vault dropped in it.
 const HIST_PUBLIC = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, GIVE_UP = 30
 const keysOf = (tx) => [...tx.transaction.message.accountKeys, ...(tx.meta.loadedAddresses?.writable || []), ...(tx.meta.loadedAddresses?.readonly || [])]
+// what a transaction paid out of a Meteora pool's quote vault in a creator fee claim (0 if it is not one)
+function claimPaid(tx, pool, vault) {
+  const keys = keysOf(tx), i = keys.indexOf(vault), held = (list) => Number((list || []).find((t) => t.accountIndex === i)?.uiTokenAmount.amount || 0)
+  return i >= 0 && keys.includes(pool) && (tx.meta.logMessages || []).some((l) => l.includes('Instruction: ClaimCreatorTradingFee')) ? held(tx.meta.preTokenBalances) - held(tx.meta.postTokenBalances) : 0
+}
+// right after a claim the page sends its transaction ids: the Meteora claims in them are written into the claim history at once,
+// instead of waiting for the next scan of each dev wallet's history. Read from the chain, so a made-up id adds nothing.
+async function logClaims(sigs) {
+  const [pub, prv] = await Promise.all([load('launched.json'), load(PRIV_LIST)]), where = new Map()
+  for (const c of pub?.coins || []) if (c.pool) where.set(c.pool, HIST_PUBLIC)
+  for (const c of prv?.coins || []) if (c.pool) where.set(c.pool, PRIV_HIST)
+  const txs = await Promise.all(sigs.map((s) => rpc('getTransaction', [s, TXOPT]))), hs = {}, vaults = {}; let n = 0
+  for (let k = 0; k < sigs.length; k++) {
+    const tx = txs[k]; if (!tx || tx.meta.err || !(tx.meta.logMessages || []).some((l) => l.includes('Instruction: ClaimCreatorTradingFee'))) continue
+    for (const pool of new Set(keysOf(tx))) {
+      const H = where.get(pool); if (!H) continue
+      if (!(pool in vaults)) { const a = await rpc('getAccountInfo', [pool, { encoding: 'base64' }]); vaults[pool] = a?.value ? poolFees(Buffer.from(a.value.data[0], 'base64')).vault : null }
+      const paid = vaults[pool] ? claimPaid(tx, pool, vaults[pool]) : 0; if (!(paid > 0)) continue
+      const h = (hs[H] ||= (await load(H)) || {}); h.pools ??= {}; const p = (h.pools[pool] ??= { at: 0, tx: {} })
+      p.tx[sigs[k]] = [tx.blockTime || Math.floor(Date.now() / 1000), paid]; n++
+    }
+  }
+  for (const [H, h] of Object.entries(hs)) await save(H, h)
+  return n
+}
 async function history(coins, rows, HIST = HIST_PUBLIC) {
   const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
   const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500
-  let changed = false, reading = false, left = 60
+  let changed = false, reading = false, left = process.env.RPC_URL ? 240 : 60
   // several coins at a time: each read is ~0.5 s, so one at a time ran out of time before reaching the dev trades
   const batches = async (list, fn, n = 8) => { for (let k = 0; k < list.length; k += n) { if (late()) { reading = true; return } await Promise.all(list.slice(k, k + n).map(fn)) } }
   // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
@@ -289,14 +314,17 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
       sigs.push(...got); if (got.length < 1000 || (got.at(-1).blockTime || 0) < since) break; before = got.at(-1).signature
     }
     const todo = sigs.filter((x) => !x.err && !(x.signature in p.tx) && (x.blockTime || Infinity) >= since); let did = 0
-    for (const x of todo) {
+    // eight at a time (one by one, a Claim all of many coins took many refreshes to show)
+    for (let k = 0; k < todo.length;) {
       if (sum() === target) break
       if (!left || late()) { full = false; break }
-      left--
-      const tx = await rpc('getTransaction', [x.signature, TXOPT]); if (!tx) { full = false; continue }
-      const keys = keysOf(tx), i = keys.indexOf(r.vault), held = (list) => Number((list || []).find((t) => t.accountIndex === i)?.uiTokenAmount.amount || 0)
-      const paid = i >= 0 && keys.includes(r.pool) && (tx.meta.logMessages || []).some((l) => l.includes('Instruction: ClaimCreatorTradingFee')) ? held(tx.meta.preTokenBalances) - held(tx.meta.postTokenBalances) : 0
-      p.tx[x.signature] = paid > 0 ? [tx.blockTime || x.blockTime || 0, paid] : 0; changed = true; did++
+      const chunk = todo.slice(k, k + Math.min(8, left)); k += chunk.length; left -= chunk.length
+      const txs = await Promise.all(chunk.map((x) => rpc('getTransaction', [x.signature, TXOPT])))
+      chunk.forEach((x, j) => {
+        const tx = txs[j]; if (!tx) { full = false; return }
+        const paid = claimPaid(tx, r.pool, r.vault)
+        p.tx[x.signature] = paid > 0 ? [tx.blockTime || x.blockTime || 0, paid] : 0; changed = true; did++
+      })
     }
     // read in full (or the claims found add up to the pool's own figure): remember where to pick up next time
     const late2 = late() && sum() !== target && !(full && did === todo.length)
@@ -359,6 +387,12 @@ export default async function handler(req, res) {
     // ?fresh=1 right after a claim: read again now (at most every 8 s), so the page shows the claim at once
     res.setHeader('access-control-allow-headers', 'authorization')
     if (req.method === 'OPTIONS') return res.status(204).end()
+    if (req.method === 'POST') {
+      const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
+      const sigs = [...new Set((Array.isArray(b.sigs) ? b.sigs : []).filter((x) => /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(x)))].slice(0, 20)
+      if (!sigs.length) return res.status(400).json({ error: 'send { sigs: [transaction ids] }' })
+      res.setHeader('cache-control', 'no-store'); return res.status(200).json({ ok: true, logged: await logClaims(sigs) })
+    }
     if (req.query?.fresh && age > 8000) { const s2 = await readAll(20000); res.setHeader('cache-control', 'no-store'); return res.status(200).json((await withMine(req, s2)) || s2) }
     if (!snap) { const s = await readAll(BUDGET); const m0 = await withMine(req, s); res.setHeader('cache-control', m0 ? 'private, no-store' : 'public, s-maxage=10'); return res.status(200).json(m0 || s) }
     // stale: one refresh at a time (busy marks one in flight), up to ~50 s after the answer

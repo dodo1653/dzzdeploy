@@ -32,6 +32,18 @@ export default async function handler(req, res) {
       fetch('https://lite-api.jup.ag/price/v3?ids=' + WSOL, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).then((j) => j[WSOL]?.usdPrice || 0).catch(() => 0),
     ])
     const by = {}, pumpSeen = new Set(), sigSeen = new Set()
+    // one claim transaction is one calendar event: a pump.fun claim (one per wallet, shown on every coin it launched) counts once,
+    // a Meteora / Float transaction that claimed several coins at once (Claim all) counts each coin's amount, summed into one event
+    const evBySig = new Map()
+    const addClaim = (u, v, r, c) => {
+      const pump = v !== 'meteora' && v !== 'float', key = pump ? c.sig : c.sig + r.mint
+      if (sigSeen.has(key)) return; sigSeen.add(key)
+      if (c.at > u.last) u.last = c.at
+      const e = evBySig.get(c.sig)
+      if (e && e.u === u) { if (c.n != null) e.ev[1] = (e.ev[1] || 0) + c.n; return }
+      u.claims++; if (!c.at) return
+      const ev = [c.at, c.n ?? null, 1]; u.ev.push(ev); evBySig.set(c.sig, { u, ev })
+    }
     for (const r of rows) {
       const key = own.owners?.[r.dev]; if (!key) continue
       const p = own.profiles[key], u = (by[key] ||= { key, name: plain(p.name), x: p.x || '', discord: p.discord || '', wallets: [], avatar: p.avatar, banner: p.banner, since: p.since, claimed: 0, waiting: 0, coins: 0, claims: 0, last: 0, first: 0, venues: [], ev: [] })
@@ -41,7 +53,7 @@ export default async function handler(req, res) {
       if (r.generated == null) continue
       if (v !== 'meteora') { if (pumpSeen.has(r.dev + v)) continue; pumpSeen.add(r.dev + v) }
       u.claimed += r.claimed || 0; u.waiting += r.waiting || 0
-      for (const c of r.claims || []) { if (sigSeen.has(c.sig)) continue; sigSeen.add(c.sig); u.claims++; if (c.at > u.last) u.last = c.at; if (c.at) u.ev.push([c.at, c.n ?? null, 1]) }
+      for (const c of r.claims || []) addClaim(u, v, r, c)
     }
     // private launches count toward their account's totals and calendar; their coins and wallets are never shown
     for (const r of (await getJson(PRIV_SNAP))?.coins || []) {
@@ -51,7 +63,7 @@ export default async function handler(req, res) {
       if (r.generated == null) continue
       if (v !== 'meteora') { if (pumpSeen.has(r.dev + v)) continue; pumpSeen.add(r.dev + v) }
       u.claimed += r.claimed || 0; u.waiting += r.waiting || 0
-      for (const c of r.claims || []) { if (sigSeen.has(c.sig)) continue; sigSeen.add(c.sig); u.claims++; if (c.at > u.last) u.last = c.at; if (c.at) u.ev.push([c.at, c.n ?? null, 1]) }
+      for (const c of r.claims || []) addClaim(u, v, r, c)
     }
     const cal = String(req.query?.cal || '')
     if (cal) {
