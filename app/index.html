@@ -1945,7 +1945,42 @@ function ownStamp(d) {
   let n = 0
   return d.replace(re, () => (n++ ? '' : 'Deployed using dzz')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
-async function extFill(c) {
+// a vamped coin's own venue and pair, read from the chain: pump.fun coins from their bonding curve (SOL or the token they are
+// paired with), anything else from its pools (Meteora curve first). The launch form is set to the same venue and pair; a pair
+// pump.fun cannot take goes to Meteora with the same token ("Any token"), which takes any mint.
+const WSOL_MINT = 'So11111111111111111111111111111111111111112'
+async function vampPair(ca) {
+  if (!ca) return ''
+  const click = (id, v) => { const b = $(id)?.querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); return !!b }
+  let src = '', quote = null, qsym = ''
+  try { const q = await window.PumpLaunch.quoteFeesOf(ca); src = 'pump'; quote = q.sol ? null : q.quoteMint; qsym = q.unit || '' } catch {}
+  if (!src) {
+    const j = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + ca).then((r) => r.json()).catch(() => ({}))
+    const ps = (j.pairs || []).filter((x) => x.chainId === 'solana' && x.baseToken?.address === ca)
+    const p = ps.find((x) => x.dexId === 'meteoradbc') || ps.find((x) => /^meteora/.test(x.dexId)) || ps.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0]
+    if (!p) return ''
+    src = /^meteora/.test(p.dexId) ? 'meteora' : p.dexId; quote = p.quoteToken?.address === WSOL_MINT ? null : p.quoteToken?.address; qsym = p.quoteToken?.symbol || ''
+  }
+  const label = quote ? (qsym || quote.slice(0, 4) + '…') : 'SOL'
+  const meteoraPair = () => {
+    click('venue', 'meteora')
+    if (!quote) { click('mpair', 'SOL'); return }
+    const named = Object.entries(M_QUOTES).find(([, q]) => q.mint === quote)
+    if (named) { click('mpair', named[0]); return }
+    click('mpair', 'ANY'); $('manyMint').value = quote; $('manyMint').dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  if (src === 'pump') {
+    click('venue', 'pump')
+    if (!quote) { click('pair', 'SOL'); return `pump.fun, paired with SOL` }
+    if (quote === HYPE_Q.mint) { click('pair', 'HYPE'); return `pump.fun, paired with HYPE` }
+    const list = (await quickPairs()) || pairList || []
+    const t = list.find((x) => x.mint === quote)
+    if (t) { click('pair', 'TOKEN'); tokenPick = t; if (pairList) drawPairs(); pairUi(); summary(); return `pump.fun, paired with ${t.symbol}` }
+    meteoraPair(); return `Meteora, paired with ${label} (pump.fun can't pair with ${label})`
+  }
+  meteoraPair(); return `Meteora, paired with ${label}${src !== 'meteora' ? ` (the original is on ${src})` : ''}`
+}
+async function extFill(c, o = {}) {
   const ca = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(c.ca || '') ? c.ca : ''
   if (location.hash !== '#launch') location.hash = '#launch'
   const set = (id, v) => { const el = $(id); if (!el || v == null) return; el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 1000); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
@@ -1958,7 +1993,8 @@ async function extFill(c) {
   ])
   if (meta) { if (meta.name) set('name', meta.name); if (meta.symbol) set('sym', meta.symbol); set('desc', ownStamp(meta.description || '')); set('x', meta.twitter || c.twitter || ''); set('web', meta.website || c.website || ''); set('tg', meta.telegram || c.telegram || '') }
   $('caImg').value = ''
-  return { name: $('name').value, symbol: $('sym').value, picture: !!pic64 }
+  let paired = ''; if (o.pair && ca) try { paired = await vampPair(ca) } catch {}
+  return { name: $('name').value, symbol: $('sym').value, picture: !!pic64, paired }
 }
 // ---- dzz on your PC: its "Launch on dzzdeploy" button opens #launch&fill=<one-time code>&port=<port>. The coin comes straight from dzz
 // on this PC (127.0.0.1; it answers this site only, once per code): name, ticker, description, X, website, picture, Meteora, and the CA
@@ -2007,8 +2043,8 @@ addEventListener('message', async (e) => {
   if (m.type !== 'vamp' && m.type !== 'deploy') return
   if (busy || extJob) return extOut({ type: 'result', job: m.job, ok: false, error: 'dzz is busy with another launch' })
   try {
-    const got = await extFill(m.coin || {})
-    if (m.type === 'vamp') { note(`Copied ${got.symbol ? '$' + got.symbol : 'the coin'}${got.picture ? ' with its picture' : ''}. Change anything, then hold to launch.`); return extOut({ type: 'result', job: m.job, ok: true, vamped: true, ...got }) }
+    const got = await extFill(m.coin || {}, { pair: m.type === 'vamp' })
+    if (m.type === 'vamp') { note(`Copied ${got.symbol ? '$' + got.symbol : 'the coin'}${got.picture ? ' with its picture' : ''}${got.paired ? ', on ' + got.paired : ''}. Change anything, then hold to launch.`); return extOut({ type: 'result', job: m.job, ok: true, vamped: true, ...got }) }
     const p = m.preset || {}
     if (!EXT_PAIR[p.venue]) throw new Error('that preset has no venue')
     const seg = (id, v) => { const b = $(id)?.querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click() }
