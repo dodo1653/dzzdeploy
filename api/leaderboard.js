@@ -69,7 +69,9 @@ export default async function handler(req, res) {
     if (cal) {
       const u = by[cal]; res.setHeader('cache-control', 'public, s-maxage=60, stale-while-revalidate=300')
       if (!u) return res.status(404).json({ error: 'that profile is not on the leaderboard' })
-      return res.status(200).json({ key: u.key, name: u.name, x: u.x, discord: u.discord, wallets: u.wallets, avatar: u.avatar, banner: u.banner, ev: u.ev.sort((a, b) => a[0] - b[0]), solUsd })
+      // claims sent within 2 minutes of each other (one Claim all, several transactions) are one event
+      const ev = []; for (const e of u.ev.sort((a, b) => a[0] - b[0])) { const p = ev[ev.length - 1]; if (e[2] === 1 && p && p[2] === 1 && e[0] - p[0] <= 120000) { if (e[1] != null) p[1] = (p[1] || 0) + e[1]; continue } ev.push([...e]) }
+      return res.status(200).json({ key: u.key, name: u.name, x: u.x, discord: u.discord, wallets: u.wallets, avatar: u.avatar, banner: u.banner, ev, solUsd })
     }
     const users = Object.values(by).map(({ ev, ...u }) => ({ ...u, generated: u.claimed + u.waiting })).sort((a, b) => b.claimed - a.claimed || b.generated - a.generated || a.first - b.first)
     res.setHeader('cache-control', 'public, s-maxage=60, stale-while-revalidate=300')
