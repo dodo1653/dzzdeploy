@@ -650,7 +650,7 @@ body.pc-on { overflow: hidden; }
         <div class="card-h"><h3>Claim</h3><span class="sub">Your Meteora, Float and token-paired pump.fun coins</span><span class="end"><button class="btn sm" id="claimReload" type="button">Refresh</button></span></div>
         <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span><button class="btn acc" id="claimAll" type="button" style="margin-left:auto" title="Claims every Meteora coin with fees waiting in a few transactions: your wallet pays the network fee once per transaction and receives the fees">Claim all → my Phantom</button></div>
         <div id="claimRows"><div class="lempty">reading…</div></div>
-        <div class="claim-any"><input class="in mono" id="claimKey" type="password" placeholder="Or paste the launch wallet's private key (signs here, never saved or sent)" spellcheck="false" autocomplete="off"><button class="btn" id="claimKeyUse" type="button">Use key</button></div>
+        <div class="claim-any"><input class="in mono" id="claimKey" type="password" placeholder="Launched on another device? Paste its launch wallet's private key (one or several; kept in this browser, never sent)" spellcheck="false" autocomplete="off"><button class="btn" id="claimKeyUse" type="button">Add key</button></div>
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
         <p class="hint" id="claimMsg" style="margin-top:12px">Connect the wallet that launched the coin to claim. On Float anyone can press Claim: the fees always go to the coin's fee wallet. pump.fun coins paired with a token are claimed here too; pump.fun coins paired with SOL are claimed on pump.fun: your profile, Creator rewards.</p>
       </div>
@@ -821,7 +821,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js?v=claim2"></script>
+<script src="/assets/launcher.js?v=payer1"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -2685,13 +2685,15 @@ summary(); stats()
         const pw = (privGet()?.wallets || []).find((w) => w.publicKey === c.dev)
         if (!pw && c.dev && sol !== c.dev) { say(`These fees belong to ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
         label('Reading…')
-        const r = await PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey } : {}) }, (k, x) => {
-          if (k === 'approve') { label(pw ? 'Claiming…' : 'Approve…'); say(pw ? `Claiming ${x.toFixed(4)} SOL with the coin's private launch wallet.` : `Approve the claim of ${x.toFixed(4)} SOL in your wallet.`) }
+        // a launch wallet key in this browser signs as the creator; your wallet pays the network fee and receives the SOL
+        // (launch wallets are often empty after the launch and could not pay for their own claim)
+        const r = await PumpLaunch.claimSolFees({ owner: pw ? pw.publicKey : sol, mint: c.split ? c.mint : undefined, ...(pw ? { signerSecret: pw.secretKey, payer: sol } : {}) }, (k, x) => {
+          if (k === 'approve') { label('Approve…'); say(pw ? `Approve the claim of ${x.toFixed(4)} SOL in your wallet: the launch wallet ${short(pw.publicKey)} signs as the creator, your wallet pays the network fee and receives the SOL.` : `Approve the claim of ${x.toFixed(4)} SOL in your wallet.`) }
           if (k === 'sending') label('Sending…')
           if (k === 'retry') { label('Retrying…'); say('The network dropped it. Sending a fresh claim with a higher priority fee…') }
           if (k === 'sent') { label('Confirming…'); $('claimMsg').innerHTML = `Sent. Confirming on Solana… <a class="link" href="https://solscan.io/tx/${esc(x)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = '' }
         })
-        label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${r.amount.toFixed(4)} SOL into ${short(pw ? pw.publicKey : sol)}. <a class="link" href="https://solscan.io/tx/${esc(r.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
+        label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${r.amount.toFixed(4)} SOL into ${short(sol)}. <a class="link" href="https://solscan.io/tx/${esc(r.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
         window.dzzToast?.(`Claimed ${r.amount.toFixed(4)} SOL`); S.click(); balance(); c.v.vault = 0; c.v.waiting = 0; if (c.v.split) c.v.split.waiting = 0; setTimeout(draw, 1500)
         fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); return
       }
@@ -2712,6 +2714,24 @@ summary(); stats()
       const pw = !fl ? ((privGet()?.wallets || []).find((w) => (c.dev && w.publicKey === c.dev) || (c.mint && w.mint === c.mint)) || (keyW && (!c.dev || keyW.publicKey === c.dev) ? keyW : null)) : null
       const who = pw ? pw.publicKey : sol
       if (!pw && !fl && c.dev && sol !== c.dev) { say(`${c.symbol} was launched from ${short(c.dev)}, and your wallet app is on ${short(sol)}. Switch to ${short(c.dev)} in your wallet app, then press Claim again.`, true); label('Claim'); b.disabled = false; return }
+      if (pw && !fl) {                               // a launch wallet key in this browser: it signs as the creator, your wallet pays the fee and receives the fees
+        label('Reading…'); const M = await meteora()
+        const r = await M.claimBatch({ items: [{ pool: c.pool, owner: pw.publicKey, signerSecret: pw.secretKey }], payer: sol, note: (k) => {
+          if (k === 'approve') { label('Approve…'); say(`Approve the claim in your wallet: the launch wallet ${short(pw.publicKey)} signs as the creator, your wallet pays the network fee and receives the fees.`) }
+          if (k === 'sending') { label('Sending…'); say('Sent. Waiting for the network to confirm…') }
+          if (k === 'retry') { label('Approve again…'); say('The network dropped it (the approval took a while). Approve it once more.') }
+        } })
+        const k = r.claimed[0]
+        if (!k) {
+          const why = r.skipped[0]?.why || 'nothing waiting'
+          if (!/LP \/ surplus/.test(why)) { say(/nothing waiting/.test(why) ? `Nothing to claim on ${c.symbol} yet.` : `${c.symbol}: ${why}`, !/nothing waiting/.test(why)); label('Claim'); b.disabled = false; return }
+        } else {
+          label('Claimed ✓'); b.classList.remove('acc'); $('claimMsg').innerHTML = `Claimed ${esc(k.amount.toFixed(4) + ' ' + k.unit)} from ${esc(c.symbol)} into ${short(sol)}. <a class="link" href="https://solscan.io/tx/${esc(k.sig)}" target="_blank" rel="noopener">view ↗</a>`; $('claimMsg').style.color = 'var(--ok)'
+          window.dzzToast?.(`Claimed ${k.amount.toFixed(4)} ${k.unit} from ${c.symbol}`)
+          const row = b.closest('.crow'); if (row) { row.querySelector('.amt').innerHTML = `${window.DzzFig.sol(0)}<small>waiting</small>`; setTimeout(() => b.replaceWith(Object.assign(document.createElement('span'), { className: 'nothing', textContent: 'Claimed ✓' })), 1500) }
+          S.click(); balance(); claimedAt.set(c.pool, Date.now()); fetch('/api/fees?fresh=1').then(() => window.DzzFeesTotal?.refresh()).catch(() => {}); return
+        }
+      }
       label('Reading…'); const M = fl ? await floatL() : await meteora(), v = await M.feesOf(fl ? c.mint : c.pool, who)
       if (!fl && !v.yours) { say(`This wallet is not the creator of ${c.symbol}.`, true); label('Claim'); b.disabled = false; return }
       if (!(v.sol > 0)) { say(`Nothing to claim on ${c.symbol} yet.`); label('Nothing yet'); setTimeout(() => { label('Claim'); b.disabled = false }, 2500); return }
@@ -2780,41 +2800,79 @@ summary(); stats()
     claimAll.running = false; btn.disabled = false; btn.textContent = 'Claim all → my Phantom'
   }
   $('claimAll').addEventListener('click', claimAll)
-  // a launch wallet key pasted here: kept in this page's memory only, used to sign claims for the coins it launched
+  // launch wallet keys pasted here (launched on another device, or by dzz for PC): saved with this browser's dzz wallets (never
+  // sent anywhere), so every Claim and Claim all signs with them. The coins they launched are found on chain and added to your
+  // account, so they show in this list.
   let keyW = null
   const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
   const b58d = (t) => { let n = 0n; for (const ch of t) { const i = B58.indexOf(ch); if (i < 0) throw new Error('bad character'); n = n * 58n + BigInt(i) } const o = []; while (n > 0n) { o.unshift(Number(n & 255n)); n >>= 8n } for (const ch of t) { if (ch === '1') o.unshift(0); else break } return o }
   const b58e = (b) => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let r = ''; while (n > 0n) { r = B58[Number(n % 58n)] + r; n /= 58n } for (const x of b) { if (x === 0) r = '1' + r; else break } return r }
-  $('claimKeyUse').onclick = () => {
+  // the public key a seed really makes (the pasted key's second half is checked against it)
+  const pubOf = async (seed) => { try { const der = new Uint8Array(48); der.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]); der.set(seed, 16); const k = await crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, true, ['sign']); const j = await crypto.subtle.exportKey('jwk', k); return b58e(Array.from(atob(j.x.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0))) } catch { return null } }
+  $('claimKeyUse').onclick = async () => {
     const t = $('claimKey').value.trim(); if (!t) return
+    const keys = []
+    for (const m of t.match(/\[[\d,\s]+\]|[1-9A-HJ-NP-Za-km-z]{80,90}/g) || []) { try { const bytes = m.startsWith('[') ? JSON.parse(m) : b58d(m); if (Array.isArray(bytes) && bytes.length === 64) keys.push(bytes) } catch {} }
+    if (!keys.length) return say('That is not a Solana private key: paste it as Phantom exports it (base58), or as a [ … ] array of 64 numbers.', true)
+    $('claimKey').value = ''; const btn = $('claimKeyUse'); btn.disabled = true
     try {
-      const bytes = t.startsWith('[') ? JSON.parse(t) : b58d(t)
-      if (!Array.isArray(bytes) || bytes.length !== 64) throw new Error('that is not a 64-byte Solana private key')
-      keyW = { publicKey: b58e(bytes.slice(32)), secretKey: bytes }; $('claimKey').value = ''
-      say(`Key loaded for ${short(keyW.publicKey)}. Now press Claim on the coin it launched.`)
-    } catch (e) { keyW = null; say('That key could not be read: ' + e.message, true) }
+      const p = privGet() || { vault: null, wallets: [] }; p.wallets ||= []; const added = []
+      for (const bytes of keys) {
+        const publicKey = b58e(bytes.slice(32)), real = await pubOf(Uint8Array.from(bytes.slice(0, 32)))
+        if (real && real !== publicKey) { say('One key is damaged (its two halves do not match). Copy it again from the wallet it came from.', true); continue }
+        let w = p.wallets.find((x) => x.publicKey === publicKey)
+        if (!w) { w = { publicKey, secretKey: bytes, used: true, imported: true, at: Date.now(), name: 'Imported ' + publicKey.slice(0, 4) }; p.wallets.push(w) }
+        added.push(w)
+      }
+      if (!added.length) return
+      privSet(p); keyW = added[added.length - 1]
+      say(`Saved ${added.length > 1 ? added.length + ' keys' : 'the key'} for ${added.map((w) => short(w.publicKey)).join(', ')} in this browser. Finding the coins ${added.length > 1 ? 'they' : 'it'} launched…`)
+      // the coins each wallet launched, read from the chain (signed in), then added to this account with the key's own signature
+      const tok = window.DzzAuth?.token?.(), found = []
+      if (tok) for (let i = 0; i < added.length; i += 8) {
+        try { const r = await (await fetch('/api/mine', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ wallets: added.slice(i, i + 8).map((w) => ({ wallet: w.publicKey, trail: { route: 'key' } })) }) })).json(); found.push(...(r.found || [])) } catch {}
+      }
+      for (const f of found) { const w = added.find((x) => x.publicKey === f.launchWallet); if (w && !w.mint) w.mint = f.mint }
+      privSet(p)
+      let reg = 0; for (const f of found) { const w = added.find((x) => x.publicKey === f.launchWallet); if (w && (await registerPrivate(f.mint, f.signature, w.secretKey))) reg++ }
+      await load()
+      for (const f of found) if (!list.some((c) => c.mint === f.mint || c.coins?.some((x) => x.mint === f.mint))) await findCa(f.mint, true)
+      say(found.length ? `Found ${found.length} coin${found.length > 1 ? 's' : ''} launched from ${added.length > 1 ? 'these wallets' : short(added[0].publicKey)}${reg ? ` (${reg} added to your account)` : ''}. Press Claim on ${found.length > 1 ? 'them' : 'it'}, or Claim all: your connected wallet pays the network fee and receives the fees, the key signs as the creator.`
+        : tok ? `Key saved. No coins launched from ${short(added[0].publicKey)} were found yet: paste the coin's contract address below, then press Claim.` : 'Key saved. Sign in to find its coins, or paste the coin\'s contract address below, then press Claim.')
+    } finally { btn.disabled = false }
   }
   $('claimReload').onclick = load
-  $('claimFind').onclick = async () => {
-    const ca = $('claimCa').value.trim(); if (!ca) return
-    const pub = (await fetch('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] }))).coins || [], c = pub.find((x) => x.mint === ca)
-    if (!c) {   // not on the dzz list: if it is a Meteora curve coin, read its pool and add it anyway
+  $('claimFind').onclick = () => { const ca = $('claimCa').value.trim(); if (ca) findCa(ca) }
+  // a coin by its contract address: your account's coins (private ones too), else a Meteora curve coin or a pump.fun coin read
+  // from the chain. quiet: added from a pasted key, no message unless it is found
+  async function findCa(ca, quiet) {
+    const pub = (await dzzAuthed('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] }))).coins || []
+    let c = pub.find((x) => x.mint === ca), q = null
+    const keyed = (dev) => (privGet()?.wallets || []).some((w) => w.publicKey === dev)
+    const tell = (t) => say(t + (c?.dev && keyed(c.dev) ? ' Its launch wallet key is in this browser: press Claim with any wallet connected (it pays the network fee and receives the fees).' : ` Press Claim with ${c?.dev ? short(c.dev) : 'the wallet that launched it'} connected, or paste its launch wallet key above.`))
+    if (!c) {   // not on your dzz list: a Meteora curve coin (its pool) or a pump.fun coin (its creator is on the curve)
       const j = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + ca).then((r) => r.json()).catch(() => ({})), p = (j.pairs || []).find((x) => x.dexId === 'meteoradbc' && x.baseToken?.address === ca)
-      if (!p) return say('That coin is not on the dzz list, and no Meteora curve pool was found for it.', true)
-      list = list.filter((x) => x.mint !== ca); list.unshift({ mint: ca, pool: p.pairAddress, venue: 'meteora', name: p.baseToken.name, symbol: p.baseToken.symbol, image: p.info?.imageUrl }); draw()
-      return say(`${p.baseToken.symbol} added from its Meteora pool. Press Claim with the wallet that launched it connected.`)
+      if (p) {
+        c = { mint: ca, pool: p.pairAddress, venue: 'meteora', name: p.baseToken.name, symbol: p.baseToken.symbol, image: p.info?.imageUrl }
+        list = list.filter((x) => x.mint !== ca); list.unshift(c); draw()
+        return tell(`${p.baseToken.symbol} added from its Meteora pool.`)
+      }
+      try { q = await PumpLaunch.quoteFeesOf(ca) } catch {}
+      if (!q) return quiet || say('That coin is not on your dzz list, and it is neither a Meteora curve coin nor a pump.fun coin.', true)
+      const any = (j.pairs || []).find((x) => x.baseToken?.address === ca)
+      c = { mint: ca, dev: q.creator, name: any?.baseToken?.name || ca.slice(0, 4), symbol: any?.baseToken?.symbol || ca.slice(0, 4), image: any?.info?.imageUrl }
     }
-    if (c.venue !== 'meteora' && c.venue !== 'float') {
-      let q = null; try { q = await PumpLaunch.quoteFeesOf(ca) } catch {}
-      if (!q) return say('Could not read that coin on pump.fun.', true)
-      if (q.sol) { const split = q.creator !== c.dev, v = await PumpLaunch.solFeesOf(c.dev, split ? ca : undefined).catch(() => null); if (!v) return say('Could not read the fees for that coin.', true)
-        if (!list.some((x) => x.venue === 'pumpsol' && (split ? x.mint === ca : !x.split && x.dev === c.dev))) { list.unshift({ ...c, venue: 'pumpsol', coins: [c], v, split }); draw() }
-        return say(`${c.symbol} added: ${(split ? v.split?.waiting || 0 : v.vault).toFixed(4)} SOL waiting. Press Claim with ${short(c.dev)} connected.`) }
-      if (!list.some((x) => x.mint === ca)) { list.unshift({ ...c, venue: 'pumpq', q }); draw() }
-      return say(`${c.symbol} added: ${q.waiting.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${q.unit} waiting. Press Claim with ${short(c.dev)} connected.`)
+    if (c.venue === 'meteora' || c.venue === 'float') {
+      if (!list.some((x) => x.mint === ca)) { list.unshift(c); draw() }
+      return c.venue === 'float' ? say(`${c.symbol} added. Press Claim with any wallet: the fees go to the coin's fee wallet.`) : tell(`${c.symbol} added.`)
     }
-    if (!list.some((x) => x.mint === ca)) { list.unshift(c); draw() }
-    say(c.venue === 'float' ? `${c.symbol} added. Press Claim with any wallet: the fees go to the coin's fee wallet.` : `${c.symbol} added. Press Claim with ${short(c.dev)} connected.`)
+    if (!q) { try { q = await PumpLaunch.quoteFeesOf(ca) } catch {} }
+    if (!q) return say('Could not read that coin on pump.fun.', true)
+    if (q.sol) { const split = q.creator !== c.dev, v = await PumpLaunch.solFeesOf(c.dev, split ? ca : undefined).catch(() => null); if (!v) return say('Could not read the fees for that coin.', true)
+      if (!list.some((x) => x.venue === 'pumpsol' && (split ? x.mint === ca : !x.split && x.dev === c.dev))) { list.unshift({ ...c, venue: 'pumpsol', coins: [c], v, split }); draw() }
+      return tell(`${c.symbol} added: ${(split ? v.split?.waiting || 0 : v.vault).toFixed(4)} SOL waiting.`) }
+    if (!list.some((x) => x.mint === ca)) { list.unshift({ ...c, venue: 'pumpq', q }); draw() }
+    return say(`${c.symbol} added: ${q.waiting.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${q.unit} waiting. Press Claim with ${short(c.dev)} connected (a token-paired pump.fun coin is claimed from its own wallet).`)
   }
   addEventListener('hashchange', () => { if (location.hash.startsWith('#fees')) load() })
   if (location.hash.startsWith('#fees')) load()
