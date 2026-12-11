@@ -391,6 +391,7 @@ export default async function handler(req, res) {
       const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
       const sigs = [...new Set((Array.isArray(b.sigs) ? b.sigs : []).filter((x) => /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(x)))].slice(0, 20)
       if (!sigs.length) return res.status(400).json({ error: 'send { sigs: [transaction ids] }' })
+      stopAt = Date.now() + 25000   // the rpc helper stops at stopAt, which an earlier run on this instance may have left in the past
       res.setHeader('cache-control', 'no-store'); return res.status(200).json({ ok: true, logged: await logClaims(sigs) })
     }
     if (req.query?.fresh && age > 8000) { const s2 = await readAll(20000); res.setHeader('cache-control', 'no-store'); return res.status(200).json((await withMine(req, s2)) || s2) }
