@@ -244,10 +244,13 @@ async function logClaims(sigs) {
   for (const c of pub?.coins || []) if (c.pool) where.set(c.pool, HIST_PUBLIC)
   for (const c of prv?.coins || []) if (c.pool) where.set(c.pool, PRIV_HIST)
   const txs = await Promise.all(sigs.map((s) => rpc('getTransaction', [s, TXOPT]))), hs = {}, vaults = {}; let n = 0
+  const seen = { read: txs.filter(Boolean).length, claims: 0, pools: 0 }
   for (let k = 0; k < sigs.length; k++) {
     const tx = txs[k]; if (!tx || tx.meta.err || !(tx.meta.logMessages || []).some((l) => l.includes('Instruction: ClaimCreatorTradingFee'))) continue
+    seen.claims++
     for (const pool of new Set(keysOf(tx))) {
       const H = where.get(pool); if (!H) continue
+      seen.pools++
       if (!(pool in vaults)) { const a = await rpc('getAccountInfo', [pool, { encoding: 'base64' }]); vaults[pool] = a?.value ? poolFees(Buffer.from(a.value.data[0], 'base64')).vault : null }
       const paid = vaults[pool] ? claimPaid(tx, pool, vaults[pool]) : 0; if (!(paid > 0)) continue
       const h = (hs[H] ||= (await load(H)) || {}); h.pools ??= {}; const p = (h.pools[pool] ??= { at: 0, tx: {} })
@@ -255,7 +258,7 @@ async function logClaims(sigs) {
     }
   }
   for (const [H, h] of Object.entries(hs)) await save(H, h)
-  return n
+  return { n, ...seen, known: where.size }
 }
 async function history(coins, rows, HIST = HIST_PUBLIC) {
   const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
@@ -392,7 +395,7 @@ export default async function handler(req, res) {
       const sigs = [...new Set((Array.isArray(b.sigs) ? b.sigs : []).filter((x) => /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(x)))].slice(0, 20)
       if (!sigs.length) return res.status(400).json({ error: 'send { sigs: [transaction ids] }' })
       stopAt = Date.now() + 25000   // the rpc helper stops at stopAt, which an earlier run on this instance may have left in the past
-      res.setHeader('cache-control', 'no-store'); return res.status(200).json({ ok: true, logged: await logClaims(sigs) })
+      res.setHeader('cache-control', 'no-store'); const r = await logClaims(sigs); return res.status(200).json({ ok: true, logged: r.n, read: r.read, claims: r.claims, pools: r.pools, known: r.known })
     }
     if (req.query?.fresh && age > 8000) { const s2 = await readAll(20000); res.setHeader('cache-control', 'no-store'); return res.status(200).json((await withMine(req, s2)) || s2) }
     if (!snap) { const s = await readAll(BUDGET); const m0 = await withMine(req, s); res.setHeader('cache-control', m0 ? 'private, no-store' : 'public, s-maxage=10'); return res.status(200).json(m0 || s) }
