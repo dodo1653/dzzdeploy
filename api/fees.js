@@ -34,8 +34,8 @@ const sleep = (ms) => new Promise((f) => setTimeout(f, ms))
 const BUDGET = +process.env.FEES_BUDGET || 28000; let stopAt = Date.now() + BUDGET   // stop reading in time to save progress and answer
 
 // a null answer counts as a miss: public RPCs drop old transactions, so the next one may still have it
-async function rpc(method, params) {
-  for (let round = 0; round < 3 && Date.now() < stopAt; round++) {
+async function rpc(method, params, rounds = 3) {
+  for (let round = 0; round < rounds && Date.now() < stopAt; round++) {
     for (const url of /^get(Signatures|Transaction)/.test(method) ? HISTORY : RPCS) {
       try { const r = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(5000) })).json(); if (!r.error && r.result != null) return r.result } catch {}
     }
@@ -249,7 +249,8 @@ async function logClaims(sigs) {
   const [pub, prv] = await Promise.all([load('launched.json'), load(PRIV_LIST)]), where = new Map()
   for (const c of pub?.coins || []) if (c.pool) where.set(c.pool, HIST_PUBLIC)
   for (const c of prv?.coins || []) if (c.pool) where.set(c.pool, PRIV_HIST)
-  const txs = await Promise.all(sigs.map((s) => rpc('getTransaction', [s, TXOPT]))), hs = {}, vaults = {}; let n = 0
+  // a claim sent a second ago may not be indexed yet: keep asking for up to ~8 s before calling it missing
+  const txs = await Promise.all(sigs.map((s) => rpc('getTransaction', [s, TXOPT], 6))), hs = {}, vaults = {}; let n = 0
   const seen = { read: txs.filter(Boolean).length, claims: 0, pools: 0 }
   for (let k = 0; k < sigs.length; k++) {
     const tx = txs[k]; if (!tx || tx.meta.err || !(tx.meta.logMessages || []).some((l) => l.includes('Instruction: ClaimCreatorTradingFee'))) continue

@@ -2161,9 +2161,16 @@ async function keySync() {
   })())
 }
 // after a claim: its transaction ids go to the fee history at once, so the dashboard, calendar and history show it on every device
-function logClaims(sigs) {
-  sigs = (sigs || []).filter(Boolean); if (!sigs.length) return Promise.resolve()
-  return fetch('/api/fees', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sigs }) }).catch(() => {}).then(() => fetch('/api/fees?fresh=1').catch(() => {})).then(() => window.DzzFeesTotal?.refresh?.())
+// a claim confirmed a moment ago can be a few seconds from readable on the RPC nodes: if the server could not read every one yet,
+// ask again after 4 s and 12 s (logging is idempotent per transaction), then refresh the totals and the calendar
+async function logClaims(sigs) {
+  sigs = (sigs || []).filter(Boolean); if (!sigs.length) return
+  for (const wait of [0, 4000, 12000]) {
+    if (wait) await new Promise((ok) => setTimeout(ok, wait))
+    const r = await fetch('/api/fees', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sigs }) }).then((x) => x.json()).catch(() => null)
+    if (r && r.read >= sigs.length) break
+  }
+  await fetch('/api/fees?fresh=1').catch(() => {}); window.DzzFeesTotal?.refresh?.()
 }
 setTimeout(() => keySync(), 2500)
 async function registerPrivate(mint, signature, secret) {
