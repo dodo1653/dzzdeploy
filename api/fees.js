@@ -81,14 +81,7 @@ async function meteoraRows(coins) {
   const cfgKeys = [...new Set(rows.filter((r) => r.config).map((r) => r.config))]
   const cfgs = await manyAccounts(cfgKeys), quote = new Map(cfgKeys.map((k, i) => [k, cfgs[i] ? enc58(Buffer.from(cfgs[i].data[0], 'base64').subarray(8, 40)) : null]))
   // a coin paired with another token earns its fees in that token: shown in SOL at today's price, with the raw amounts kept
-  const others = [...new Set([...quote.values()].filter((q) => q && q !== WSOL))], rate = {}
-  if (others.length) {
-    try {
-      const mints = (await rpc('getMultipleAccounts', [others, { encoding: 'base64' }]))?.value || []
-      const px = await (await fetch('https://lite-api.jup.ag/price/v3?ids=' + [WSOL, ...others].join(','), { signal: AbortSignal.timeout(5000) })).json()
-      others.forEach((q, i) => { const d = mints[i] && Buffer.from(mints[i].data[0], 'base64')[44], usd = px[q]?.usdPrice, solUsd = px[WSOL]?.usdPrice; if (d != null && usd && solUsd) rate[q] = { decimals: d, perUnit: (usd / solUsd) * 1e9 / 10 ** d } })
-    } catch {}
-  }
+  const others = [...new Set([...quote.values()].filter((q) => q && q !== WSOL))], rate = await rates(others)
   return rows.map((r) => {
     if (r.missing) return { ...base(r.c), note: 'could not read this pool' }
     const q = quote.get(r.config), sol = q === WSOL, grad = r.graduated ? 'graduated: fees from the locked pool aren’t counted' : ''
@@ -133,13 +126,21 @@ async function floatChunk(coins) {
   })
 }
 // a paired token's worth in lamports per base unit, at today's price
+// the last good rate per paired token (fees/rates.json): a price call that fails or times out falls back to it, so a paired coin's
+// fees and claims never drop out of the totals and the PnL calendar for one bad refresh
+const RATES = 'fees/rates.json'; let rateCache = null
 async function rates(others) {
   const rate = {}; if (!others.length) return rate
+  rateCache ||= load(RATES).then((r) => r || {}).catch(() => ({}))
+  const cache = await rateCache
   try {
     const mints = (await rpc('getMultipleAccounts', [others, { encoding: 'base64' }]))?.value || []
     const px = await prices([WSOL, ...others])
     others.forEach((q, i) => { const d = mints[i] && Buffer.from(mints[i].data[0], 'base64')[44], usd = px[q], solUsd = px[WSOL]; if (d != null && usd && solUsd) rate[q] = { decimals: d, perUnit: (usd / solUsd) * 1e9 / 10 ** d } })
   } catch {}
+  let fresh = false
+  for (const q of others) { if (rate[q]) { cache[q] = { ...rate[q], at: Date.now() }; fresh = true } else if (cache[q]) rate[q] = { decimals: cache[q].decimals, perUnit: cache[q].perUnit, cached: true } }
+  if (fresh) save(RATES, cache)
   return rate
 }
 // USD prices: Jupiter first, DexScreener for anything it didn't answer (a slow or refused call must not value fees at 0)
@@ -346,16 +347,23 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
     changed = true
   }
   if (changed) await save(HIST, h)
+  let frozen = false
   for (const r of rows) {
     const l = h.launch[r.mint]; if (l) { if (l[0] != null) r.spent = l[0]; if (l[1]) r.born = l[1] * 1000 }
     if (h.sold[r.mint]?.n) r.sold = h.sold[r.mint].n
     const p = r.pool && h.pools[r.pool]
     if (p) {
       const per = r.raw ? (r.raw.claimed && r.claimed ? r.claimed / r.raw.claimed : null) : 1   // a paired token's claims in SOL, at the same price as the totals
-      r.claims = Object.entries(p.tx).filter(([, v]) => v).map(([sig, v]) => ({ sig, at: v[0] * 1000, n: per == null ? null : Math.round(v[1] * per), ...(r.raw ? { raw: v[1] } : {}) })).sort((x, y) => y.at - x.at)
+      // a paired token's claim keeps the SOL value it was first given (v[2]): its price near the claim, not today's
+      r.claims = Object.entries(p.tx).filter(([, v]) => v).map(([sig, v]) => {
+        let n = v[2] != null ? v[2] : per == null ? null : Math.round(v[1] * per)
+        if (r.raw && v[2] == null && n != null) { v[2] = n; frozen = true }
+        return { sig, at: v[0] * 1000, n, ...(r.raw ? { raw: v[1] } : {}) }
+      }).sort((x, y) => y.at - x.at)
     }
     delete r.vault
   }
+  if (frozen) await save(HIST, h)
   return reading
 }
 
