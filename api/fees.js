@@ -69,11 +69,17 @@ export function poolFees(d) {
   return { generated, waiting, claimed: generated - waiting, dev: enc58(d.subarray(104, 136)), config: enc58(d.subarray(72, 104)), vault: enc58(d.subarray(200, 232)), graduated: d[305] === 1 }
 }
 
+// an RPC reads at most 100 accounts a call: past that the whole call fails (113 private pools read as "could not read", 2026-12-14)
+async function manyAccounts(keys) {
+  const out = []
+  for (let i = 0; i < keys.length; i += 100) out.push(...((await rpc('getMultipleAccounts', [keys.slice(i, i + 100), { encoding: 'base64' }]))?.value || keys.slice(i, i + 100).map(() => null)))
+  return out
+}
 async function meteoraRows(coins) {
-  const accs = (await rpc('getMultipleAccounts', [coins.map((c) => c.pool), { encoding: 'base64' }]))?.value || []
+  const accs = await manyAccounts(coins.map((c) => c.pool))
   const rows = coins.map((c, i) => (accs[i] ? { c, ...poolFees(Buffer.from(accs[i].data[0], 'base64')) } : { c, missing: true }))
   const cfgKeys = [...new Set(rows.filter((r) => r.config).map((r) => r.config))]
-  const cfgs = (await rpc('getMultipleAccounts', [cfgKeys, { encoding: 'base64' }]))?.value || [], quote = new Map(cfgKeys.map((k, i) => [k, cfgs[i] ? enc58(Buffer.from(cfgs[i].data[0], 'base64').subarray(8, 40)) : null]))
+  const cfgs = await manyAccounts(cfgKeys), quote = new Map(cfgKeys.map((k, i) => [k, cfgs[i] ? enc58(Buffer.from(cfgs[i].data[0], 'base64').subarray(8, 40)) : null]))
   // a coin paired with another token earns its fees in that token: shown in SOL at today's price, with the raw amounts kept
   const others = [...new Set([...quote.values()].filter((q) => q && q !== WSOL))], rate = {}
   if (others.length) {
@@ -186,7 +192,7 @@ async function flows(address, isToken, dev) {
 // fees still inside the dev's bonding curves: what a curve holds beyond its rent and its real SOL reserves
 async function unswept(mints) {
   const keys = mints.map((m) => enc58(pda([Buffer.from('bonding-curve'), dec58(m)], PUMP)))
-  const accs = (await rpc('getMultipleAccounts', [keys, { encoding: 'base64' }]))?.value || [], rents = {}
+  const accs = await manyAccounts(keys), rents = {}
   let n = 0
   for (const a of accs) {
     if (!a) continue
