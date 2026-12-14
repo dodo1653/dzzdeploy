@@ -189,6 +189,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 
 /* claim */
 .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.crow .cnote { grid-column: 1 / -1; margin-top: -4px; font-size: 12.5px; line-height: 1.45; color: var(--t2); } .crow .cnote.bad { color: var(--bad); }
 .crow:first-child { border-top: 0; }
 .crow .amt { text-align: right; } .crow .amt .solv { font-size: 17px; } .crow .amt small { display: block; font: 400 11.5px var(--mono); color: var(--t3); margin-top: 5px; white-space: nowrap; }
 .crow .btn { min-width: 108px; } .crow .btn.acc[disabled] { opacity: .5; }
@@ -2775,7 +2776,13 @@ summary(); stats()
 ;(() => {
   const $ = (id) => document.getElementById(id), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : '—')
-  const say = (t, err) => { const m = $('claimMsg'); m.textContent = t; m.style.color = err ? 'var(--bad)' : '' }
+  // a claim's messages show under the row that was pressed (the card's top line is far away on a long list), problems also as a toast
+  let sayRow = null
+  const say = (t, err) => {
+    const m = $('claimMsg'); m.textContent = t; m.style.color = err ? 'var(--bad)' : ''
+    if (sayRow?.isConnected) { let n = sayRow.querySelector('.cnote'); if (!n) { n = document.createElement('div'); n.className = 'cnote'; sayRow.appendChild(n) } n.textContent = t; n.classList.toggle('bad', !!err) }
+    if (err && t) window.dzzToast?.(t)
+  }
   let list = []
   const claimedAt = new Map()   // pool or mint -> when it was claimed here; the fee index can lag behind the chain for a while
   async function load() {
@@ -2863,7 +2870,7 @@ summary(); stats()
   }
   async function claim(b) {
     const c = list[+b.dataset.i]; if (!c || b.disabled) return
-    b.disabled = true; const label = (t) => (b.textContent = t)
+    b.disabled = true; const label = (t) => (b.textContent = t); sayRow = b.closest('.crow')
     try {
       if (c.venue === 'ely') {                       // Elysium: Montra's hook pays the launching wallet (or the coin's splitter pays everyone)
         const E = await elyL(); let w = null; try { w = JSON.parse(localStorage.getItem('dzz-ely-wallets') || '[]').find((x) => x.address.toLowerCase() === String(c.creator || '').toLowerCase()) || JSON.parse(localStorage.getItem('dzz-elysium') || 'null') } catch {}
@@ -2926,7 +2933,12 @@ summary(); stats()
         }
       }
       label('Reading…'); const M = fl ? await floatL() : await meteora(), v = await M.feesOf(fl ? c.mint : c.pool, who)
-      if (!fl && !v.yours) { say(`This wallet is not the creator of ${c.symbol}.`, true); label('Claim'); b.disabled = false; return }
+      if (!fl && !v.yours) {
+        // name the exact wallet: the pool records its creator (bytes 104-136)
+        let dev = c.dev
+        if (!dev && c.pool) try { const r = await (await fetch('/api/h/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [c.pool, { encoding: 'base64', dataSlice: { offset: 104, length: 32 } }] }) })).json(); const d = r?.result?.value?.data?.[0]; if (d) dev = b58(Array.from(atob(d), (ch) => ch.charCodeAt(0))) } catch {}
+        say(`${c.symbol}'s fees belong to the wallet that launched it${dev ? ', ' + short(dev) : ''}, and your wallet app is connected as ${short(who)}. Switch to ${dev ? short(dev) : 'that account'} in your wallet app (Phantom: tap the account name at the top), then press Claim again.`, true); label('Claim'); b.disabled = false; return
+      }
       if (!(v.sol > 0)) { say(`Nothing to claim on ${c.symbol} yet.`); label('Nothing yet'); setTimeout(() => { label('Claim'); b.disabled = false }, 2500); return }
       label(pw ? 'Claiming…' : 'Approve…'); say(pw ? `Claiming ${v.sol.toFixed(4)} ${v.unit} with the coin's private launch wallet. No approval needed.` : `Approve the claim of ${v.sol.toFixed(4)} ${v.unit} in your wallet.${fl && !v.yours ? ` It goes to the coin's fee wallet, ${short(v.receiver)}.` : ''}`)
       const amt = `${v.sol.toFixed(4)} ${v.unit}`
@@ -2942,7 +2954,7 @@ summary(); stats()
       S.click(); balance()
       claimedAt.set(c.pool || c.mint, Date.now())   // the fee index lags a few seconds: hold this row at 0 until it catches up
       logClaims([sig])
-    } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
+    } catch (x) { console.error('[dzz claim]', c.symbol, x); const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : `${c.symbol}: ${m.slice(0, 220)}`, !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
   $('claimRows').addEventListener('click', (e) => { const k = e.target.closest('button[data-ca]'); if (k) { copyCa(k); return } const b = e.target.closest('button[data-i]'); if (b) claim(b) })
   // Claim all: every Meteora coin with fees waiting, packed several to a transaction. Your connected wallet pays the network fee
