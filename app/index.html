@@ -193,6 +193,9 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .crow .amt { text-align: right; } .crow .amt .solv { font-size: 17px; } .crow .amt small { display: block; font: 400 11.5px var(--mono); color: var(--t3); margin-top: 5px; white-space: nowrap; }
 .crow .btn { min-width: 108px; } .crow .btn.acc[disabled] { opacity: .5; }
 .crow .who { font: 400 11.5px var(--mono); color: var(--t3); }
+.crow .cas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.ca.cak { height: 26px; padding: 0 3px 0 9px; gap: 8px; font-size: 11.5px; }
+.ca.cak span { height: 20px; font-size: 10.5px; padding: 0 7px; }
 .wl-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .wl-tabs { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--s1); }
 .wl-tabs button { border: 0; background: none; color: var(--t3); font: 500 12px var(--ui); padding: 5px 10px; border-radius: 6px; cursor: pointer; }
@@ -2750,23 +2753,27 @@ summary(); stats()
   $('claimSort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; sortBy = b.dataset.s; try { localStorage.setItem(SK, sortBy) } catch {} draw() })
   $('claimHide').addEventListener('change', () => { hideEmpty = $('claimHide').checked; try { localStorage.setItem(HK, hideEmpty ? '1' : '0') } catch {} draw() })
   function draw() {
+    // every coin's contract address, one click to copy (a pump.fun wallet row lists each of its coins)
+    const caOf = (x) => x?.mint || x?.token || x?.ca || ''
+    const chip = (m, label) => m ? `<button class="ca cak" type="button" data-ca="${esc(m)}" title="${esc(m)}"><code>${label ? esc(label) + ' · ' : ''}${esc(m.slice(0, 4))}…${esc(m.slice(-4))}</code><span>Copy CA</span></button>` : ''
+    const cas = (c) => { const list = c.coins?.length > 1 ? c.coins : [c.coins?.[0] || c], out = list.map((x) => chip(caOf(x), list.length > 1 ? '$' + (x.symbol || '') : '')).join(''); return out ? `<div class="cas">${out}</div>` : '' }
     sortUi(); const rows = view()
     $('claimRows').innerHTML = rows.length ? rows.map(({ c, i }) => {
       const w = c.fee?.waiting, F = window.DzzFig, born = c.fee?.born || c.at, lastC = (c.fee?.claims || []).find((k) => k.at)
       if (c.venue === 'ely') { const none = c.waiting != null && !(c.waiting > 0)
-        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who"><img class="vlogo" src="/assets/venues/elysium.svg" alt=""> Elysium · ${c.splitter ? 'fee split: paid out to every wallet in it' : 'claim with ' + short(c.creator)}</span></div></div>
+        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who"><img class="vlogo" src="/assets/venues/elysium.svg" alt=""> Elysium · ${c.splitter ? 'fee split: paid out to every wallet in it' : 'claim with ' + short(c.creator)}</span>${cas(c)}</div></div>
         <div class="amt"><span class="solv">${c.waiting == null ? '—' : c.waiting.toLocaleString('en-US', { maximumFractionDigits: 4 }) + ' ' + (c.pair || 'HYPE')}</span><small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">${c.splitter ? 'Pay out' : 'Claim'}</button>`}</div>`
       }
       if (c.venue === 'pumpsol') { const v = c.v, none = !((c.split ? v.split?.can && v.split.waiting : v.vault) > 0), n = c.coins.length
         const title = n > 1 ? `${n} pump.fun coins <small>${c.coins.slice(0, 4).map((x) => '$' + esc(x.symbol)).join(' ')}${n > 4 ? ' …' : ''}</small>` : `${esc(c.name)} <small>$${esc(c.symbol)}</small>`
         const sub = c.split ? (v.split?.can ? 'fee split: shared out to every wallet in the split' : `fee split: pump.fun shares it out from ${(v.split?.min || 0).toFixed(4)} SOL`) : 'one claim collects every coin from this wallet'
-        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${title}</b><span class="who">pump.fun · paired with SOL · from ${short(c.dev)} · ${sub}</span></div></div>
+        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${title}</b><span class="who">pump.fun · paired with SOL · from ${short(c.dev)} · ${sub}</span>${cas(c)}</div></div>
         <div class="amt">${window.DzzFig.sol(c.split ? (v.split?.waiting || 0) : v.vault)}<small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
       if (c.venue === 'pumpq') { const q = c.q, none = !(q.waiting > 0)
-        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">pump.fun · paired with ${esc(q.unit)} · from ${short(c.dev)}</span></div></div>
+        return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">pump.fun · paired with ${esc(q.unit)} · from ${short(c.dev)}</span>${cas(c)}</div></div>
         <div class="amt"><span class="solv">${q.waiting.toLocaleString('en-US', { maximumFractionDigits: q.waiting < 10 ? 4 : 0 })} ${esc(q.unit)}</span><small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
       const amt = w == null ? '<span class="solv none">—</span>' : F.sol(w)
-      return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">from ${short(c.dev)}${born ? ` · launched ${F.date(born)} ${F.time(born).slice(0, 5)}` : ''}${lastC ? ` · last claim ${F.ago(lastC.at)}` : ''}</span></div></div>
+      return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">from ${short(c.dev)}${born ? ` · launched ${F.date(born)} ${F.time(born).slice(0, 5)}` : ''}${lastC ? ` · last claim ${F.ago(lastC.at)}` : ''}</span>${cas(c)}</div></div>
         <div class="amt">${amt}<small>${w == null ? 'fees in its token' : 'waiting'}${c.fee?.claimed ? ` · ${F.text(c.fee.claimed)} collected` : ''}</small></div>${w === 0 ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>`
     }).join('') : list.length && hideEmpty ? '<div class="lempty">Nothing is waiting on any of your coins right now. Untick Hide empty to see them all.</div>' : '<div class="lempty">No coins with fees to claim found for this browser or your account. Paste a contract address below.</div>'
   }
@@ -2853,7 +2860,7 @@ summary(); stats()
       logClaims([sig])
     } catch (x) { const m = String(x?.message || x); say(/reject/i.test(m) ? 'Cancelled in the wallet. Nothing was sent.' : m.slice(0, 220), !/reject/i.test(m)); label('Claim'); b.disabled = false }
   }
-  $('claimRows').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) claim(b) })
+  $('claimRows').addEventListener('click', (e) => { const k = e.target.closest('button[data-ca]'); if (k) { copyCa(k); return } const b = e.target.closest('button[data-i]'); if (b) claim(b) })
   // Claim all: every Meteora coin with fees waiting, packed several to a transaction. Your connected wallet pays the network fee
   // once per transaction and receives the fees straight away (one approval for all of them); a private launch wallet in this
   // browser only signs as its coin's creator, and its own leftover SOL comes along. No coin is claimed on its own, so small
