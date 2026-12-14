@@ -218,6 +218,20 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 .wn input { width: 100%; height: 26px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line2); background: var(--s1); color: var(--ink); font: 500 13px var(--ui); outline: none; }
 .wa { display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--mono); color: var(--t2); cursor: pointer; min-width: 0; } .wa:hover { color: var(--ink); }
 .wb { text-align: right; font: 500 12.5px var(--mono); color: var(--ink); white-space: nowrap; } .wb small { color: var(--t3); font-weight: 400; margin-left: 3px; } .wb.zero { color: var(--t3); }
+.wl.keys > .wl-h { display: none; }
+.kr-h, .kr { display: grid; grid-template-columns: minmax(170px, 1.3fr) minmax(150px, 1fr) minmax(130px, .9fr) 96px 110px 76px; align-items: center; gap: 12px; padding: 0 12px; }
+.kr-h { height: 32px; font: 500 11px var(--ui); color: var(--t3); text-transform: uppercase; letter-spacing: .06em; background: var(--s1); border-bottom: 1px solid var(--line); }
+.kr-h span:nth-child(4), .kr-h span:nth-child(5) { text-align: right; }
+.kr { min-height: 58px; padding-top: 9px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.kr .kc { display: flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; color: inherit; }
+.kr .kc img.ci, .kr .kc .ph { width: 30px; height: 30px; border-radius: 8px; flex: none; object-fit: cover; background: var(--s2); display: grid; place-items: center; font: 600 13px var(--ui); color: var(--t2); }
+.kr .kc b { display: block; font: 500 13.5px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kr .kc small { display: flex; align-items: center; gap: 6px; font: 400 11.5px var(--mono); color: var(--t3); margin-top: 2px; white-space: nowrap; }
+.kr .kw { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .kr .kw .wa { font-size: 12px; } .kr .kw em { font: 400 11px var(--ui); color: var(--t3); font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kr .kn { text-align: right; font: 400 12.5px var(--mono); color: var(--t2); } .kr .kn small { display: block; font-size: 10.5px; color: var(--t3); margin-top: 2px; } .kr .kn.zero { color: var(--t4); } .kr .kn.ok { color: var(--ok, #3ddc97); }
+.kr .kx { display: flex; justify-content: flex-end; gap: 6px; }
+.wl-note { font: 400 12px var(--ui); color: var(--t3); padding: 10px 12px; border-top: 1px solid var(--line); background: var(--s1); }
+@media (max-width: 860px) { .kr-h { display: none; } .kr { grid-template-columns: 1fr auto; row-gap: 6px; } .kr .kw, .kr .kn.wt { display: none; } }
 .wst { font: 500 10.5px var(--mono); padding: 2px 7px; border-radius: 99px; justify-self: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 88px; }
 .wst.fresh { background: color-mix(in srgb, var(--ok, #3ddc97) 14%, transparent); color: var(--ok, #3ddc97); } .wst.used { background: color-mix(in srgb, var(--t3) 16%, transparent); color: var(--t2); }
 .wx { display: flex; gap: 2px; justify-content: flex-end; }
@@ -666,7 +680,7 @@ body.pc-on { overflow: hidden; }
       <div class="vh"><div><h2>Wallets</h2><p>Launch wallets kept in this browser. Fund from Phantom, publicly or privately.</p></div></div>
       <div class="card" style="padding:16px">
         <div class="wl-top">
-          <div class="wl-tabs" id="wTabs"><button data-t="all" class="on">All<i id="wcAll"></i></button><button data-t="sol"><img src="/assets/chains/sol.png" alt="">Solana<i id="wcSol"></i></button><button data-t="ely"><img src="/assets/chains/ely.png" alt="">Elysium<i id="wcEly"></i></button><button data-t="arch"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>Archived<i id="wcArch"></i></button></div>
+          <div class="wl-tabs" id="wTabs"><button data-t="all" class="on">All<i id="wcAll"></i></button><button data-t="sol"><img src="/assets/chains/sol.png" alt="">Solana<i id="wcSol"></i></button><button data-t="ely"><img src="/assets/chains/ely.png" alt="">Elysium<i id="wcEly"></i></button><button data-t="keys"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>Launch keys<i id="wcKeys"></i></button><button data-t="arch"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>Archived<i id="wcArch"></i></button></div>
           <div class="wl-new"><button class="btn" id="wNewSol" type="button" data-tip="New Solana wallet" aria-label="New Solana wallet"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><img src="/assets/chains/sol.png" alt=""></button><button class="btn" id="wNewEly" type="button" data-tip="New Elysium wallet" aria-label="New Elysium wallet"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg><img src="/assets/chains/ely.png" alt=""></button></div>
           <div class="wl-tot" id="wTot"></div>
         </div>
@@ -1573,8 +1587,39 @@ window.DzzWalletsPage = (() => {
     $('navWallets').textContent = live.length || ''
     const tot = (c) => live.filter((r) => r.chain === c).reduce((v, r) => v + (bal[r.a] || 0), 0)
     $('wTot').innerHTML = `<span title="Solana wallets"><img src="/assets/chains/sol.png" alt=""><b>${tot('sol').toFixed(4)}</b> SOL</span><span title="Elysium wallets"><img src="/assets/chains/ely.png" alt=""><b>${tot('ely').toFixed(4)}</b> HYPE</span><span>${live.filter((r) => !r.used).length} fresh</span>`
+    const keys = keyList(); $('wcKeys').textContent = keys.length || ''
+    $('wList').classList.toggle('keys', tab === 'keys')
+    if (tab === 'keys') { $('wRows').innerHTML = keyRows(keys); return }
     $('wRows').innerHTML = shown.length ? shown.map(row).join('') : `<div class="wl-e">${tab === 'arch' ? 'Nothing archived.' : 'No wallets yet. Press New Solana or New Elysium: the key is copied as it is made.'}</div>`
   }
+  // ---- Launch keys: every wallet in this browser that launched a coin (archived ones too), newest first, next to the coin it launched,
+  // so a key can be exported without opening the launch form. Only wallets dzz made or imported are here: a coin launched straight
+  // from Phantom has its key in Phantom.
+  const keyList = () => cache.filter((r) => !r.bridge && (r.mint || r.used))
+  function keyRows(list) {
+    if (!list.length) return `<div class="wl-e">No launch wallets in this browser yet. A wallet shows up here once it launches a coin.</div>`
+    const head = `<div class="kr-h"><span>Coin</span><span>CA</span><span>Launch wallet</span><span>Balance</span><span>Fees waiting</span><span></span></div>`
+    return head + list.map((r) => {
+      const k = r.mint && window.DzzCoinOf?.(r.mint), c = k?.c, x = k?.x || {}, unit = r.chain === 'sol' ? 'SOL' : 'HYPE', b = bal[r.a]
+      const sym = c?.symbol || '', name = c?.name || (r.mint ? 'Coin ' + shortA(r.mint) : 'No coin recorded')
+      const pic = c?.image ? `<img class="ci" src="${esc(c.image)}" alt="" loading="lazy">` : `<span class="ph">${esc((sym || name || '?')[0])}</span>`
+      const venue = c ? (c.venue || 'pump') : r.chain === 'ely' ? 'elysium' : '', when = r.w.at && window.DzzFig ? window.DzzFig.date(r.w.at) : ''
+      const url = r.mint && r.chain === 'sol' ? (venue === 'pump' ? 'https://pump.fun/coin/' : 'https://jup.ag/tokens/') + r.mint : ''
+      const wait = x.waiting, waitTxt = wait == null ? '—' : wait > 0 ? (wait / 1e9).toFixed(4) : '0'
+      const ca = r.mint ? `<div class="cas"><button class="ca cak" type="button" data-ca="${esc(r.mint)}" title="${esc(r.mint)}"><code>${esc(r.mint.slice(0, 4))}…${esc(r.mint.slice(-4))}</code><span>Copy CA</span></button></div>` : '<span class="kn zero" style="text-align:left">—</span>'
+      const tag = url ? `a href="${esc(url)}" target="_blank" rel="noopener"` : 'div', end = url ? 'a' : 'div'
+      const vname = venue === 'pump' ? 'pump.fun' : venue ? venue[0].toUpperCase() + venue.slice(1) : ''
+      return `<div class="kr" data-a="${r.a}">
+        <${tag} class="kc">${pic}<div style="min-width:0"><b>${esc(name)}</b><small>${[sym ? '$' + esc(sym) : '', esc(vname), esc(when)].filter(Boolean).join(' · ')}</small></div></${end}>
+        ${ca}
+        <div class="kw"><span class="wa" data-w="addr" title="Copy address">${r.chain === 'sol' ? shortA(r.a) : r.a.slice(0, 6) + '…' + r.a.slice(-4)}${I.copy}</span><em>${esc(nameOf(r))}${r.arch ? ' · archived' : ''}</em></div>
+        <span class="kn${!b ? ' zero' : ''}">${fmt(b)}<small>${unit}</small></span>
+        <span class="kn wt${wait > 0 ? ' ok' : wait == null ? '' : ' zero'}">${waitTxt}${wait != null ? '<small>SOL</small>' : ''}</span>
+        <div class="kx"><button class="ib" data-w="key" data-tip="Copy private key">${I.key}</button><button class="ib" data-w="out" data-tip="Send everything out">${I.out}</button></div>
+      </div>`
+    }).join('') + `<div class="wl-note">Paste a key into Phantom (Add account, Import private key) to see or claim that coin from Phantom. Keys stay in this browser.</div>`
+  }
+  addEventListener('dzz-coins', () => { if (tab === 'keys') paint() })
   async function draw() { cache = all(); paint(); if (cache.length) { await balances(cache); paint() } }
   async function create(chain) {
     try {
@@ -1648,6 +1693,7 @@ window.DzzWalletsPage = (() => {
       try { msg('Sending…'); if (r.chain === 'sol') { const W = await walL(), x = await W.sweepSol({ secret: r.w.secretKey, to, rpc: st?.settings?.rpc }); msg('Sent ' + x.sol.toFixed(4) + ' SOL.') } else { const E = await elyL(); E.useKey(r.w.pk); const x = await E.send({ to, amount: 'all' }); msg('Sent ' + x.amount.toFixed(4) + ' HYPE.') } draw() } catch (e) { msg(String(e.message || e).slice(0, 200), true) }
     }
   }
+  $('wRows').addEventListener('click', (e) => { const k = e.target.closest('button[data-ca]'); if (k) { e.preventDefault(); copyCa(k) } })
   $('wRows').addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (!b) return; const a = b.closest('[data-a]')?.dataset.a || b.closest('[data-d]')?.dataset.d, r = a && find(a); if (!r) return; e.preventDefault(); act(r, b.dataset.w, b) })
   $('wRows').addEventListener('input', (e) => {
     const inp = e.target.closest('[data-w=amt]'); if (!inp || !open) return; open.amt = inp.value; const r = find(open.a), v = +inp.value
@@ -2487,6 +2533,7 @@ summary(); stats()
       let local = []; try { local = JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}
       const here = new Set(local), list = (l.coins || []).filter((c) => mine.has(c.dev) || here.has(c.mint) || c.private), fees = new Map((f.coins || []).map((x) => [x.mint, x]))
       D = { list, fees, px, ev: eventsOf(list, fees), reading: !!(f.reading || f.histReading), wallets: p.wallets.length }
+      window.DzzCoinOf = (m) => { const c = D.list.find((x) => x.mint === m); return c ? { c, x: D.fees.get(m) || {} } : null }; dispatchEvent(new Event('dzz-coins'))
       dzzPrivBackfill(l.coins || []); const loose = new Map(); for (const c of list) if (c.dev && !mine.has(c.dev) && !c.private) loose.set(c.dev, [...(loose.get(c.dev) || []), '$' + c.symbol])
       $('aLink').hidden = !loose.size
       if (loose.size) $('aLinkTxt').innerHTML = [...loose].map(([w, s]) => `${esc(s.join(', '))} from <code>${short(w)}</code>`).join(' · ') + '. They show here because they were launched in this browser. To see them on every device, switch your wallet app to that wallet and press Link wallet.'
