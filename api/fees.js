@@ -34,8 +34,9 @@ const sleep = (ms) => new Promise((f) => setTimeout(f, ms))
 const BUDGET = +process.env.FEES_BUDGET || 28000; let stopAt = Date.now() + BUDGET   // stop reading in time to save progress and answer
 
 // a null answer counts as a miss: public RPCs drop old transactions, so the next one may still have it
-async function rpc(method, params, rounds = 3) {
-  for (let round = 0; round < rounds && Date.now() < stopAt; round++) {
+// force: read even past the run's time budget (account reads are quick, and without them every coin would read as missing)
+async function rpc(method, params, rounds = 3, force = false) {
+  for (let round = 0; round < rounds && (force || Date.now() < stopAt); round++) {
     for (const url of /^get(Signatures|Transaction)/.test(method) ? HISTORY : RPCS) {
       try { const r = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(5000) })).json(); if (!r.error && r.result != null) return r.result } catch {}
     }
@@ -72,7 +73,7 @@ export function poolFees(d) {
 // an RPC reads at most 100 accounts a call: past that the whole call fails (113 private pools read as "could not read", 2026-12-14)
 async function manyAccounts(keys) {
   const out = []
-  for (let i = 0; i < keys.length; i += 100) out.push(...((await rpc('getMultipleAccounts', [keys.slice(i, i + 100), { encoding: 'base64' }]))?.value || keys.slice(i, i + 100).map(() => null)))
+  for (let i = 0; i < keys.length; i += 100) out.push(...((await rpc('getMultipleAccounts', [keys.slice(i, i + 100), { encoding: 'base64' }], 3, true))?.value || keys.slice(i, i + 100).map(() => null)))
   return out
 }
 async function meteoraRows(coins) {
@@ -383,7 +384,9 @@ async function readAll(budget) {
   const end = Date.now() + budget; stopAt = end - 10000   // the last 10 s are kept for history (launch costs, dev trades, claims)
   const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzdeploy.vercel.app/api/launched')).json()).coins || []
   const pcoins = (await load(PRIV_LIST))?.coins || []
-  const [pub, prv] = await Promise.all([rowsOf(coins, HIST_PUBLIC), pcoins.length ? rowsOf(pcoins, PRIV_HIST) : null])
+  const [pub, prv, prevPub, prevPrv] = await Promise.all([rowsOf(coins, HIST_PUBLIC), pcoins.length ? rowsOf(pcoins, PRIV_HIST) : null, load(SNAP), load(PRIV_SNAP)])
+  const keep = (rows, prev) => { const old = new Map((prev?.coins || []).map((r) => [r.mint, r])); return rows.map((r) => { const o = old.get(r.mint); return /^could not read/.test(r.note || '') && o && !/^could not read/.test(o.note || '') ? { ...o, stale: true } : r }) }
+  pub.rows = keep(pub.rows, prevPub); if (prv) prv.rows = keep(prv.rows, prevPrv)
   const snap = { coins: pub.rows, reading: pub.reading, histReading: pub.histReading, ...(pub.histError ? { histError: pub.histError } : {}), at: Date.now() }
   await save(SNAP, snap)
   // private launches: their own snapshot; each row keeps the account it counts for (never served in public)
