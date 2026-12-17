@@ -96,7 +96,8 @@ body { min-height: 100vh; background: radial-gradient(1200px 520px at 60% -180px
 .go:hover { background: color-mix(in srgb, var(--acc) 88%, white); } .go:active { transform: translateY(1px); }
 .go kbd { font: 500 11px var(--mono); padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,.14); }
 .go.stop { background: var(--s2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2); }
-.found { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+.found:empty { display: none; }
+.found { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
 .found:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--s1); cursor: pointer; transition: border-color .2s, background .2s; }
 .chip:hover { border-color: var(--line2); }
@@ -122,6 +123,24 @@ body { min-height: 100vh; background: radial-gradient(1200px 520px at 60% -180px
 .drop b { display: block; font-weight: 500; }
 .caimg { display: flex; gap: 8px; margin-top: -4px; } .caimg .in { flex: 1; min-width: 0; } .caimg .btn { white-space: nowrap; } .drop small { color: var(--t3); font-size: 12.5px; }
 .row2 { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+/* denser launch form (2026-12-17): picture beside the fields, market options two to a row where they fit */
+.cointop { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.cointop .drop { grid-template-columns: 1fr; grid-template-rows: 1fr auto; justify-items: center; align-content: center; text-align: center; gap: 10px; padding: 12px; }
+.cointop .drop .pv { width: 100%; height: auto; aspect-ratio: 1; max-width: 112px; }
+.cointop .drop small { font-size: 11.5px; }
+.cointop .drop .pvx { padding: 4px 10px; font-size: 12px; }
+.cointop textarea.in { min-height: 58px; }
+.caimg { margin-top: 0; }
+.mflow { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-start; }
+.mflow > * { flex: 1 1 calc(50% - 14px); }
+.mflow > .wide, .mflow > :has(.tp:not([hidden])), .mflow > :has(#manyRow:not([hidden])), .mflow > :has(#privBox:not([hidden])) { flex-basis: 100%; }
+.mflow .row2 .hint { padding-top: 0 !important; flex: 1 1 100% !important; }
+.mflow > .wide:has(#splits:empty) { flex-basis: calc(50% - 14px); }
+.mflow .row2 { gap: 8px; }
+.mflow .hint { max-width: 62ch; }
+.mflow .seg { flex-wrap: nowrap; overflow: visible; } .mflow .seg button { white-space: nowrap; }
+@media (max-width: 640px) { .mflow .seg { overflow-x: auto; } .mflow > * { flex-basis: 100%; min-width: 0; } }
+@media (max-width: 640px) { .cointop { grid-template-columns: 1fr; } .cointop .drop { grid-template-columns: 84px 1fr; grid-template-rows: none; text-align: left; justify-items: start; } .cointop .drop .pv { width: 84px; } }
 .tp { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); }
 .tp .tbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .tp .tbar .in { flex: 1; min-width: 180px; }
 .tp .tlist { max-height: 264px; overflow: auto; display: grid; gap: 2px; margin: 0 -4px; padding: 0 4px; }
@@ -256,7 +275,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--t4); }
 
 /* profile card: banner + icon */
 .phero { position: relative; border: 1px solid var(--line); border-radius: var(--r3); background: var(--card); overflow: hidden; margin-bottom: 18px; box-shadow: var(--card-shadow); }
-.pbanner { position: relative; height: 150px; background: linear-gradient(120deg, #0b1020, #1e3a8a 60%, #3b82f6); background-size: cover; background-position: center; }
+.pbanner { position: relative; height: 104px; background: linear-gradient(120deg, #0b1020, #1e3a8a 60%, #3b82f6); background-size: cover; background-position: center; }
 .pbanner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,.35)); pointer-events: none; }
 .pedit { position: absolute; right: 14px; top: 14px; z-index: 1; background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .pbody { position: relative; display: flex; align-items: flex-end; gap: 20px; padding: 0 24px 24px; flex-wrap: wrap; }
@@ -405,7 +424,7 @@ button.pav.editable:hover::after { opacity: 1; }
 .calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, .95fr); gap: 4px; }
 .calgrid .h { font: 500 10.5px var(--mono); color: var(--t3); letter-spacing: .06em; text-transform: uppercase; padding: 0 2px 6px; }
 .calgrid .h.wk { text-align: right; }
-.cday { all: unset; box-sizing: border-box; position: relative; min-height: 66px; border-radius: 9px; padding: 7px 8px; display: flex; flex-direction: column; justify-content: space-between; background: var(--s1); border: 1px solid transparent; cursor: pointer; transition: border-color .2s, transform .15s; overflow: hidden; }
+.cday { all: unset; box-sizing: border-box; position: relative; min-height: 56px; border-radius: 9px; padding: 7px 8px; display: flex; flex-direction: column; justify-content: space-between; background: var(--s1); border: 1px solid transparent; cursor: pointer; transition: border-color .2s, transform .15s; overflow: hidden; }
 .cday:hover { border-color: var(--line2); }
 .cday.out { background: none; cursor: default; } .cday.out .d { color: var(--t4); }
 .cday.today .d { color: var(--acc); font-weight: 600; }
@@ -576,17 +595,15 @@ body.pc-on { overflow: hidden; }
           <div class="card">
             <div class="card-h"><span class="step">02</span><h3>The coin</h3></div>
             <div class="grid">
-              <label class="drop" id="drop" for="file"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>optional · drop or choose · square, 512 px</small></span><button type="button" class="pvx" id="pvX" hidden>Remove</button><input type="file" id="file" accept="image/*" hidden></label>
+              <div class="cointop"><label class="drop" id="drop" for="file"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>drop or choose</small></span><button type="button" class="pvx" id="pvX" hidden>Remove</button><input type="file" id="file" accept="image/*" hidden></label><div class="grid"><div class="grid g2"><label class="fl">Name<input class="in" id="name" maxlength="32" placeholder="Coin name"></label><label class="fl">Ticker<input class="in mono" id="sym" maxlength="10" placeholder="TICKER"></label></div><label class="fl">Description<textarea class="in" id="desc" maxlength="600" placeholder="One or two lines" rows="2"></textarea></label></div></div>
               <div class="caimg"><input class="in mono" id="caImg" placeholder="Or paste a CA to use its picture" spellcheck="false" autocomplete="off"><button type="button" class="btn ghost" id="caImgGo">Use picture</button></div>
-              <div class="grid g2"><label class="fl">Name<input class="in" id="name" maxlength="32" placeholder="Coin name"></label><label class="fl">Ticker<input class="in mono" id="sym" maxlength="10" placeholder="TICKER"></label></div>
-              <label class="fl">Description<textarea class="in" id="desc" maxlength="600" placeholder="One or two lines"></textarea></label>
               <div class="grid g3"><label class="fl">X<input class="in" id="x" placeholder="x.com/…"></label><label class="fl">Website<input class="in" id="web" placeholder="https://…"></label><label class="fl">Telegram<input class="in" id="tg" placeholder="t.me/…"></label></div>
             </div>
           </div>
 
           <div class="card">
             <div class="card-h"><span class="step">03</span><h3>The market</h3></div>
-            <div class="grid" style="gap:20px">
+            <div class="mflow">
               <div class="fl" id="venueRow" hidden>Launch on<div class="seg" id="venue" style="justify-self:start"><span class="thumb"></span><button data-v="pump" class="on vbtn" title="pump.fun" aria-label="pump.fun"><img class="vlogo" src="/assets/venues/pump.png" alt="pump.fun"></button><button data-v="meteora" class="vbtn" title="Meteora" aria-label="Meteora"><img class="vlogo" src="/assets/venues/meteora.svg" alt="Meteora"></button><button data-v="float" class="vbtn" title="Float" aria-label="Float"><img class="vlogo" src="/assets/venues/float.png" alt="Float"></button><button data-v="elysium" class="vbtn" title="Elysium (Montra)" aria-label="Elysium"><img class="vlogo" src="/assets/venues/elysium.svg" alt="Elysium"></button><button data-v="etchy" class="vbtn" title="Etchy (Bitcoin Runes)" aria-label="Etchy"><img class="vlogo" src="/assets/venues/etchy.png" alt="Etchy" style="border-radius:6px"></button></div></div>
               <div class="fl" data-only="pump">Paired with<div class="seg" id="pair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TOKEN">Any token</button><button data-v="COIN">A pump.fun coin</button></div>
                 <input class="in mono" id="qc" placeholder="that coin's CA" spellcheck="false" hidden>
@@ -613,7 +630,7 @@ body.pc-on { overflow: hidden; }
               <div class="fl" data-only="float" hidden>Trading fee<p class="hint">2.5% on every trade, Float's top tier. Float splits it: 5% to the creator, 15% to holders, 35% to traders, 35% buys and burns FLOAT, 10% to Float.</p></div>
               <div class="fl" data-only="elysium" hidden>Trading fee<div class="seg" id="efee" style="justify-self:start"><span class="thumb"></span><button data-v="1" class="on">1%</button><button data-v="2">2%</button><button data-v="3">3%</button><button data-v="5">5%</button></div><p class="hint" id="efeeNote"></p></div>
               <div class="fl" data-only="elysium" hidden>Paired with<div class="seg" id="epair" style="justify-self:start"><span class="thumb"></span><button data-v="HYPE" class="on">HYPE</button><button data-v="KNTQ">KNTQ</button><button data-v="MONTRA">MONTRA</button></div><p class="hint" id="epairNote"></p></div>
-              <div class="fl" data-only="elysium" hidden>Launch wallet
+              <div class="fl wide" data-only="elysium" hidden>Launch wallet
                 <p class="hint" id="eWhy"></p>
                 <div class="hint">Wallet <code id="eAddr">–</code> holds <b id="eBal">–</b> HYPE</div>
                 <div class="row2" id="eFundRow" style="gap:8px;align-items:center;flex-wrap:wrap"><input class="in mono" id="eAmt" type="number" min="0" step="0.01" placeholder="SOL" style="width:130px"><button class="ghost" id="eFund" style="font-weight:600">Fund with Phantom</button><span class="hint" id="eQuote"></span></div>
@@ -623,7 +640,7 @@ body.pc-on { overflow: hidden; }
               <div class="fl" data-only="etchy" hidden>Paired with<select class="in" id="xpair" style="max-width:320px"><option value="">WBTC (default)</option></select></div>
               <div class="fl" data-only="etchy" hidden id="xtierRow">Trading fee<div class="seg" id="xtier" style="justify-self:start"><span class="thumb"></span><button data-v="" class="on">Standard</button><button data-v="PCT3">3%</button></div></div>
               <div class="fl" data-only="etchy" hidden>Fees go to<div class="seg" id="xmode" style="justify-self:start"><span class="thumb"></span><button data-v="CREATOR" class="on">You</button><button data-v="HOLDERS">Holders</button><button data-v="ROUTED">Chosen wallets</button></div><p class="hint" id="xmodeNote"></p></div>
-              <div class="fl" data-only="etchy" hidden id="xroutesRow">Fee wallets<textarea class="in mono" id="xroutes" rows="3" placeholder="one per line: address or github:username or bc1… address, then %&#10;e.g. 9r9K…Bn3S 70&#10;github:someone 30" style="resize:vertical"></textarea><p class="hint" id="xroutesNote">1 to 10 wallets, shares adding up to 100%.</p></div>
+              <div class="fl wide" data-only="etchy" hidden id="xroutesRow">Fee wallets<textarea class="in mono" id="xroutes" rows="3" placeholder="one per line: address or github:username or bc1… address, then %&#10;e.g. 9r9K…Bn3S 70&#10;github:someone 30" style="resize:vertical"></textarea><p class="hint" id="xroutesNote">1 to 10 wallets, shares adding up to 100%.</p></div>
               <div class="fl" data-only="etchy" hidden>Rune name <span class="hint">optional · A–Z, words joined with • · leave empty and Bitcoin picks one</span><input class="in mono" id="xrune" placeholder="e.g. MICRO•LAURA" maxlength="40" style="max-width:320px;text-transform:uppercase"><p class="hint" id="xruneNote"></p></div>
               <div class="fl" data-only="etchy" hidden>On Etchy<div class="hint" id="xest" style="line-height:1.7">reading Etchy…</div></div>
               <div class="fl" id="fromRow">Launch from<select class="in" id="fromSel" style="max-width:460px"></select><p class="hint" id="fromNote"></p></div>
@@ -631,7 +648,7 @@ body.pc-on { overflow: hidden; }
                 <label class="fl" style="width:180px"><span>Dev buy, <span id="unit">SOL</span></span><input class="in mono" id="buy" type="number" min="0" step="0.01" value="0"></label>
                 <p class="hint" id="buyNote" style="flex:1;min-width:200px;padding-top:26px">0 means no dev buy. On a token pair the buy is paid in SOL in the same approval.</p>
               </div>
-              <div class="fl">Fee split <span class="hint" id="splitNote">optional · written on chain at launch · the rest is yours</span>
+              <div class="fl wide">Fee split <span class="hint" id="splitNote">optional · written on chain at launch · the rest is yours</span>
                 <div id="splits" class="grid" style="gap:8px"></div>
                 <button class="ghost" id="addSplit" style="justify-self:start">+ add a wallet</button></div>
             </div>
@@ -3085,6 +3102,7 @@ summary(); stats()
 })()
 </script>
 <script src="/assets/statusbar.js"></script>
+<script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
