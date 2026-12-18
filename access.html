@@ -21,6 +21,11 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
 .enter { margin-top: 10px; width: 100%; height: 44px; border-radius: 9px; border: 0; background: var(--ink); color: var(--bg); font: 600 14px var(--ui); cursor: pointer; }
 .enter:disabled { opacity: .5; cursor: default; }
 .msg { min-height: 20px; margin: 16px 0 0; font-size: 13px; color: var(--t2); } .msg.err { color: var(--bad); }
+.local { margin-top: 26px; padding: 16px; border: 1px solid var(--line2); border-radius: 12px; background: color-mix(in srgb, var(--bg) 78%, #15161a); text-align: left; }
+.local b { display: block; font: 500 14px var(--ui); color: var(--ink); letter-spacing: -.01em; } .local span { display: block; margin-top: 4px; font-size: 13px; color: var(--t2); line-height: 1.45; }
+.local a { margin-top: 13px; height: 44px; border-radius: 9px; border: 1px solid var(--line2); background: color-mix(in srgb, var(--bg) 70%, #1a1b1f); color: var(--ink); display: flex; align-items: center; justify-content: center; gap: 10px; font: 500 14px var(--ui); text-decoration: none; transition: border-color .2s; }
+.local a:hover { border-color: rgba(255,255,255,.22); } .local a svg { width: 16px; height: 16px; transform: rotate(90deg); } .local a em { font: 400 11px var(--mono); font-style: normal; color: var(--t3); }
+.local p { margin: 10px 0 0; font: 400 11.5px/1.5 var(--mono); color: var(--t3); }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -36,6 +41,11 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
   <input class="code" id="code" placeholder="DZZ-XXXX-XXXX" spellcheck="false" autocapitalize="characters" autofocus>
   <button class="enter" id="go">Enter</button>
   <p class="msg" id="msg" role="status"></p>
+  <div class="local">
+    <b>No code, can't sign in, or got logged out?</b><span>Download dzz for PC and launch from your own computer. No account, no limits.</span>
+    <a href="/download/dzz.zip" download="dzz.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="/assets/icons.svg#arrow"/></svg>Download dzz for PC<em>Windows</em></a>
+    <p>Needs Node.js 20+. Unzip it, double-click Start dzz.</p>
+  </div>
 </form>
 <script src="/assets/bg.js"></script>
 <script>
