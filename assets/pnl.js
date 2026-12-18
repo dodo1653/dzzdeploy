@@ -7,8 +7,8 @@ window.DzzPnl = (() => {
   const $ = (id) => document.getElementById(id), W = 1200, H = 675, PREVIEW_K = 1.6, PNG_K = 2
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const toast = (t) => (window.dzzToast ? window.dzzToast(t) : console.log(t))
-  const KEY = 'dzz.pnl.v3'
-  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#6fdc9c', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
+  const KEY = 'dzz.pnl.v4'
+  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
@@ -40,6 +40,14 @@ window.DzzPnl = (() => {
     return { net, inn, out, launches: inside.filter((e) => e.kind === 'launch').length, claims: inside.filter((e) => e.kind !== 'launch').length, n: inside.length, pts, label, range }
   }
   // ---------------------------------------------------------------- drawing
+  // Solana's logomark (viewBox 24 x 20) in its own purple-to-green gradient
+  const SOLM = ['M3.9 14.6c.15-.15.35-.23.55-.23h18.9c.35 0 .52.42.28.67l-3.73 3.73c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M3.9.73C4.06.58 4.26.5 4.45.5h18.9c.35 0 .52.42.28.67L19.9 4.9c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M20.1 7.62c-.15-.15-.35-.23-.55-.23H.65c-.35 0-.52.42-.28.67l3.73 3.73c.15.15.35.23.55.23h18.9c.35 0 .52-.42.28-.67z'].map((d) => new Path2D(d))
+  function solMark(g, x, base, h, ink) {   // drawn sitting on the text baseline, h tall; returns its width
+    const k = h / 20; g.save(); g.translate(x, base - h); g.scale(k, k)
+    if (ink) g.fillStyle = ink
+    else { const gr = g.createLinearGradient(0, 20, 24, 0); gr.addColorStop(0, '#9945FF'); gr.addColorStop(.55, '#5497D5'); gr.addColorStop(1, '#14F195'); g.fillStyle = gr }
+    for (const p of SOLM) g.fill(p); g.restore(); return 24 * k
+  }
   const DZZ = new Path2D('M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z')
   function cover(g, src, w, h, zoom = 1) {
     const sw = src?.videoWidth || src?.naturalWidth || src?.width, sh = src?.videoHeight || src?.naturalHeight || src?.height; if (!sw || !sh) return
@@ -58,7 +66,7 @@ window.DzzPnl = (() => {
     const sg = sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
     if (usd) return sg + '$' + a.toLocaleString('en-US', { minimumFractionDigits: a >= 10000 ? 0 : 2, maximumFractionDigits: a >= 10000 ? 0 : 2 })
     const d = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : a ? 5 : 3
-    return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d }) + ' SOL'
+    return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d })
   }
   function render(cv, k, now = performance.now()) {
     const f = figures()
@@ -67,7 +75,9 @@ window.DzzPnl = (() => {
     // background
     g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, W, H)
     if (bg?.kind === 'drawn') {
-      if (bg.id === 'glow') { const r = g.createRadialGradient(W * .82, H * .18, 0, W * .82, H * .18, W * .8); r.addColorStop(0, hex(tone, .33)); r.addColorStop(.45, hex(tone, .08)); r.addColorStop(1, hex(tone, 0)); g.fillStyle = r; g.fillRect(0, 0, W, H) }
+      if (bg.id === 'glow') {   // Solana's purple and green, low and soft
+        const a = g.createRadialGradient(W * .92, H * .05, 0, W * .92, H * .05, W * .62); a.addColorStop(0, 'rgba(153,69,255,.34)'); a.addColorStop(1, 'rgba(153,69,255,0)'); g.fillStyle = a; g.fillRect(0, 0, W, H)
+        const b = g.createRadialGradient(W * .72, H * 1.05, 0, W * .72, H * 1.05, W * .6); b.addColorStop(0, 'rgba(20,241,149,.24)'); b.addColorStop(1, 'rgba(20,241,149,0)'); g.fillStyle = b; g.fillRect(0, 0, W, H) }
       else { g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 1; for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() } for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke() } }
     } else {
       const src = frameOf(now)
@@ -88,19 +98,22 @@ window.DzzPnl = (() => {
     // the number
     y = 330
     const num = f.n ? fig(f.net, { sign: true }) : fig(0, { sign: true })
-    g.font = font(wt, 118); let nw = g.measureText(num).width
-    if (nw > W - X * 2) { const s = (W - X * 2) / nw; g.font = font(wt, Math.floor(118 * s)); nw = g.measureText(num).width }
-    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(X - 18, y - 104, nw + 36, 128, 16); g.fill(); g.fillStyle = '#0a0b0e' } else g.fillStyle = tone
-    g.fillText(num, X, y)
+    const sol = S.unit !== 'USD'
+    let fs = 118; g.font = font(wt, fs); let markW = sol ? fs * .62 + fs * .16 : 0, nw = markW + g.measureText(num).width
+    if (nw > W - X * 2) { fs = Math.floor(118 * (W - X * 2) / nw); g.font = font(wt, fs); markW = sol ? fs * .62 + fs * .16 : 0; nw = markW + g.measureText(num).width }
+    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(X - 18, y - fs * .88, nw + 36, fs * 1.08, 16); g.fill() }
+    if (sol) solMark(g, X, y, fs * .52, S.box ? '#0a0b0e' : null)
+    g.fillStyle = S.box ? '#0a0b0e' : tone; g.font = font(wt, fs); g.fillText(num, X + markW, y)
     const roi = f.out > 0 ? f.net / f.out * 100 : null
     g.fillStyle = tone; g.font = font(wt, 40)
     if (roi != null) g.fillText((roi > 0 ? '+' : roi < 0 ? '−' : '') + Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 2 }) + '%', X, y + 70)
     else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText('No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
     // stats
     g.fillStyle = S.text; y = 498
-    ;[['Collected', fig(f.inn)], ['Launch costs', fig(f.out)], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v], i) => {
-      const x = X + i * 250
+    ;[['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v, amt], i) => {
+      let x = X + i * 250
       g.font = font(500, 16, true); g.globalAlpha = .6; g.fillText(kk.toUpperCase(), x, y); g.globalAlpha = 1
+      if (amt && S.unit !== 'USD') x += solMark(g, x, y + 40, 16) + 9
       g.font = font(S.bold ? 600 : 500, 30); g.fillText(v, x, y + 40)
     })
     // who

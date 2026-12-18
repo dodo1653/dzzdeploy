@@ -520,7 +520,7 @@ body.pc-on { overflow: hidden; }
 .pq-bg { position: relative; padding: 0; border: 0; border-radius: 8px; overflow: hidden; aspect-ratio: 16 / 10; background: var(--s2); cursor: pointer; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .15s; }
 .pq-bg img, .pq-plain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .pq-plain.ink { background: #0a0b0e linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px) 0 0 / 10px 10px; }
-.pq-plain.glow { background: radial-gradient(circle at 80% 20%, rgba(111,220,156,.45), rgba(111,220,156,.06) 45%, #0a0b0e 75%); }
+.pq-plain.glow { background: radial-gradient(circle at 92% 5%, rgba(153,69,255,.55), transparent 60%), radial-gradient(circle at 72% 105%, rgba(20,241,149,.4), transparent 60%), #0a0b0e; }
 .pq-bg:hover { box-shadow: 0 0 0 1px var(--line2); }
 .pq-bg.on { box-shadow: 0 0 0 1.5px var(--ink); }
 .pq-bg em { position: absolute; left: 5px; bottom: 5px; width: 0; height: 0; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; opacity: .85; }
@@ -3148,7 +3148,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=9" defer></script>
+<script src="/assets/pnl.js?v=10" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>
