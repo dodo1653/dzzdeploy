@@ -166,14 +166,15 @@ window.DzzPnl = (() => {
   }
   async function thumbOf(file) {
     const c = document.createElement('canvas'); c.width = 240; c.height = 135; const g = c.getContext('2d')
-    const b = await fromBlob(file); await new Promise((r) => setTimeout(r, 120))
+    const b = await fromBlob(file)
+    if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(0.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
     cover(g, b.kind === 'frames' ? b.frames[0].img : b.el, 240, 135); if (b.el?.pause) b.el.pause()
     return c.toDataURL('image/jpeg', .7)
   }
   function drawBgs() {
     $('pnlBgs').innerHTML = PRESETS.map((p) => `<button type="button" class="pnl-bg${S.bg === p.id ? ' on' : ''}" data-bg="${p.id}" title="${p.label}">${p.drawn ? `<span class="drawn ${p.id}"></span>` : `<img src="/assets/pnl/${p.id}-t.jpg" alt="">`}<small>${p.label}</small></button>`).join('')
       + uploads.map((u) => `<button type="button" class="pnl-bg${S.bg === u.id ? ' on' : ''}" data-bg="${u.id}" title="Your upload"><img src="${u.thumb}" alt="">${u.video ? '<em>▶</em>' : ''}<small>Yours</small><i data-del="${u.id}" title="Remove">×</i></button>`).join('')
-      + `<label class="pnl-bg up" title="Upload a picture, GIF or video"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><span>+</span><small>Upload</small><small class="lim">image, GIF or video · 60 MB</small></label>`
+      + `<label class="pnl-bg up" title="Upload a picture, GIF or video"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><span>+</span><small>Upload</small><small class="lim">picture, GIF, video</small></label>`
     $('pnlVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
   }
 
@@ -281,14 +282,15 @@ window.DzzPnl = (() => {
     if (recording || !bg || !(bg.kind === 'video' || bg.kind === 'frames')) return
     const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find((t) => window.MediaRecorder?.isTypeSupported(t))
     if (!type) return toast('This browser cannot record video. Try Chrome.')
-    const secs = Math.min(15, Math.max(3, bg.dur || 6)), stream = $('pnlCv').captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), parts = []
+    const secs = Math.min(15, Math.max(3, bg.dur || 6)), stream = $('pnlCv').captureStream(0), track = stream.getVideoTracks()[0], rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), parts = []
     recording = true; const btn = $('pnlVideo'); btn.disabled = true
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const done = new Promise((ok) => (rec.onstop = ok))
     if (bg.kind === 'video') { bg.el.currentTime = 0; await bg.el.play().catch(() => {}) } else bg.t0 = performance.now()
-    loop(); rec.start(250)
+    cancelAnimationFrame(raf); rec.start(250)
+    const clock = setInterval(() => { draw(); track.requestFrame?.() }, 1000 / 30)
     const t0 = performance.now(), tick = setInterval(() => { btn.textContent = `Recording ${Math.ceil(secs - (performance.now() - t0) / 1000)}s…` }, 200)
-    await new Promise((r) => setTimeout(r, secs * 1000)); rec.stop(); await done; clearInterval(tick)
+    await new Promise((r) => setTimeout(r, secs * 1000)); clearInterval(clock); rec.stop(); await done; clearInterval(tick); loop()
     recording = false; btn.disabled = false; btn.textContent = 'Download video'
     dl(new Blob(parts, { type: type.split(';')[0] }), fileName(type.startsWith('video/mp4') ? 'mp4' : 'webm'))
   }
