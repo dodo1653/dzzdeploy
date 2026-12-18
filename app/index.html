@@ -517,10 +517,10 @@ body.pc-on { overflow: hidden; }
 .pnl-bg em { position: absolute; left: 7px; top: 5px; font-style: normal; font-size: 10px; color: #fff; }
 .pnl-bg i { position: absolute; right: 4px; top: 3px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; color: #fff; background: rgba(0,0,0,.6); opacity: 0; transition: opacity .15s; }
 .pnl-bg:hover i { opacity: 1; }
-.pnl-bg.up { display: grid; place-items: center; border-style: dashed; color: var(--t2); }
-.pnl-bg.up span { font: 300 26px var(--ui); margin-top: -18px; }
-.pnl-bg.up small { background: none; color: var(--t2); text-align: center; padding-bottom: 16px; }
-.pnl-bg.up small.lim { padding-bottom: 4px; font-size: 9.5px; color: var(--t3); }
+.pnl-bg.up { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-style: dashed; color: var(--t2); }
+.pnl-bg.up span { font: 300 24px/1 var(--ui); }
+.pnl-bg.up small { position: static; background: none; color: var(--t2); text-align: center; padding: 0; }
+.pnl-bg.up small.lim { font-size: 9.5px; color: var(--t3); }
 .pnl-side { display: grid; gap: 16px; }
 .pnl-side h4 { margin: 0 0 10px; font: 500 12px var(--mono); color: var(--t3); text-transform: uppercase; letter-spacing: .06em; }
 .pnl-coins { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 148px; overflow: auto; }
@@ -3190,7 +3190,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=2" defer></script>
+<script src="/assets/pnl.js?v=3" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>

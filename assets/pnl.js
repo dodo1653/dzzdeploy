@@ -226,7 +226,7 @@ window.DzzPnl = (() => {
       if (val.sub) { const w = g.measureText(val.title).width; g.font = '400 21px Geist, Inter, sans-serif'; g.globalAlpha = .62; g.fillText(val.sub, tx + w + 16, y - 2); g.globalAlpha = 1 }
     } else {
       g.font = `${wt} 46px Geist, Inter, sans-serif`; g.fillText(val.title, X, y)
-      g.font = '400 21px Geist, Inter, sans-serif'; g.globalAlpha = .62; g.fillText(val.sub, X + g.measureText(val.title).width + 16, y - 2); g.globalAlpha = 1
+      if (val.sub) { const w = g.measureText(val.title).width; g.font = '400 21px Geist, Inter, sans-serif'; g.globalAlpha = .62; g.fillText(val.sub, X + w + 16, y - 2); g.globalAlpha = 1 }
     }
     // the number
     y = 330
@@ -249,7 +249,7 @@ window.DzzPnl = (() => {
       let x = X; if (avatar) { g.save(); g.beginPath(); g.arc(X + 20, y - 8, 20, 0, 7); g.clip(); g.drawImage(avatar, X, y - 28, 40, 40); g.restore(); x += 54 }
       if (name) { g.font = '500 22px Geist, Inter, sans-serif'; g.fillText((name.startsWith('@') ? '' : '@') + name, x, y) }
     }
-    g.font = '500 18px "Geist Mono", monospace'; g.textAlign = 'right'; g.globalAlpha = .72; g.fillText('dzzdeploy.vercel.app', W - X, y); g.globalAlpha = 1; g.textAlign = 'left'
+    g.font = '500 18px "Geist Mono", monospace'; g.textAlign = 'right'; g.globalAlpha = .72; g.fillText('dzzdeploy.pages.dev', W - X, y); g.globalAlpha = 1; g.textAlign = 'left'
     if (!data) { g.fillStyle = 'rgba(4,5,8,.35)'; g.fillRect(0, 0, W, H) }
     g.restore()
   }
@@ -263,7 +263,7 @@ window.DzzPnl = (() => {
       return { kind: 'coin', n, title: '$' + (d.symbol || short(d.mint)), sub: d.name && d.name.toLowerCase() !== (d.symbol || '').toLowerCase() ? d.name : '', tag: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase(), big: fig(n, { sign: true }), pct: pctText(pct(n, inv)), stats }
     }
     const n = big(d.realized), cost = big(d.sold) - n, label = { 1: '1 DAY', 7: '7 DAYS', 30: '30 DAYS', 0: 'ALL TIME' }[d.days]
-    return { kind: 'period', n, title: 'Realized PnL', sub: label.toLowerCase(), tag: label + (d.wallets > 1 ? ` · ${d.wallets} WALLETS` : ''), big: fig(n, { sign: true }), pct: pctText(pct(n, cost)),
+    return { kind: 'period', n, title: 'Realized PnL', sub: '', tag: label + (d.wallets > 1 ? ` · ${d.wallets} WALLETS` : ''), big: fig(n, { sign: true }), pct: pctText(pct(n, cost)),
       stats: [['Bought', fig(big(d.bought))], ['Sold', fig(big(d.sold))], ['Coins', `${d.coinCount}  ·  ${d.wins}W ${d.losses}L`]] }
   }
   function loop() { cancelAnimationFrame(raf); const tick = (t) => { draw(t); if (bg && (bg.kind === 'video' || bg.kind === 'frames') && !$('pnlCv').closest('.view').hidden) raf = requestAnimationFrame(tick) }; raf = requestAnimationFrame(tick) }
