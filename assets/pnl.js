@@ -94,11 +94,11 @@ window.DzzPnl = (() => {
     if (!data) return
     if (data.kind === 'coin') {
       const n = data.buys + data.sells
-      note(n ? `${n} trade${n === 1 ? '' : 's'} from ${chosen().length} wallet${chosen().length === 1 ? '' : 's'}: ${data.buys} buy${data.buys === 1 ? '' : 's'}, ${data.sells} sell${data.sells === 1 ? '' : 's'}. Position is what you hold now at today's price. Fees and tips are counted.${data.partial ? ' Some transactions could not be read: try again for the full figure.' : ''}`
+      note(n ? `${n} trade${n === 1 ? '' : 's'} from ${chosen().length} wallet${chosen().length === 1 ? '' : 's'}: ${data.buys} buy${data.buys === 1 ? '' : 's'}, ${data.sells} sell${data.sells === 1 ? '' : 's'}. Position is what you still hold of what you bought, at today's price. Fees and tips are counted.${data.free ? ' Tokens that came in without a buy (sent from another wallet) are left out.' : ''}${data.partial ? ' Some transactions could not be read: try again for the full figure.' : ''}`
         : 'No buys or sells of this coin from these wallets.')
     } else {
       const from = new Date(data.from).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-      note(`${data.coinCount} coin${data.coinCount === 1 ? '' : 's'} traded, ${data.buys + data.sells} trades. Realized: what selling paid back minus what those tokens cost (average cost). History read back to ${from}${data.reading ? ' so far' : ''}.`)
+      note(`${data.coinCount} coin${data.coinCount === 1 ? '' : 's'} traded, ${data.buys + data.sells} trades. Realized: what selling paid back minus what those tokens cost (average cost). History read back to ${from}${data.reading ? ' so far' : ''}.${data.leftOut ? ' Sales of tokens that came in without a buy are left out.' : ''}`)
     }
   }
   const note = (t) => { $('pnlNote').textContent = t }

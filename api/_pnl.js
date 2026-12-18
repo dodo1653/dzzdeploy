@@ -94,82 +94,144 @@ async function pricesUsd(mints) {
   return out
 }
 
+
+// ---- the book for one coin, trades applied in time order. Only tokens that were bought carry a cost; tokens that came in
+// without a buy (a transfer from another wallet, an airdrop) are "free": selling them is left out of the figures, so a
+// wallet that was sent a bag can't show its sale as profit. Selling uses the average cost of the bought tokens.
+const newBook = (mint) => ({ mint, tok: 0n, cost: 0n, free: 0n, bought: 0n, sold: 0n, realized: 0n, buys: 0, sells: 0, n: 0, last: 0, first: 0, leftOut: false })
+function apply(s, tok, sol, t, inside = true) {
+  if (tok > 0n) {
+    if (sol < -DUST) { s.tok += tok; s.cost += -sol; if (inside) { s.bought += -sol; s.buys++; s.n++; s.last = t; s.first ||= t } }
+    else s.free += tok
+    return
+  }
+  const out = -tok
+  if (sol > DUST) {                                     // a sale: the bought tokens first, at their average cost
+    const known = out < s.tok ? out : s.tok, part = known === s.tok ? s.cost : s.cost * known / s.tok, got = sol * known / out
+    s.tok -= known; s.cost -= part; const rest = out - known
+    if (rest > 0n) { s.free = s.free > rest ? s.free - rest : 0n; s.leftOut = true }
+    if (inside && known > 0n) { s.sold += got; s.realized += got - part; s.sells++; s.n++; s.last = t; s.first ||= t }
+  } else {                                              // sent away: free tokens first, then bought ones with their cost
+    const fromFree = out < s.free ? out : s.free, rest = out - fromFree
+    s.free -= fromFree
+    if (rest > 0n && s.tok > 0n) { const k = rest < s.tok ? rest : s.tok, part = k === s.tok ? s.cost : s.cost * k / s.tok; s.tok -= k; s.cost -= part }
+  }
+}
+
 // ---- one coin, from the wallets' token accounts for it
 async function coinCard(mint, wallets) {
   const [facts, sUsd] = await Promise.all([coinFacts(mint), solUsd()])
   const programs = facts.program ? [facts.program] : [TOKEN, TOKEN22]
   const accts = wallets.flatMap((w) => programs.map((p) => ({ w, a: enc58(pda([dec58(w), dec58(p), dec58(mint)], ATA)) })))
-  // every signature on those accounts, newest first, up to 3,000 per account
+  // every signature on those accounts, up to 3,000 per account
   const sigs = new Map()
   await pool(accts, 4, async ({ a }) => {
     let before
     for (let page = 0; page < 3 && !late(); page++) {
       const l = await rpc('getSignaturesForAddress', [a, { limit: 1000, ...(before ? { before } : {}) }]); if (!l?.length) break
-      for (const s of l) if (!s.err) sigs.set(s.signature, s.blockTime || 0)
+      for (const s of l) if (!s.err) sigs.set(s.signature, s.slot || 0)
       if (l.length < 1000) break; before = l[l.length - 1].signature
     }
   })
-  const list = [...sigs.keys()].slice(0, 2500)
+  const list = [...sigs].sort((a, b) => a[1] - b[1]).map(([s]) => s).slice(-2500)       // oldest first
   const txs = await pool(list, 10, (s) => rpc('getTransaction', [s, TXOPT]))
-  let invested = 0n, sold = 0n, bought = 0n, soldTok = 0n, buys = 0, sells = 0, first = 0, last = 0, missing = 0
-  for (let i = 0; i < list.length; i++) {
-    const tx = txs[i]; if (!tx) { missing++; continue }
+  const s = newBook(mint); let missing = 0
+  for (const tx of txs) {
+    if (!tx) { missing++; continue }
     const d = deltas(tx, wallets), m = d.tok.get(mint); if (!m) continue
     let tok = 0n, sol = 0n; for (const [w, v] of m) { tok += v; sol += d.sol.get(w) || 0n }   // the wallets whose balance of the coin changed
-    if (!tok) continue
-    const t = (tx.blockTime || 0) * 1000; first = first ? Math.min(first, t) : t; last = Math.max(last, t)
-    if (tok > 0n && sol < -DUST) { invested += -sol; bought += tok; buys++ }
-    else if (tok < 0n && sol > DUST) { sold += sol; soldTok += -tok; sells++ }
+    if (tok) apply(s, tok, sol, (tx.blockTime || 0) * 1000)
   }
-  // held now: the accounts' balances
+  // held now: the accounts' balances; the position counts only bought tokens still held
   const bals = await pool(accts, 6, ({ a }) => rpc('getTokenAccountBalance', [a], 3))
   let held = 0n; for (const b of bals) if (b?.value?.amount) held += BigInt(b.value.amount)
+  const counted = held < s.tok ? held : s.tok
   const dec = facts.decimals ?? bals.find((b) => b?.value)?.value.decimals ?? 6
   const priceSol = sUsd ? facts.usd / sUsd : 0                       // SOL per whole token
-  const value = BigInt(Math.round(Number(held) / 10 ** dec * priceSol * 1e9))
+  const value = BigInt(Math.round(Number(counted) / 10 ** dec * priceSol * 1e9))
   return {
     kind: 'coin', mint, name: facts.name, symbol: facts.symbol, image: facts.image, decimals: dec,
-    invested: String(invested), sold: String(sold), value: String(value), held: String(held), bought: String(bought), soldTokens: String(soldTok),
-    pnl: String(sold + value - invested), buys, sells, first, last, solUsd: sUsd, priceUsd: facts.usd,
+    invested: String(s.bought), sold: String(s.sold), value: String(value), held: String(held), counted: String(counted), free: held > counted || s.leftOut,
+    pnl: String(s.sold + value - s.bought), buys: s.buys, sells: s.sells, first: s.first, last: s.last, solUsd: sUsd, priceUsd: facts.usd,
     partial: late() || missing > 0 || list.length < sigs.size, at: Date.now(),
   }
 }
 
 // ---- a period: each wallet's own history, cached and read further back on every call
-const MAX_TX = 6000                        // per wallet: older than this is not read
+const MAX_TX = 20000                       // per wallet: older than this is not read
+// Helius's parsed history: 100 transactions a request, each with every account's SOL and token balance changes
+const HKEYS = () => [process.env.HELIUS_KEY, process.env.HELIUS_KEY2].filter(Boolean)
+async function parsedPage(w, before) {
+  const keys = HKEYS()
+  for (let i = 0; i < 5 && !late(); i++) {
+    try {
+      const r = await fetch(`https://api.helius.xyz/v0/addresses/${w}/transactions?api-key=${keys[i % keys.length]}&limit=100${before ? '&before=' + before : ''}`, { signal: AbortSignal.timeout(15000) })
+      if (r.status === 429 || r.status >= 500) { await sleep(400 * (i + 1)); continue }
+      const j = await r.json(); if (Array.isArray(j)) return j
+      await sleep(300)
+    } catch { await sleep(300) }
+  }
+  return null
+}
+function fromParsed(tx, w) {
+  if (tx.transactionError) return null
+  let sol = 0n; const tok = new Map()
+  for (const a of tx.accountData || []) {
+    if (a.account === w) sol += BigInt(a.nativeBalanceChange || 0)
+    for (const b of a.tokenBalanceChanges || []) {
+      if (b.userAccount !== w) continue
+      const v = BigInt(b.rawTokenAmount?.tokenAmount || 0)
+      if (b.mint === WSOL) sol += v; else tok.set(b.mint, (tok.get(b.mint) || 0n) + v)
+    }
+  }
+  for (const [m, v] of tok) if (!v) tok.delete(m)
+  if (tok.size !== 1) return null                                           // no coin moved, or coin for coin
+  const [mint, v] = [...tok][0]
+  return [tx.timestamp || 0, tx.signature.slice(0, 16), mint, String(v), String(sol)]
+}
 async function walletTrades(w) {
-  const name = `pnl/w/${w}.json`, c = (await getJson(name)) || { v: 1, t: [], top: '', bot: '', end: false, n: 0 }
+  const name = `pnl/w/${w}.json`; let c = await getJson(name)
+  if (!c || c.v !== 2) c = { v: 2, t: [], top: '', bot: '', end: false, n: 0 }
   let changed = false
-  const take = async (sigs) => {
-    const ok = sigs.filter((s) => !s.err), txs = await pool(ok.map((s) => s.signature), 10, (s) => rpc('getTransaction', [s, TXOPT]))
-    for (let round = 0; round < 3 && txs.some((t) => !t) && !late(); round++) await pool(ok.map((_, i) => i).filter((i) => !txs[i]), 3, async (i) => { txs[i] = await rpc('getTransaction', [ok[i].signature, TXOPT]) })
-    if (txs.length < ok.length || txs.some((t) => !t)) return false                       // all or nothing, never a gap
-    for (const tx of txs) {
-      const d = deltas(tx, [w]); if (d.tok.size !== 1) continue                          // no coin moved, or coin for coin
-      const [mint, m] = [...d.tok][0], tok = m.get(w), sol = d.sol.get(w) || 0n
-      c.t.push([(tx.blockTime || 0), tx.transaction.signatures[0].slice(0, 16), mint, String(tok), String(sol)])
+  if (HKEYS().length) {
+    // newer than the cache first (all of it, then added at once so `top` never skips anything)
+    if (c.top) {
+      const fresh = []; let before = '', hit = false
+      while (!late() && !hit) {
+        const l = await parsedPage(w, before); if (!l) break
+        for (const tx of l) { if (tx.signature === c.top) { hit = true; break } fresh.push(tx) }
+        if (l.length < 100) hit = true; before = l[l.length - 1]?.signature
+        if (fresh.length > 3000) break
+      }
+      if (hit && fresh.length) { for (const tx of fresh) { const r = fromParsed(tx, w); if (r) c.t.push(r) } c.n += fresh.length; c.top = fresh[0].signature; changed = true }
     }
-    c.n += sigs.length; changed = true; return true
-  }
-  // newer than the cache first
-  if (c.top) {
-    const fresh = []; let before
-    while (!late()) {
-      const l = await rpc('getSignaturesForAddress', [w, { limit: 1000, until: c.top, ...(before ? { before } : {}) }]); if (!l) break
-      fresh.push(...l); if (l.length < 1000) break; before = l[l.length - 1].signature
+    // then further back
+    while (!c.end && !late() && c.n < MAX_TX) {
+      const l = await parsedPage(w, c.bot); if (!l) break
+      if (!l.length) { c.end = true; changed = true; break }
+      for (const tx of l) { const r = fromParsed(tx, w); if (r) c.t.push(r) }
+      if (!c.top) c.top = l[0].signature
+      c.bot = l[l.length - 1].signature; c.n += l.length; changed = true; if (l.length < 100) c.end = true
     }
-    for (let i = fresh.length; i > 0 && !late(); i -= 200) {                               // oldest pages first, so `top` moves up in order
-      const page = fresh.slice(Math.max(0, i - 200), i); if (!(await take(page))) break
-      c.top = page[0].signature
+  } else {
+    // no Helius key: plain RPC, a transaction at a time
+    const take = async (sigs) => {
+      const ok = sigs.filter((s) => !s.err), txs = await pool(ok.map((s) => s.signature), 10, (s) => rpc('getTransaction', [s, TXOPT]))
+      if (txs.length < ok.length || txs.some((t) => !t)) return false                     // all or nothing, never a gap
+      for (const tx of txs) {
+        const d = deltas(tx, [w]); if (d.tok.size !== 1) continue
+        const [mint, m] = [...d.tok][0]
+        c.t.push([(tx.blockTime || 0), tx.transaction.signatures[0].slice(0, 16), mint, String(m.get(w)), String(d.sol.get(w) || 0n)])
+      }
+      c.n += sigs.length; changed = true; return true
     }
-  }
-  // then further back
-  while (!c.end && !late() && c.n < MAX_TX) {
-    const l = await rpc('getSignaturesForAddress', [w, { limit: 100, ...(c.bot ? { before: c.bot } : {}) }]); if (!l) break
-    if (!l.length) { c.end = true; changed = true; break }
-    if (!(await take(l))) break
-    if (!c.top) c.top = l[0].signature
-    c.bot = l[l.length - 1].signature; if (l.length < 100) c.end = true
+    while (!c.end && !late() && c.n < MAX_TX) {
+      const l = await rpc('getSignaturesForAddress', [w, { limit: 100, ...(c.bot ? { before: c.bot } : {}) }]); if (!l) break
+      if (!l.length) { c.end = true; changed = true; break }
+      if (!(await take(l))) break
+      if (!c.top) c.top = l[0].signature
+      c.bot = l[l.length - 1].signature; if (l.length < 100) c.end = true
+    }
   }
   if (c.n >= MAX_TX) c.end = true
   if (changed) { c.t.sort((a, b) => a[0] - b[0]); try { await put(name, JSON.stringify(c)) } catch {} }
@@ -182,28 +244,17 @@ async function periodCard(days, wallets) {
   const bySig = new Map()
   for (const c of caches) for (const [t, sig, mint, tok, sol] of c.t) { const k = sig + mint, x = bySig.get(k) || { t, mint, tok: 0n, sol: 0n }; x.tok += BigInt(tok); x.sol += BigInt(sol); bySig.set(k, x) }
   const trades = [...bySig.values()].filter((x) => x.tok).sort((a, b) => a.t - b.t)
-  const coins = new Map(); let bought = 0n, sold = 0n, realized = 0n, buys = 0, sells = 0
-  for (const x of trades) {
-    const s = coins.get(x.mint) || { mint: x.mint, tok: 0n, cost: 0n, bought: 0n, sold: 0n, realized: 0n, n: 0, last: 0, unknown: false }; coins.set(x.mint, s)
-    const inside = x.t >= since
-    if (x.tok > 0n) {                                   // bought (or received: no cost)
-      const paid = x.sol < -DUST ? -x.sol : 0n
-      s.tok += x.tok; s.cost += paid
-      if (inside && paid) { s.bought += paid; bought += paid; buys++; s.n++; s.last = x.t }
-    } else {                                            // sold (or sent: its cost leaves with it)
-      const out = -x.tok, part = s.tok > 0n ? (out >= s.tok ? s.cost : s.cost * out / s.tok) : 0n
-      if (s.tok < out) s.unknown = true                 // bought before the history we have
-      s.tok = s.tok > out ? s.tok - out : 0n; s.cost -= part
-      if (x.sol > DUST && inside) { const r = x.sol - part; s.sold += x.sol; s.realized += r; sold += x.sol; realized += r; sells++; s.n++; s.last = x.t }
-    }
-  }
-  const top = [...coins.values()].filter((s) => s.n).sort((a, b) => (b.realized > a.realized ? 1 : -1))
+  const coins = new Map()
+  for (const x of trades) { const s = coins.get(x.mint) || newBook(x.mint); coins.set(x.mint, s); apply(s, x.tok, x.sol, x.t * 1000, x.t >= since) }
+  const top = [...coins.values()].filter((s) => s.n).sort((a, b) => (b.realized > a.realized ? 1 : b.realized < a.realized ? -1 : 0))
+  const sum = (k) => top.reduce((v, s) => v + s[k], 0n)
   const reading = caches.some((c) => !c.end && (!c.t.length || c.t[0][0] > since))
   const oldest = Math.min(...caches.map((c) => c.t[0]?.[0] || Date.now() / 1000))
   return {
-    kind: 'period', days, wallets: wallets.length, bought: String(bought), sold: String(sold), realized: String(realized), buys, sells,
-    coins: top.slice(0, 40).map((s) => ({ mint: s.mint, bought: String(s.bought), sold: String(s.sold), realized: String(s.realized), trades: s.n, last: s.last * 1000, held: s.tok > 0n, unknown: s.unknown })),
-    coinCount: top.length, wins: top.filter((s) => s.realized > 0n).length, losses: top.filter((s) => s.realized < 0n).length,
+    kind: 'period', days, wallets: wallets.length, bought: String(sum('bought')), sold: String(sum('sold')), realized: String(sum('realized')),
+    buys: top.reduce((v, s) => v + s.buys, 0), sells: top.reduce((v, s) => v + s.sells, 0),
+    coins: top.slice(0, 40).map((s) => ({ mint: s.mint, bought: String(s.bought), sold: String(s.sold), realized: String(s.realized), trades: s.n, last: s.last, held: s.tok > 0n, leftOut: s.leftOut })),
+    coinCount: top.length, wins: top.filter((s) => s.realized > 0n).length, losses: top.filter((s) => s.realized < 0n).length, leftOut: top.some((s) => s.leftOut),
     reading, from: oldest * 1000, read: caches.reduce((v, c) => v + c.n, 0), solUsd: await solUsd(), at: Date.now(),
   }
 }
