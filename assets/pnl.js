@@ -102,7 +102,7 @@ window.DzzPnl = (() => {
     let fs = 118; g.font = font(wt, fs); let markW = sol ? fs * .62 + fs * .16 : 0, nw = markW + g.measureText(num).width
     if (nw > W - X * 2) { fs = Math.floor(118 * (W - X * 2) / nw); g.font = font(wt, fs); markW = sol ? fs * .62 + fs * .16 : 0; nw = markW + g.measureText(num).width }
     if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(X - 18, y - fs * .88, nw + 36, fs * 1.08, 16); g.fill() }
-    if (sol) solMark(g, X, y, fs * .52, S.box ? '#0a0b0e' : null)
+    if (sol) solMark(g, X, y - fs * .1, fs * .52, S.box ? '#0a0b0e' : null)   // centred on the digits' height
     g.fillStyle = S.box ? '#0a0b0e' : tone; g.font = font(wt, fs); g.fillText(num, X + markW, y)
     const roi = f.out > 0 ? f.net / f.out * 100 : null
     g.fillStyle = tone; g.font = font(wt, 40)
@@ -113,7 +113,7 @@ window.DzzPnl = (() => {
     ;[['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v, amt], i) => {
       let x = X + i * 250
       g.font = font(500, 16, true); g.globalAlpha = .6; g.fillText(kk.toUpperCase(), x, y); g.globalAlpha = 1
-      if (amt && S.unit !== 'USD') x += solMark(g, x, y + 40, 16) + 9
+      if (amt && S.unit !== 'USD') x += solMark(g, x, y + 37, 16) + 9
       g.font = font(S.bold ? 600 : 500, 30); g.fillText(v, x, y + 40)
     })
     // who
