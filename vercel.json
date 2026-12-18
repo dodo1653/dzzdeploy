@@ -65,9 +65,16 @@
     },
     "api/factory.js": {
       "includeFiles": "dl/**"
+    },
+    "api/r.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
+    {
+      "source": "/api/pnl",
+      "destination": "/api/r?path=pnl"
+    },
     {
       "source": "/api/h/:path*",
       "destination": "/api/h?p=:path*"
