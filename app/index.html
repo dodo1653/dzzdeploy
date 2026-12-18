@@ -2025,21 +2025,14 @@ async function launch() {
   render(await getState())
 }
 
-// ---------------------------------------------------------------- dzz for PC: the download (signed in only)
+// ---------------------------------------------------------------- dzz for PC: the download (public, no sign-in needed)
 ;(() => {
-  fetch('/dl/dzz.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('deskBuild').textContent = 'build ' + j.build + ' · ' + Math.round(j.size / 1024) + ' KB'; $('deskAt').textContent = new Date(j.at + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }).catch(() => {})
-  async function get(btn) {
-    const msg = $('deskMsg'), t = window.DzzAuth?.token?.()
-    if (!t) { msg.textContent = 'Sign in to dzz first (Account), then download.'; return }
-    btn.disabled = true; msg.textContent = 'Preparing your download…'
-    try {
-      const r = await fetch('/api/factory', { headers: { authorization: 'Bearer ' + t } })
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'download failed')
-      const url = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = url; a.download = 'dzz.zip'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000)
-      msg.textContent = 'Downloaded: unzip it and double-click Start dzz.'
-    } catch (e) { msg.textContent = String(e.message || e) } finally { btn.disabled = false }
+  fetch('/download/dzz.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('deskBuild').textContent = 'build ' + j.build + ' · ' + Math.round(j.size / 1024) + ' KB'; $('deskAt').textContent = new Date(j.at + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }).catch(() => {})
+  function get() {
+    const a = document.createElement('a'); a.href = '/download/dzz.zip'; a.download = 'dzz.zip'; document.body.append(a); a.click(); a.remove()
+    $('deskMsg').textContent = 'Downloading: unzip it and double-click Start dzz.'
   }
-  for (const id of ['deskDl1', 'deskDl2']) $(id).addEventListener('click', (e) => get(e.currentTarget))
+  for (const id of ['deskDl1', 'deskDl2']) $(id).addEventListener('click', get)
 })()
 
 // ---------------------------------------------------------------- dzz External: the browser extension's buttons on Axiom, GMGN and Padre

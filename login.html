@@ -40,6 +40,11 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
 .msg.err { color: var(--bad); }
 .more { margin-top: 26px; font-size: 13px; color: var(--t3); }
 .more a { color: var(--t2); text-decoration: none; } .more a:hover { color: var(--ink); }
+.local { margin-top: 30px; padding: 16px; border: 1px solid var(--line2); border-radius: 12px; background: color-mix(in srgb, var(--bg) 78%, #15161a); text-align: left; transition: border-color .3s, box-shadow .3s; }
+.local .lh b { display: block; font: 500 14px var(--ui); color: var(--ink); letter-spacing: -.01em; } .local .lh span { display: block; margin-top: 4px; font-size: 13px; color: var(--t2); line-height: 1.45; }
+.local .opt { margin-top: 13px; width: 100%; text-decoration: none; } .local .opt .ic { transform: rotate(90deg); }
+.local .lf { margin: 10px 0 0; font: 400 11.5px/1.5 var(--mono); color: var(--t3); }
+.local.hot { border-color: rgba(255,255,255,.3); box-shadow: 0 0 0 4px rgba(255,255,255,.04); }
 .fine { position: relative; z-index: 2; border-top: 1px solid var(--line); text-align: center; padding: 20px 16px; font-size: 12.5px; color: var(--t3); }
 .fine b { color: var(--t2); font-weight: 500; }
 .in-1 { animation: rise .8s var(--ease) both; } .in-2 { animation: rise .8s var(--ease) .08s both; } .in-3 { animation: rise .8s var(--ease) .16s both; } .in-4 { animation: rise .8s var(--ease) .24s both; }
@@ -68,6 +73,11 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
     <div class="or in-4">or</div>
     <button class="opt wal in-4" id="wallet" style="width:100%"><svg class="ic"><use href="/assets/icons.svg#wallet"/></svg><span>Continue with a Solana wallet</span></button>
     <p class="msg" id="msg" role="status"></p>
+    <div class="local in-4" id="local">
+      <div class="lh"><b>Can't sign in, or got logged out?</b><span>Download dzz for PC and launch from your own computer. No account, no limits.</span></div>
+      <a class="opt" href="/download/dzz.zip" download="dzz.zip"><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg><span>Download dzz for PC</span><em id="dlInfo">Windows</em></a>
+      <p class="lf">Needs Node.js 20+. Unzip it, double-click Start dzz.</p>
+    </div>
     <p class="more in-4"><a href="/about">What is dzz?</a></p>
   </div>
 </div>
@@ -78,6 +88,9 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
 <script src="/assets/account.js"></script>
 <script>
 const $ = (id) => document.getElementById(id)
+fetch('/download/dzz.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('dlInfo').textContent = 'Windows · ' + Math.round(j.size / 1024) + ' KB' }).catch(() => {})
+// when a sign-in fails, point at the local version
+new MutationObserver(() => $('local').classList.toggle('hot', $('msg').classList.contains('err') || /fail|error|could not|couldn|try again|denied/i.test($('msg').textContent))).observe($('msg'), { childList: true, characterData: true, subtree: true, attributes: true })
 const say = (t, err) => { $('msg').textContent = t || ''; $('msg').className = 'msg' + (err ? ' err' : '') }
 const NAMES = { google: 'Google', discord: 'Discord', x: 'X' }
 const next = new URLSearchParams(location.search).get('next') || '/app'
