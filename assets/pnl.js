@@ -11,6 +11,7 @@ window.DzzPnl = (() => {
   const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
+  let period = S.period, dayKey = ''   // period on screen; a day clicked on the calendar is shown but never saved as the default
   const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -21,10 +22,13 @@ window.DzzPnl = (() => {
 
   // ---------------------------------------------------------------- the figures, from the dashboard's own read
   function figures() {
-    const d = window.DzzDash?.data(), ev = (d?.ev || []).filter((e) => e.t), now = Date.now(), p = S.period
+    const d = window.DzzDash?.data(), ev = (d?.ev || []).filter((e) => e.t), now = Date.now(), p = period
     let from, to = now, label, range
     const day = (t) => { const x = new Date(t); return `${x.getDate()} ${MON[x.getMonth()]}` }, yr = (t) => new Date(t).getFullYear()
-    if (p === 'month') {
+    if (p === 'day' && dayKey) {   // one day of the calendar, the same days it draws (local time)
+      const [yy, mm, dd] = dayKey.split('-').map(Number), D0 = new Date(yy, mm - 1, dd)
+      from = +D0; to = +new Date(yy, mm - 1, dd + 1) - 1; label = `${dd} ${MON[mm - 1]} ${yy}`.toUpperCase(); range = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][D0.getDay()]
+    } else if (p === 'month') {
       const m = window.DzzDash?.month() || new Date(new Date().getFullYear(), new Date().getMonth(), 1)
       from = +m; to = Math.min(now, +new Date(m.getFullYear(), m.getMonth() + 1, 1) - 1); label = MONTH[m.getMonth()].toUpperCase() + ' ' + m.getFullYear(); range = `${MONTH[m.getMonth()]} ${m.getFullYear()}`
     } else if (p === 'all') {
@@ -223,7 +227,7 @@ window.DzzPnl = (() => {
       <div class="pq-body">
         <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
         <div class="pq-side">
-          <div class="pq-f"><span>Period</span><div class="seg" id="pqPeriod"><span class="thumb"></span><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div></div>
+          <div class="pq-f"><span>Period</span><div class="seg" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div></div>
           <div class="pq-f"><span>Show in</span><div class="seg" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div></div>
           <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
           <details class="pq-more"><summary>Customize</summary>
@@ -245,7 +249,7 @@ window.DzzPnl = (() => {
       s.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); on(b.dataset.v) }
       return place
     }
-    const places = [seg('pqPeriod', S.period, (v) => { S.period = v; save(); redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
+    const places = [seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
     build.place = () => places.forEach((p) => p())
     for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = i.value; save(); redraw() } }
     for (const k of ['bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
@@ -265,8 +269,12 @@ window.DzzPnl = (() => {
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) close() })
     addEventListener('resize', () => !el.hidden && build.place())
   }
-  async function open() {
+  async function open(o = {}) {
     build()
+    // from a calendar day: that day's card; from the button: the period you last chose
+    if (o.day) { dayKey = o.day; period = 'day' } else period = S.period
+    const dk = $('pqDay'); dk.hidden = !dayKey; if (dayKey) { const [, mm, dd] = dayKey.split('-').map(Number); dk.textContent = `${dd} ${MON[mm - 1]}` }
+    $('pqPeriod').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === period))
     const m = window.DzzDash?.month(); $('pqMonth').textContent = m ? MON[m.getMonth()] : 'Month'
     $('pqBack').hidden = false; document.body.classList.add('pc-on'); requestAnimationFrame(build.place)
     try { me = await window.DzzAuth?.me?.() } catch {}
