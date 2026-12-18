@@ -108,23 +108,23 @@ window.DzzPnl = (() => {
 
     const chart = S.chart && f.n > 0, figMax = chart ? 630 : W - 2 * M
     // range
-    g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, (f.range || '').toUpperCase(), M, 176, 1.4); g.globalAlpha = 1
-    // the number: sign + whole in full, decimals a step quieter (as dzz writes SOL everywhere)
-    const [sg, whole, frac] = money(f.net, { sign: true }), usd = S.unit === 'USD'
-    let size = 128
-    const markW = () => usd ? 0 : size * .58 + size * .2, measure = () => { g.font = font(500, size); return markW() + g.measureText(sg + (usd ? '$' : '') + whole + frac).width }
+    g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, (f.range || '').toUpperCase(), M, 192, 1.4); g.globalAlpha = 1
+    // the number: sign + whole in full, the decimals set smaller on the same baseline (as cents are written)
+    const [sg, whole, frac] = money(f.net, { sign: true }), usd = S.unit === 'USD', FR = .5
+    let size = 132
+    const head = sg + (usd ? '$' : '') + whole, markW = () => usd ? 0 : size * .46 + size * .18
+    const measure = () => { g.font = font(500, size); const a = g.measureText(head).width; g.font = font(500, size * FR); return markW() + a + size * .02 + g.measureText(frac).width }
     while (measure() > figMax && size > 56) size -= 4
-    const y = 298, total = measure()
-    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .88, total + 44, size * 1.1, 14); g.fill() }
+    const y = 318, total = measure()
+    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .9, total + 44, size * 1.12, 14); g.fill() }
     const ink = S.box ? '#0b0c0e' : tone
     let x = M
-    if (!usd) {
-      g.save(); g.fillStyle = ink; g.globalAlpha = .92; const s = size * .58 / 24; g.translate(x, y - size * .69); g.scale(s, s); for (const p of SOLM) g.fill(p); g.restore()
+    if (!usd) {   // the Solana mark, sized to the figures' cap height
+      g.save(); g.fillStyle = ink; g.globalAlpha = .9; const mw = size * .46, s = mw / 24; g.translate(x, y - size * .705 + (size * .705 - 20 * s) / 2); g.scale(s, s); for (const p of SOLM) g.fill(p); g.restore()
       x += markW()
     }
-    g.font = font(500, size); g.fillStyle = ink
-    const head = sg + (usd ? '$' : '') + whole; g.fillText(head, x, y); x += g.measureText(head).width
-    g.globalAlpha = S.box ? .62 : .5; g.fillText(frac, x, y); g.globalAlpha = 1
+    g.font = font(500, size); g.fillStyle = ink; g.fillText(head, x, y); x += g.measureText(head).width + size * .02
+    g.font = font(500, size * FR); g.globalAlpha = S.box ? .75 : .72; g.fillText(frac, x, y); g.globalAlpha = 1
     // the line under it: the other unit, and the return on what launching cost
     const roi = f.out > 0 ? f.net / f.out * 100 : null, sol = f.net / 1e9, dol = sol * px
     const other = usd ? `≈ ${sol < 0 ? '−' : sol > 0 ? '+' : ''}${Math.abs(sol).toLocaleString('en-US', { maximumFractionDigits: 3 })} SOL` : px ? `≈ ${dol < 0 ? '−' : dol > 0 ? '+' : ''}$${Math.abs(dol).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : ''
@@ -132,7 +132,7 @@ window.DzzPnl = (() => {
     g.font = font(400, 23); g.fillStyle = S.text; g.globalAlpha = .6; g.fillText(parts.join('    ·    '), M + 2, y + 58); g.globalAlpha = 1
 
     // the running net
-    if (chart) drawLine(g, f, tone, 752, 156, W - M - 752, 214)
+    if (chart) drawLine(g, f, tone, 760, 176, W - M - 760, 206)
 
     // stats
     g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(M, 456, W - 2 * M, 1)
