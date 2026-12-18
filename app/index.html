@@ -635,7 +635,7 @@ body.pc-on { overflow: hidden; }
           </div>
 
           <div class="card">
-            <div class="card-h"><span class="step">02</span><h3>The coin</h3></div>
+            <div class="card-h"><span class="step">02</span><h3>The coin</h3><span class="end"><button type="button" class="btn sm ghost" id="draftBack" hidden title="Fill in what you typed before the reload">Restore last details</button></span></div>
             <div class="grid">
               <div class="cointop"><label class="drop" id="drop" for="file"><span class="pv" id="pv"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><span><b>Picture</b><small>drop or choose</small></span><button type="button" class="pvx" id="pvX" hidden>Remove</button><input type="file" id="file" accept="image/*" hidden></label><div class="grid"><div class="grid g2"><label class="fl">Name<input class="in" id="name" maxlength="32" placeholder="Coin name"></label><label class="fl">Ticker<input class="in mono" id="sym" maxlength="10" placeholder="TICKER"></label></div><label class="fl">Description<textarea class="in" id="desc" maxlength="600" placeholder="One or two lines" rows="2"></textarea></label></div></div>
               <div class="caimg"><input class="in mono" id="caImg" placeholder="Or paste a CA to use its picture" spellcheck="false" autocomplete="off"><button type="button" class="btn ghost" id="caImgGo">Use picture</button></div>
@@ -820,7 +820,7 @@ body.pc-on { overflow: hidden; }
           <ul><li>Keep dzz open and signed in (this site, or the dzz app on your PC)</li><li>Open Axiom, GMGN or Padre in another tab</li><li>Press Vamp or a deploy button on any coin card</li><li>Deploys launch from your "Launch from" wallet: Phantom asks to approve, a dzz wallet launches straight away</li><li>No extension login, no keys: dzz does the launching</li><li>Callout: be signed in to pump.fun in the same browser and hold the coin in a wallet linked to it; Shift+click writes a one-off line</li></ul>
           <h5>Chrome</h5>
           <ol><li>Download and unzip the Chrome build</li><li>Open <code>chrome://extensions</code> and turn on Developer mode</li><li>Load unpacked and pick the unzipped <code>dzz-extension</code> folder</li><li>Edge: the same at <code>edge://extensions</code>. If the buttons don't show on Axiom, open the extension's Details and turn on site access for it</li><li>Updating: unzip over the old folder, press Reload on the extension, then refresh Axiom</li></ol>
-          <div class="meta"><span>Version</span><b>v1.2.2</b><span>Released</span><b>Dec 14, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
+          <div class="meta"><span>Version</span><b>v1.2.3</b><span>Released</span><b>Dec 18, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
           <a class="btn primary dl" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Chrome</a>
         </div>
       </div>
@@ -1443,7 +1443,7 @@ $('addSplit').onclick = () => {
   if (venue !== 'pump') { d.querySelectorAll('input')[1].max = 100; $('addSplit').hidden = true }
   $('splits').appendChild(d); S.click(); summary()
 }
-// ---------------------------------------------------------------- draft: what you filled in survives a reload (this browser only)
+// ---------------------------------------------------------------- draft: what you filled in is kept (this browser only); a reload starts clean and offers it back
 // Kept in localStorage until the coin launches. The picture is kept too (already squared to 512 px).
 const DRAFT = 'dzz-draft'
 function saveDraft() {
@@ -1454,21 +1454,26 @@ function saveDraft() {
     try { empty ? localStorage.removeItem(DRAFT) : localStorage.setItem(DRAFT, JSON.stringify(d)) } catch { try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, pic: null })) } catch {} }
   }, 250)
 }
-function clearDraft() { clearTimeout(saveDraft.t); try { localStorage.removeItem(DRAFT) } catch {} }
+function clearDraft() { clearTimeout(saveDraft.t); try { localStorage.removeItem(DRAFT); if (clearDraft.restored) localStorage.removeItem('dzz-draft-prev') } catch {} }   // a launched restore isn't offered again
 for (const id of ['name', 'sym', 'desc', 'x', 'web', 'tg', 'buy', 'qc']) $(id).addEventListener('input', saveDraft)
 for (const id of ['pair', 'fee']) $(id).addEventListener('click', () => setTimeout(saveDraft, 0))
 $('splits').addEventListener('input', saveDraft); $('splits').addEventListener('click', () => setTimeout(saveDraft, 0))
-setTimeout(() => {   // after the whole page script has run (note, summary and the selectors all exist by then)
-  let d = null; try { d = JSON.parse(localStorage.getItem(DRAFT) || 'null') } catch {}
-  if (!d) return
+// a reload starts clean: the last details are put aside (dzz-draft-prev) and come back only with "Restore last details"
+const DRAFT_PREV = 'dzz-draft-prev'
+try { const cur = localStorage.getItem(DRAFT); if (cur) { localStorage.setItem(DRAFT_PREV, cur); localStorage.removeItem(DRAFT) } } catch {}
+const prevDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT_PREV) || 'null') } catch { return null } }
+function restoreDraft(d) {
   for (const id of ['name', 'sym', 'desc', 'x', 'web', 'tg', 'buy', 'qc']) if (d[id] != null) $(id).value = d[id]
   if (d.pic) { pic64 = d.pic; $('pv').innerHTML = `<img src="${pic64}" alt="">`; $('pvX').hidden = false }
   const pickSeg = (id, v) => { const b = $(id).querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click() }
   if (d.pair) pickSeg('pair', d.pair)
   if (d.fee != null) pickSeg('fee', String(d.fee))
+  $('splits').innerHTML = ''
   for (const [a, p] of d.splits || []) { $('addSplit').click(); const ins = $('splits').lastElementChild?.querySelectorAll('input'); if (ins) { ins[0].value = a || ''; ins[1].value = p || '' } }
-  summary(); note('Restored what you filled in before the reload.')
-}, 0)
+  summary(); saveDraft()
+}
+$('draftBack').hidden = !prevDraft()
+$('draftBack').onclick = () => { const d = prevDraft(); if (!d) return; restoreDraft(d); clearDraft.restored = true; $('draftBack').hidden = true; note('Restored your last details.') }
 const splits = () => [...$('splits').children].map((d) => { const [a, p] = d.querySelectorAll('input'); return { address: a.value.trim(), shareBps: Math.round(+p.value * 100) } }).filter((s) => s.address && s.shareBps > 0)
 function summary() {
   const sp = splits(), others = sp.reduce((a, s) => a + s.shareBps, 0) / 100, m = st?.selected, k = st?.keys.find((x) => x.mint === m)
