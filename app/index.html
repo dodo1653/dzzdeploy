@@ -2675,7 +2675,6 @@ summary(); stats()
     $('calDay').innerHTML = `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${F.sol(x?.net || 0, { sign: true, tone: true })}</div>` +
       (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched $' + esc(e.c.symbol) : e.shared ? 'Claimed creator rewards' : many(e) ? `Claimed fees from ${e.coins.length} coins` : 'Claimed $' + esc(e.c.symbol)}</b><small>${e.kind === 'launch' ? esc(e.c.name) + ' · ' + venueOf(e.c)[0] : e.shared ? `pump.fun · ${short(e.wallet)}` : many(e) ? syms(e) : esc(e.c.name)}</small></div>${evAmt(e)}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
   }
-  $('pnlShare').onclick = () => window.DzzPnl?.open()
   $('calGrid').addEventListener('click', (e) => { const b = e.target.closest('.cday[data-k]'); if (b) { calSel = b.dataset.k; drawCal() } })
   $('calPrev').onclick = () => { calM = new Date(calM.getFullYear(), calM.getMonth() - 1, 1); calSel = null; drawCal() }
   $('calNext').onclick = () => { calM = new Date(calM.getFullYear(), calM.getMonth() + 1, 1); calSel = null; drawCal() }
@@ -3148,7 +3147,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=5" defer></script>
+<script src="/assets/pnl.js?v=6" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>

@@ -322,5 +322,6 @@ window.DzzPnl = (() => {
     else { drawBgs(); if (bg.kind === 'video') bg.el.play().catch(() => {}); loop() }
     build.place()
   }
+  document.addEventListener('click', (e) => { if (e.target.closest?.('#pnlShare')) open() })   // the button on the PnL calendar
   return { open, redraw: () => { if (built && !$('pqBack').hidden) redraw() } }
 })()
