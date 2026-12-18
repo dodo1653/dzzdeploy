@@ -42,7 +42,7 @@ window.DzzPnl = (() => {
   function money(l, { sign = false } = {}) {     // -> [sign, whole, fraction]
     const usd = S.unit === 'USD', v = l / 1e9 * (usd ? px : 1), a = Math.abs(v)
     const sg = v > 0 && sign ? '+' : v < 0 ? '−' : ''
-    const d = usd ? (a >= 10000 ? 0 : 2) : a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 4
+    const d = usd ? (a >= 10000 ? 0 : 2) : a >= 1000 ? 1 : a >= 100 ? 2 : a >= .01 || !a ? 3 : 4
     const s = a.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }), i = s.indexOf('.')
     return [sg, i < 0 ? s : s.slice(0, i), i < 0 ? '' : s.slice(i)]
   }
@@ -116,7 +116,7 @@ window.DzzPnl = (() => {
     const measure = () => { g.font = font(500, size); const a = g.measureText(head).width; g.font = font(500, size * FR); return markW() + a + size * .02 + g.measureText(frac).width }
     while (measure() > figMax && size > 56) size -= 4
     const y = 318, total = measure()
-    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .9, total + 44, size * 1.12, 14); g.fill() }
+    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .84, total + 44, size * 1.04, 14); g.fill() }
     const ink = S.box ? '#0b0c0e' : tone
     let x = M
     if (!usd) {   // the Solana mark, sized to the figures' cap height
