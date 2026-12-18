@@ -1,133 +1,186 @@
-// PnL card studio (#pnl): one coin's result (invested, sold, position, PnL) or a period's realized PnL, read from Solana by
-// /api/pnl for the wallets on your account and in this browser, drawn on a 1200 x 675 card. Backgrounds: archive presets,
-// two drawn ones, or your own picture, GIF or video (kept in this browser, IndexedDB). Animated backgrounds export as video.
+// PnL card: a share sheet opened from the dashboard's PnL calendar. It draws the profile's own PnL (the calendar's data: every
+// launch and fee claim from every wallet on the account, private launches too), for 1D / 7D / 30D / the calendar's month / all
+// time: net (fees collected minus launch costs), collected, launch costs, launches, claims, and the running net as a line.
+// Backgrounds: graphite, graded archive photos, your profile banner, or your own picture, GIF or video (kept in this browser,
+// IndexedDB). PNG exports at 2400 x 1350; animated backgrounds export as a 1920 x 1080 video.
 window.DzzPnl = (() => {
-  const $ = (id) => document.getElementById(id), W = 1200, H = 675
+  const $ = (id) => document.getElementById(id), W = 1200, H = 675, PREVIEW_K = 1.6, PNG_K = 2
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-  const isAddr = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s || '')
-  const short = (a) => a ? a.slice(0, 4) + '…' + a.slice(-4) : ''
   const toast = (t) => (window.dzzToast ? window.dzzToast(t) : console.log(t))
-  const KEY = 'dzz.pnl.v1'
-  const DEF = { bg: 'pit', text: '#f4f2ee', up: '#6fdc9c', down: '#ff7a6b', bold: true, box: false, sold: true, handle: true, unit: 'SOL', dim: 0.38, blur: 0, name: '' }
+  const KEY = 'dzz.pnl.v2'
+  const DEF = { period: '30d', bg: 'plain', unit: 'SOL', text: '#f3f1ec', up: '#7fd8a4', down: '#f08a7c', box: false, chart: true, name: true, dim: 0.5, blur: 0 }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
-  const PRESETS = [
-    { id: 'pit', label: 'The pit' }, { id: 'floor', label: 'The floor' }, { id: 'wall', label: 'Wall St' },
-    { id: 'broad', label: 'Broad St' }, { id: 'tape', label: 'Ticker room' }, { id: 'night', label: '2 a.m.' },
-    { id: 'ink', label: 'Ink', drawn: true }, { id: 'glow', label: 'Glow', drawn: true },
-  ]
+  const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-  // ---------------------------------------------------------------- state
-  let mode = 'coin', mint = '', data = null, busy = false, reqId = 0, wallets = [], picked = null, me = null, avatar = null, coinImg = null
-  let bg = null            // { kind: 'img' | 'video' | 'frames' | 'drawn', el, frames, dur }
-  let raf = 0, recording = false
+  let me = null, avatar = null, banner = null, bg = null, raf = 0, recording = false, uploads = [], built = false, px = 0
   const imgCache = new Map()
-  const loadImg = (src) => imgCache.get(src) || (imgCache.set(src, new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src })), imgCache.get(src))
-  // the coin's picture comes through dzz's own proxy (most image hosts send no CORS headers, which would block exporting the card)
-  const coinPic = (m) => '/api/caimg?ca=' + m
+  const loadImg = (src) => { if (!imgCache.has(src)) imgCache.set(src, new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src })); return imgCache.get(src) }
 
-  // ---------------------------------------------------------------- wallets: the account's, this browser's dzz wallets, a connected Phantom
-  async function gatherWallets() {
-    const out = new Map()
-    try { me = await window.DzzAuth?.me?.(); for (const a of me?.wallets || []) out.set(a, 'account') } catch {}
-    try { for (const w of JSON.parse(localStorage.getItem('dzz-private') || 'null')?.wallets || []) if (w.publicKey) out.set(w.publicKey, out.get(w.publicKey) || (w.name || 'dzz wallet')) } catch {}
-    try { const p = (window.phantom?.solana || window.solana)?.publicKey?.toString(); if (p) out.set(p, out.get(p) || 'Phantom') } catch {}
-    wallets = [...out].filter(([a]) => isAddr(a)).map(([a, l]) => ({ a, l }))
-    if (!picked) { try { picked = new Set(JSON.parse(localStorage.getItem(KEY + '.w') || 'null') || []) } catch { picked = new Set() } }
-    for (const a of [...picked]) if (!wallets.some((w) => w.a === a)) picked.delete(a)
-    if (!picked.size) wallets.slice(0, 8).forEach((w) => picked.add(w.a))
-    if (me?.avatar) avatar = await loadImg(me.avatar)   // only if its host allows it (CORS); otherwise the card goes without
-    drawWallets()
-  }
-  const chosen = () => wallets.filter((w) => picked.has(w.a)).map((w) => w.a).slice(0, 8)
-  function drawWallets() {
-    const el = $('pnlWallets')
-    el.innerHTML = wallets.length ? wallets.map((w) => `<label class="pnl-w"><input type="checkbox" value="${w.a}" ${picked.has(w.a) ? 'checked' : ''}><code>${short(w.a)}</code><span>${esc(w.l)}</span></label>`).join('')
-      : '<p class="hint">No wallets yet. Sign in with a wallet (Account) or make a dzz wallet, and its trades show here.</p>'
-  }
-
-  // ---------------------------------------------------------------- coins to pick: launched + traded
-  function coinChoices() {
-    const seen = new Map()
-    for (const c of window.dzzAccountCoins || []) seen.set(c.mint, { mint: c.mint, symbol: c.symbol, name: c.name, image: c.image })
-    for (const c of window.dzzLocalHist || []) if (!seen.has(c.mint)) seen.set(c.mint, { mint: c.mint, symbol: c.symbol, name: c.name, image: c.image })
-    for (const c of traded) if (!seen.has(c.mint)) seen.set(c.mint, c)
-    return [...seen.values()].filter((c) => isAddr(c.mint)).slice(0, 30)
-  }
-  let traded = []
-  function drawCoins() {
-    const list = coinChoices()
-    $('pnlCoins').innerHTML = list.length ? list.map((c) => `<button type="button" class="pnl-c${c.mint === mint ? ' on' : ''}" data-m="${c.mint}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : '<i></i>'}<b>$${esc(c.symbol || short(c.mint))}</b></button>`).join('')
-      : '<p class="hint">Your launches and the coins you traded show here. Or paste any CA above.</p>'
-  }
-
-  // ---------------------------------------------------------------- reading
-  async function read() {
-    const ws = chosen(), my = ++reqId
-    if (!ws.length) { data = null; note('Pick a wallet.'); draw(); return }
-    if (mode === 'coin' && !isAddr(mint)) { data = null; note('Paste a coin\'s CA or pick one of yours.'); draw(); return }
-    busy = true; $('pnlLoad').hidden = false; note(mode === 'coin' ? 'Reading your trades of this coin from Solana…' : 'Reading your wallets\' history from Solana…')
-    const url = '/api/pnl?wallets=' + ws.join(',') + (mode === 'coin' ? '&mint=' + mint : '&days=' + { '1d': 1, '7d': 7, '30d': 30, max: 0 }[mode])
-    for (let round = 0; round < 12; round++) {
-      let j; try { j = await (await fetch(url)).json() } catch (e) { j = { error: 'network' } }
-      if (my !== reqId) return
-      if (j.error) { busy = false; $('pnlLoad').hidden = true; note('Could not read it: ' + j.error); return }
-      data = j
-      if (j.kind === 'coin') coinImg = await loadImg(coinPic(j.mint))
-      if (j.kind === 'period') { traded = j.coins.map((c) => ({ mint: c.mint })); fillTraded(j) }
-      draw(); explain()
-      if (!(j.kind === 'period' && j.reading)) break
-      note(`Reading further back… ${j.read.toLocaleString()} transactions so far.`)
-    }
-    busy = false; $('pnlLoad').hidden = true; explain()
-  }
-  // names and pictures of the period's coins (for the picker), from Jupiter
-  async function fillTraded(j) {
-    const ids = j.coins.map((c) => c.mint).filter((m) => !coinChoices().some((x) => x.mint === m && x.symbol)).slice(0, 30)
-    if (ids.length) try {
-      const r = await (await fetch('https://lite-api.jup.ag/tokens/v2/search?query=' + ids.join(','))).json()
-      for (const t of r || []) { const c = traded.find((x) => x.mint === t.id); if (c) Object.assign(c, { symbol: t.symbol, name: t.name, image: t.icon }) }
-    } catch {}
-    drawCoins()
-  }
-  function explain() {
-    if (!data) return
-    if (data.kind === 'coin') {
-      const n = data.buys + data.sells
-      note(n ? `${n} trade${n === 1 ? '' : 's'} from ${chosen().length} wallet${chosen().length === 1 ? '' : 's'}: ${data.buys} buy${data.buys === 1 ? '' : 's'}, ${data.sells} sell${data.sells === 1 ? '' : 's'}. Position is what you still hold of what you bought, at today's price. Fees and tips are counted.${data.free ? ' Tokens that came in without a buy (sent from another wallet) are left out.' : ''}${data.partial ? ' Some transactions could not be read: try again for the full figure.' : ''}`
-        : 'No buys or sells of this coin from these wallets.')
+  // ---------------------------------------------------------------- the figures, from the dashboard's own read
+  function figures() {
+    const d = window.DzzDash?.data(), ev = (d?.ev || []).filter((e) => e.t), now = Date.now(), p = S.period
+    let from, to = now, label, range
+    const day = (t) => { const x = new Date(t); return `${x.getDate()} ${MON[x.getMonth()]}` }, yr = (t) => new Date(t).getFullYear()
+    if (p === 'month') {
+      const m = window.DzzDash?.month() || new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+      from = +m; to = Math.min(now, +new Date(m.getFullYear(), m.getMonth() + 1, 1) - 1); label = MONTH[m.getMonth()].toUpperCase() + ' ' + m.getFullYear(); range = `${MONTH[m.getMonth()]} ${m.getFullYear()}`
+    } else if (p === 'all') {
+      from = ev.length ? Math.min(...ev.map((e) => e.t)) : now; label = 'ALL TIME'; range = ev.length ? `Since ${day(from)} ${yr(from)}` : ''
     } else {
-      const from = new Date(data.from).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-      note(`${data.coinCount} coin${data.coinCount === 1 ? '' : 's'} traded, ${data.buys + data.sells} trades. Realized: what selling paid back minus what those tokens cost (average cost). History read back to ${from}${data.reading ? ' so far' : ''}.${data.leftOut ? ' Sales of tokens that came in without a buy are left out.' : ''}`)
+      const n = { '1d': 1, '7d': 7, '30d': 30 }[p] || 30; from = now - n * 864e5; label = n === 1 ? '24 HOURS' : `${n} DAYS`
+      range = n === 1 ? `${day(now)} ${yr(now)}` : `${day(from)} – ${day(now)} ${yr(now)}`
     }
+    const inside = ev.filter((e) => e.t >= from && e.t <= to && e.n != null).sort((a, b) => a.t - b.t)
+    let net = 0, inn = 0, out = 0, cum = 0; const pts = [[from, 0]]
+    for (const e of inside) { net += e.n; if (e.n > 0) inn += e.n; else out -= e.n; cum += e.n; pts.push([e.t, cum]) }
+    pts.push([to, cum]); px = d?.px || 0
+    return { net, inn, out, launches: inside.filter((e) => e.kind === 'launch').length, claims: inside.filter((e) => e.kind !== 'launch').length, n: inside.length, pts, label, range }
   }
-  const note = (t) => { $('pnlNote').textContent = t }
+  function money(l, { sign = false } = {}) {     // -> [sign, whole, fraction]
+    const usd = S.unit === 'USD', v = l / 1e9 * (usd ? px : 1), a = Math.abs(v)
+    const sg = v > 0 && sign ? '+' : v < 0 ? '−' : ''
+    const d = usd ? (a >= 10000 ? 0 : 2) : a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 4
+    const s = a.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }), i = s.indexOf('.')
+    return [sg, i < 0 ? s : s.slice(0, i), i < 0 ? '' : s.slice(i)]
+  }
+  const plain = (l) => { const [a, b, c] = money(l); return S.unit === 'USD' ? a + '$' + b + c : a + b + c + ' SOL' }
 
-  // ---------------------------------------------------------------- figures
-  const big = (s) => BigInt(s || 0)
-  function fig(lamports, { sign = false } = {}) {
-    const sol = Number(lamports) / 1e9, usd = S.unit === 'USD' ? sol * (data?.solUsd || 0) : null, v = usd ?? sol, a = Math.abs(v)
-    const sg = sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
-    if (usd != null) return sg + '$' + a.toLocaleString('en-US', { minimumFractionDigits: a >= 10000 ? 0 : 2, maximumFractionDigits: a >= 10000 ? 0 : 2 })
-    const d = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : 5
-    return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d }) + ' SOL'
+  // ---------------------------------------------------------------- drawing
+  const SOLM = ['M3.9 14.6c.15-.15.35-.23.55-.23h18.9c.35 0 .52.42.28.67l-3.73 3.73c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M3.9.73C4.06.58 4.26.5 4.45.5h18.9c.35 0 .52.42.28.67L19.9 4.9c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M20.1 7.62c-.15-.15-.35-.23-.55-.23H.65c-.35 0-.52.42-.28.67l3.73 3.73c.15.15.35.23.55.23h18.9c.35 0 .52-.42.28-.67z'].map((d) => new Path2D(d))
+  const DZZ = new Path2D('M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z')
+  let grain = null
+  function grainTile() {
+    if (grain) return grain
+    const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'), im = g.createImageData(240, 240)
+    for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (Math.random() - .5) * 90; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 }
+    g.putImageData(im, 0, 0); return (grain = c)
   }
-  const pct = (num, den) => den > 0n ? (Number(num) / Number(den)) * 100 : null
-  const pctText = (p) => p == null ? '' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toLocaleString('en-US', { maximumFractionDigits: Math.abs(p) >= 1000 ? 0 : Math.abs(p) >= 100 ? 1 : 2 }) + '%'
+  function cover(g, src, w, h, zoom = 1) {
+    const sw = src?.videoWidth || src?.naturalWidth || src?.width, sh = src?.videoHeight || src?.naturalHeight || src?.height; if (!sw || !sh) return
+    const k = Math.max(w / sw, h / sh) * zoom, dw = sw * k, dh = sh * k; g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  }
+  function frameOf(now) {
+    if (!bg) return null
+    if (bg.kind === 'frames') { const t = (now - bg.t0) % (bg.dur * 1000); let f = bg.frames[0]; for (const x of bg.frames) if (x.t <= t) f = x; return f.img }
+    return bg.el || null
+  }
+  const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})` }
+  const font = (w, size, mono) => `${w} ${size}px ${mono ? '"Geist Mono", ui-monospace, monospace' : 'Geist, Inter, sans-serif'}`
+  function spaced(g, text, x, y, track, align = 'left') {       // letter-spaced caps
+    const w = [...text].reduce((v, ch) => v + g.measureText(ch).width + track, -track); let cx = align === 'right' ? x - w : x
+    for (const ch of text) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + track }
+    return w
+  }
+
+  function render(cv, k, now = performance.now()) {
+    const f = figures()
+    const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.globalAlpha = 1
+    const tone = f.net > 0 ? S.up : f.net < 0 ? S.down : S.text, M = 76
+    // ground
+    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, W, H)
+    const src = bg?.kind === 'plain' ? null : frameOf(now)
+    if (src) {
+      if (S.blur) g.filter = `blur(${S.blur}px)`
+      cover(g, src, W, H, S.blur ? 1.05 : 1); g.filter = 'none'
+      g.fillStyle = `rgba(8,9,11,${S.dim})`; g.fillRect(0, 0, W, H)
+      const l = g.createLinearGradient(0, 0, W, 0); l.addColorStop(0, 'rgba(8,9,11,.78)'); l.addColorStop(.48, 'rgba(8,9,11,.4)'); l.addColorStop(1, 'rgba(8,9,11,.06)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
+      const b = g.createLinearGradient(0, H * .55, 0, H); b.addColorStop(0, 'rgba(8,9,11,0)'); b.addColorStop(1, 'rgba(8,9,11,.7)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
+    } else {
+      // graphite: one soft light from the top left and a faint glow of the result low on the right, nothing else
+      const r = g.createRadialGradient(W * .18, -H * .2, 0, W * .18, -H * .2, W * .95); r.addColorStop(0, 'rgba(255,255,255,.075)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H)
+      const t = g.createRadialGradient(W * .86, H * 1.15, 0, W * .86, H * 1.15, W * .6); t.addColorStop(0, hex(tone, .1)); t.addColorStop(1, hex(tone, 0)); g.fillStyle = t; g.fillRect(0, 0, W, H)
+    }
+    // vignette + grain
+    const v = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = v; g.fillRect(0, 0, W, H)
+    g.save(); g.globalAlpha = .07; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(grainTile(), 'repeat'); g.fillRect(0, 0, W, H); g.restore()
+    // corner ticks, dzz's survey look
+    g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1
+    for (const [x, y, sx, sy] of [[36, 36, 1, 1], [W - 36, 36, -1, 1], [36, H - 36, 1, -1], [W - 36, H - 36, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * 14, y); g.lineTo(x, y); g.lineTo(x, y + sy * 14); g.stroke() }
+
+    g.fillStyle = S.text
+    // top: the mark, and what the card covers
+    g.save(); g.translate(M - 3, 52); g.scale(1.25, 1.25); g.fill(DZZ); g.restore()
+    g.font = font(600, 25); g.fillText('dzz', M + 28, 76)
+    g.font = font(500, 13, true); g.globalAlpha = .62; spaced(g, 'NET PNL  ·  ' + f.label, W - M, 74, 1.6, 'right'); g.globalAlpha = 1
+
+    const chart = S.chart && f.n > 0, figMax = chart ? 630 : W - 2 * M
+    // range
+    g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, (f.range || '').toUpperCase(), M, 176, 1.4); g.globalAlpha = 1
+    // the number: sign + whole in full, decimals a step quieter (as dzz writes SOL everywhere)
+    const [sg, whole, frac] = money(f.net, { sign: true }), usd = S.unit === 'USD'
+    let size = 128
+    const markW = () => usd ? 0 : size * .58 + size * .2, measure = () => { g.font = font(500, size); return markW() + g.measureText(sg + (usd ? '$' : '') + whole + frac).width }
+    while (measure() > figMax && size > 56) size -= 4
+    const y = 298, total = measure()
+    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .88, total + 44, size * 1.1, 14); g.fill() }
+    const ink = S.box ? '#0b0c0e' : tone
+    let x = M
+    if (!usd) {
+      g.save(); g.fillStyle = ink; g.globalAlpha = .92; const s = size * .58 / 24; g.translate(x, y - size * .69); g.scale(s, s); for (const p of SOLM) g.fill(p); g.restore()
+      x += markW()
+    }
+    g.font = font(500, size); g.fillStyle = ink
+    const head = sg + (usd ? '$' : '') + whole; g.fillText(head, x, y); x += g.measureText(head).width
+    g.globalAlpha = S.box ? .62 : .5; g.fillText(frac, x, y); g.globalAlpha = 1
+    // the line under it: the other unit, and the return on what launching cost
+    const roi = f.out > 0 ? f.net / f.out * 100 : null, sol = f.net / 1e9, dol = sol * px
+    const other = usd ? `≈ ${sol < 0 ? '−' : sol > 0 ? '+' : ''}${Math.abs(sol).toLocaleString('en-US', { maximumFractionDigits: 3 })} SOL` : px ? `≈ ${dol < 0 ? '−' : dol > 0 ? '+' : ''}$${Math.abs(dol).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : ''
+    const parts = (f.n ? [other, roi != null ? `ROI ${roi > 0 ? '+' : roi < 0 ? '−' : ''}${Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 1 })}%` : ''] : ['No launches or claims in this period']).filter(Boolean)
+    g.font = font(400, 23); g.fillStyle = S.text; g.globalAlpha = .6; g.fillText(parts.join('    ·    '), M + 2, y + 58); g.globalAlpha = 1
+
+    // the running net
+    if (chart) drawLine(g, f, tone, 752, 156, W - M - 752, 214)
+
+    // stats
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(M, 456, W - 2 * M, 1)
+    const cols = [['COLLECTED', plain(f.inn)], ['LAUNCH COSTS', plain(f.out)], ['LAUNCHES', String(f.launches)], ['CLAIMS', String(f.claims)]], cw = (W - 2 * M) / 4
+    cols.forEach(([kk, val], i) => {
+      const cx = M + i * cw
+      g.fillStyle = S.text; g.font = font(500, 12, true); g.globalAlpha = .48; spaced(g, kk, cx, 498, 1.5); g.globalAlpha = 1
+      g.font = font(500, 29); g.fillText(val, cx, 540)
+    })
+    // who
+    const fy = 616
+    if (S.name) {
+      const nm = me?.name || ''
+      g.save(); g.beginPath(); g.arc(M + 17, fy - 7, 17, 0, 7); g.clip()
+      if (avatar) g.drawImage(avatar, M, fy - 24, 34, 34)
+      else { g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(M, fy - 24, 34, 34); g.fillStyle = S.text; g.font = font(600, 15); g.textAlign = 'center'; g.fillText((nm[0] || 'd').toUpperCase(), M + 17, fy - 1); g.textAlign = 'left' }
+      g.restore()
+      g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; g.beginPath(); g.arc(M + 17, fy - 7, 17, 0, 7); g.stroke()
+      if (nm) { g.fillStyle = S.text; g.font = font(500, 19); g.fillText(nm, M + 48, fy) }
+    }
+    g.fillStyle = S.text; g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, 'DZZDEPLOY.PAGES.DEV', W - M, fy - 1, 1.4, 'right'); g.globalAlpha = 1
+  }
+  function drawLine(g, f, tone, x0, y0, w, h) {
+    const pts = f.pts, t0 = pts[0][0], t1 = Math.max(pts.at(-1)[0], t0 + 1)
+    let lo = 0, hi = 0; for (const [, v] of pts) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
+    if (hi === lo) hi = lo + 1
+    const pad = (hi - lo) * .12; lo -= pad; hi += pad
+    const X = (t) => x0 + (t - t0) / (t1 - t0) * w, Y = (v) => y0 + h - (v - lo) / (hi - lo) * h
+    g.save(); g.setLineDash([2, 5]); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Math.round(Y(0)) + .5); g.lineTo(x0 + w, Math.round(Y(0)) + .5); g.stroke(); g.restore()
+    // a step for every launch or claim, as the ledger moves
+    const path = new Path2D(); path.moveTo(X(t0), Y(0))
+    for (let i = 1; i < pts.length; i++) { path.lineTo(X(pts[i][0]), Y(pts[i - 1][1])); path.lineTo(X(pts[i][0]), Y(pts[i][1])) }
+    const area = new Path2D(path); area.lineTo(X(t1), Y(0)); area.lineTo(X(t0), Y(0)); area.closePath()
+    const a = g.createLinearGradient(0, y0, 0, y0 + h); a.addColorStop(0, hex(tone, .16)); a.addColorStop(1, hex(tone, 0))
+    g.fillStyle = a; g.fill(area)
+    g.strokeStyle = tone; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(path)
+    const ex = X(pts.at(-1)[0]), ey = Y(pts.at(-1)[1])
+    g.fillStyle = hex(tone, .22); g.beginPath(); g.arc(ex, ey, 9, 0, 7); g.fill()
+    g.fillStyle = tone; g.beginPath(); g.arc(ex, ey, 4, 0, 7); g.fill()
+  }
 
   // ---------------------------------------------------------------- backgrounds
-  async function setBg(id) {
-    cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause()
-    const p = PRESETS.find((x) => x.id === id)
-    if (p?.drawn) bg = { kind: 'drawn', id }
-    else if (p) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
-    else {
-      const rec = await idb('get', id).catch(() => null)
-      if (!rec) { return setBg('pit') }
-      bg = await fromBlob(rec.blob)
-    }
-    S.bg = id; save(); drawBgs(); loop()
-  }
+  const idb = (op, key, val) => new Promise((ok, no) => {
+    const r = indexedDB.open('dzz-pnl', 1); r.onupgradeneeded = () => r.result.createObjectStore('bgs'); r.onerror = () => no(r.error)
+    r.onsuccess = () => { const st = r.result.transaction('bgs', op === 'get' || op === 'all' ? 'readonly' : 'readwrite').objectStore('bgs')
+      const q = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : op === 'del' ? st.delete(key) : st.getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }
+  })
+  const loadUploads = async () => { try { uploads = (await idb('all')).sort((a, b) => b.at - a.at) } catch { uploads = [] } }
   async function fromBlob(blob) {
     const url = URL.createObjectURL(blob)
     if (blob.type.startsWith('video/')) {
@@ -135,212 +188,139 @@ window.DzzPnl = (() => {
       await new Promise((ok) => { v.onloadeddata = ok; v.onerror = ok }); v.play().catch(() => {})
       return { kind: 'video', el: v, dur: v.duration || 6 }
     }
-    if (blob.type === 'image/gif' && 'ImageDecoder' in window) {
-      try {
-        const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: 'image/gif' }); await dec.tracks.ready
-        const n = dec.tracks.selectedTrack.frameCount, frames = []; let t = 0
-        for (let i = 0; i < Math.min(n, 400); i++) { const { image } = await dec.decode({ frameIndex: i }); const d = Math.max(20, (image.duration || 100000) / 1000); frames.push({ img: await createImageBitmap(image), t, d }); t += d; image.close() }
-        if (frames.length > 1) return { kind: 'frames', frames, dur: t / 1000, t0: performance.now() }
-      } catch {}
-    }
+    if (blob.type === 'image/gif' && 'ImageDecoder' in window) try {
+      const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: 'image/gif' }); await dec.tracks.ready
+      const n = dec.tracks.selectedTrack.frameCount, frames = []; let t = 0
+      for (let i = 0; i < Math.min(n, 400); i++) { const { image } = await dec.decode({ frameIndex: i }); const d = Math.max(20, (image.duration || 100000) / 1000); frames.push({ img: await createImageBitmap(image), t, d }); t += d; image.close() }
+      if (frames.length > 1) return { kind: 'frames', frames, dur: t / 1000, t0: performance.now() }
+    } catch {}
     return { kind: 'img', el: await loadImg(url) }
   }
-  // uploads stay in this browser (IndexedDB), the last 8
-  const idb = (op, key, val) => new Promise((ok, no) => {
-    const r = indexedDB.open('dzz-pnl', 1); r.onupgradeneeded = () => r.result.createObjectStore('bgs')
-    r.onerror = () => no(r.error)
-    r.onsuccess = () => { const tx = r.result.transaction('bgs', op === 'get' || op === 'all' ? 'readonly' : 'readwrite'), st = tx.objectStore('bgs')
-      const q = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : op === 'del' ? st.delete(key) : st.getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }
-  })
-  let uploads = []
-  async function loadUploads() { try { uploads = (await idb('all')).sort((a, b) => b.at - a.at) } catch { uploads = [] } }
+  async function setBg(id) {
+    cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause()
+    if (id === 'plain') bg = { kind: 'plain' }
+    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner } : { kind: 'plain' }
+    else if (PHOTOS.some(([p]) => p === id)) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
+    else { const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('plain'); bg = await fromBlob(rec.blob) }
+    S.bg = id; save(); drawBgs(); loop()
+  }
   async function upload(file) {
     if (!file) return
-    const okType = /^(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type)
-    if (!okType) return toast('Use a PNG, JPG, WebP or GIF picture, or an MP4, WebM or MOV video.')
+    if (!/^(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP or GIF picture, or an MP4, WebM or MOV video.')
     if (file.size > 60e6) return toast('That file is over 60 MB.')
-    const id = 'u' + Date.now().toString(36), thumb = await thumbOf(file)
-    await idb('put', id, { id, at: Date.now(), blob: file, thumb, video: file.type.startsWith('video/') || file.type === 'image/gif' })
-    await loadUploads(); for (const u of uploads.slice(8)) await idb('del', u.id).catch(() => {})
+    const id = 'u' + Date.now().toString(36), b = await fromBlob(file)
+    if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
+    const c = document.createElement('canvas'); c.width = 240; c.height = 135; cover(c.getContext('2d'), b.kind === 'frames' ? b.frames[0].img : b.el, 240, 135)
+    await idb('put', id, { id, at: Date.now(), blob: file, thumb: c.toDataURL('image/jpeg', .7), moving: b.kind !== 'img' })
+    await loadUploads(); for (const u of uploads.slice(6)) await idb('del', u.id).catch(() => {})
     await loadUploads(); setBg(id)
   }
-  async function thumbOf(file) {
-    const c = document.createElement('canvas'); c.width = 240; c.height = 135; const g = c.getContext('2d')
-    const b = await fromBlob(file)
-    if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(0.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
-    cover(g, b.kind === 'frames' ? b.frames[0].img : b.el, 240, 135); if (b.el?.pause) b.el.pause()
-    return c.toDataURL('image/jpeg', .7)
-  }
   function drawBgs() {
-    $('pnlBgs').innerHTML = PRESETS.map((p) => `<button type="button" class="pnl-bg${S.bg === p.id ? ' on' : ''}" data-bg="${p.id}" title="${p.label}">${p.drawn ? `<span class="drawn ${p.id}"></span>` : `<img src="/assets/pnl/${p.id}-t.jpg" alt="">`}<small>${p.label}</small></button>`).join('')
-      + uploads.map((u) => `<button type="button" class="pnl-bg${S.bg === u.id ? ' on' : ''}" data-bg="${u.id}" title="Your upload"><img src="${u.thumb}" alt="">${u.video ? '<em>▶</em>' : ''}<small>Yours</small><i data-del="${u.id}" title="Remove">×</i></button>`).join('')
-      + `<label class="pnl-bg up" title="Upload a picture, GIF or video"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><span>+</span><small>Upload</small><small class="lim">picture, GIF, video</small></label>`
-    $('pnlVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
+    const tile = (id, inner, label, extra = '') => `<button type="button" class="pq-bg${S.bg === id ? ' on' : ''}" data-bg="${id}" title="${esc(label)}" aria-label="${esc(label)}">${inner}${extra}</button>`
+    $('pqBgs').innerHTML = tile('plain', '<span class="pq-plain"></span>', 'Graphite')
+      + (banner ? tile('banner', `<img src="${esc(banner.src)}" alt="">`, 'Your banner') : '')
+      + PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
+      + uploads.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
+      + `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 60 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>`
+    $('pqVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
   }
-
-  // ---------------------------------------------------------------- drawing
-  function cover(g, src, w, h) {
-    if (!src) return
-    const sw = src.videoWidth || src.naturalWidth || src.width, sh = src.videoHeight || src.naturalHeight || src.height; if (!sw || !sh) return
-    const k = Math.max(w / sw, h / sh), dw = sw * k, dh = sh * k
-    g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  function loop() {
+    cancelAnimationFrame(raf)
+    const tick = (t) => { if ($('pqBack').hidden || recording) return; render($('pqCv'), PREVIEW_K, t); if (bg && (bg.kind === 'video' || bg.kind === 'frames')) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
   }
-  function frameOf(now) {
-    if (!bg) return null
-    if (bg.kind === 'img' || bg.kind === 'video') return bg.el
-    if (bg.kind === 'frames') { const t = ((now - bg.t0) % (bg.dur * 1000)); let f = bg.frames[0]; for (const x of bg.frames) if (x.t <= t) f = x; return f.img }
-    return null
-  }
-  const DZZ = new Path2D('M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z')
-  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
-  function draw(now = performance.now()) {
-    const cv = $('pnlCv'); if (!cv) return
-    const g = cv.getContext('2d'), val = result(), tone = val.n > 0n ? S.up : val.n < 0n ? S.down : S.text
-    g.save(); g.clearRect(0, 0, W, H)
-    // background
-    if (bg?.kind === 'drawn') {
-      g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, W, H)
-      if (bg.id === 'glow') { const r = g.createRadialGradient(W * .82, H * .18, 0, W * .82, H * .18, W * .8); r.addColorStop(0, tone + '55'); r.addColorStop(.45, tone + '14'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(0, 0, W, H) }
-      else { g.strokeStyle = '#ffffff0a'; g.lineWidth = 1; for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() } for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke() } }
-    } else {
-      g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, W, H)
-      if (S.blur > 0) g.filter = `blur(${S.blur}px)`
-      const f = frameOf(now); if (f) { if (S.blur > 0) { g.save(); g.translate(W / 2, H / 2); g.scale(1.06, 1.06); g.translate(-W / 2, -H / 2) } cover(g, f, W, H); if (S.blur > 0) g.restore() }
-      g.filter = 'none'
-      g.fillStyle = `rgba(4,5,8,${S.dim})`; g.fillRect(0, 0, W, H)
-      const l = g.createLinearGradient(0, 0, W * .75, 0); l.addColorStop(0, 'rgba(4,5,8,.62)'); l.addColorStop(1, 'rgba(4,5,8,0)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
-      const b = g.createLinearGradient(0, H * .6, 0, H); b.addColorStop(0, 'rgba(4,5,8,0)'); b.addColorStop(1, 'rgba(4,5,8,.55)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
-    }
-    const wt = S.bold ? 700 : 500, X = 72
-    g.textBaseline = 'alphabetic'; g.fillStyle = S.text
-    // mark
-    g.save(); g.translate(X - 4, 50); g.scale(1.5, 1.5); g.fill(DZZ); g.restore()
-    g.font = `600 30px Geist, Inter, sans-serif`; g.fillText('dzz', X + 34, 79)
-    g.font = '500 17px "Geist Mono", monospace'; g.textAlign = 'right'; g.globalAlpha = .72
-    g.fillText(val.tag, W - X, 76); g.globalAlpha = 1; g.textAlign = 'left'
-    // what it is
-    let y = 186
-    if (val.kind === 'coin') {
-      if (coinImg) { g.save(); rr(g, X, y - 46, 56, 56, 14); g.clip(); g.drawImage(coinImg, X, y - 46, 56, 56); g.restore() }
-      const tx = X + (coinImg ? 76 : 0)
-      g.font = `${wt} 46px Geist, Inter, sans-serif`; g.fillText(val.title, tx, y)
-      if (val.sub) { const w = g.measureText(val.title).width; g.font = '400 21px Geist, Inter, sans-serif'; g.globalAlpha = .62; g.fillText(val.sub, tx + w + 16, y - 2); g.globalAlpha = 1 }
-    } else {
-      g.font = `${wt} 46px Geist, Inter, sans-serif`; g.fillText(val.title, X, y)
-      if (val.sub) { const w = g.measureText(val.title).width; g.font = '400 21px Geist, Inter, sans-serif'; g.globalAlpha = .62; g.fillText(val.sub, X + w + 16, y - 2); g.globalAlpha = 1 }
-    }
-    // the number
-    y = 330
-    g.font = `${wt} 118px Geist, Inter, sans-serif`; let num = val.big, nw = g.measureText(num).width
-    if (nw > W - X * 2) { const k = (W - X * 2) / nw; g.font = `${wt} ${Math.floor(118 * k)}px Geist, Inter, sans-serif`; nw = g.measureText(num).width }
-    if (S.box) { g.fillStyle = tone; rr(g, X - 18, y - 104, nw + 36, 128, 16); g.fill(); g.fillStyle = '#0a0b0e' } else g.fillStyle = tone
-    g.fillText(num, X, y)
-    if (val.pct) { g.fillStyle = tone; g.font = `${wt} 40px Geist, Inter, sans-serif`; g.fillText(val.pct, X, y + 70) }
-    // stats
-    g.fillStyle = S.text; y = 498
-    val.stats.forEach(([k, v], i) => {
-      const x = X + i * 250
-      g.font = '500 16px "Geist Mono", monospace'; g.globalAlpha = .6; g.fillText(k.toUpperCase(), x, y); g.globalAlpha = 1
-      g.font = `${S.bold ? 600 : 500} 30px Geist, Inter, sans-serif`; g.fillText(v, x, y + 40)
-    })
-    // who
-    y = 612
-    if (S.handle) {
-      const name = S.name || me?.name || ''
-      let x = X; if (avatar) { g.save(); g.beginPath(); g.arc(X + 20, y - 8, 20, 0, 7); g.clip(); g.drawImage(avatar, X, y - 28, 40, 40); g.restore(); x += 54 }
-      if (name) { g.font = '500 22px Geist, Inter, sans-serif'; g.fillText((name.startsWith('@') ? '' : '@') + name, x, y) }
-    }
-    g.font = '500 18px "Geist Mono", monospace'; g.textAlign = 'right'; g.globalAlpha = .72; g.fillText('dzzdeploy.pages.dev', W - X, y); g.globalAlpha = 1; g.textAlign = 'left'
-    if (!data) { g.fillStyle = 'rgba(4,5,8,.35)'; g.fillRect(0, 0, W, H) }
-    g.restore()
-  }
-  function result() {
-    const d = data
-    if (!d) return { kind: mode === 'coin' ? 'coin' : 'period', n: 0n, title: mode === 'coin' ? '$COIN' : 'Realized PnL', sub: '', tag: '', big: S.unit === 'USD' ? '+$0.00' : '+0.000 SOL', pct: '', stats: mode === 'coin' ? [['Invested', '—'], ['Position', '—']] : [['Bought', '—'], ['Sold', '—']] }
-    if (d.kind === 'coin') {
-      const n = big(d.pnl), inv = big(d.invested), stats = [['Invested', fig(inv)]]
-      if (S.sold) stats.push(['Sold', fig(big(d.sold))])
-      stats.push(['Position', fig(big(d.value))])
-      return { kind: 'coin', n, title: '$' + (d.symbol || short(d.mint)), sub: d.name && d.name.toLowerCase() !== (d.symbol || '').toLowerCase() ? d.name : '', tag: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase(), big: fig(n, { sign: true }), pct: pctText(pct(n, inv)), stats }
-    }
-    const n = big(d.realized), cost = big(d.sold) - n, label = { 1: '1 DAY', 7: '7 DAYS', 30: '30 DAYS', 0: 'ALL TIME' }[d.days]
-    return { kind: 'period', n, title: 'Realized PnL', sub: '', tag: label + (d.wallets > 1 ? ` · ${d.wallets} WALLETS` : ''), big: fig(n, { sign: true }), pct: pctText(pct(n, cost)),
-      stats: [['Bought', fig(big(d.bought))], ['Sold', fig(big(d.sold))], ['Coins', `${d.coinCount}  ·  ${d.wins}W ${d.losses}L`]] }
-  }
-  function loop() { cancelAnimationFrame(raf); const tick = (t) => { draw(t); if (bg && (bg.kind === 'video' || bg.kind === 'frames') && !$('pnlCv').closest('.view').hidden) raf = requestAnimationFrame(tick) }; raf = requestAnimationFrame(tick) }
+  const redraw = () => { if (!recording) loop() }
 
   // ---------------------------------------------------------------- export
-  const fileName = (ext) => `dzz-pnl-${data?.kind === 'coin' ? (data.symbol || 'coin').toLowerCase() : mode}-${new Date().toISOString().slice(0, 10)}.${ext}`
-  const blobOf = () => new Promise((ok) => { draw(); $('pnlCv').toBlob(ok, 'image/png') })
+  const fileName = (ext) => `dzz-pnl-${S.period}-${new Date().toISOString().slice(0, 10)}.${ext}`
   const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
-  async function png() { try { dl(await blobOf(), fileName('png')) } catch { toast('This background blocks export. Pick another or upload your own.') } }
+  function pngBlob() { const c = document.createElement('canvas'); c.width = W * PNG_K; c.height = H * PNG_K; render(c, PNG_K); return new Promise((ok, no) => { try { c.toBlob(ok, 'image/png') } catch (e) { no(e) } }) }
+  async function png() { try { dl(await pngBlob(), fileName('png')) } catch { toast('That background can\'t be exported. Pick another.') } }
   async function copy() {
-    try { const b = await blobOf(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); toast('Card copied. Paste it into your post.') }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob() })]); toast('Card copied. Paste it into your post.') }
     catch { toast('Copying is blocked here: use Download.') }
   }
   async function video() {
     if (recording || !bg || !(bg.kind === 'video' || bg.kind === 'frames')) return
-    const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'], type = types.find((t) => window.MediaRecorder?.isTypeSupported(t))
-    if (!type) return toast('This browser cannot record video. Try Chrome.')
-    const secs = Math.min(15, Math.max(3, bg.dur || 6)), stream = $('pnlCv').captureStream(0), track = stream.getVideoTracks()[0], rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), parts = []
-    recording = true; const btn = $('pnlVideo'); btn.disabled = true
+    const type = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t))
+    if (!type) return toast('This browser can\'t record video. Try Chrome.')
+    const cv = $('pqCv'), secs = Math.min(15, Math.max(3, bg.dur || 6)), stream = cv.captureStream(0), track = stream.getVideoTracks()[0]
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [], btn = $('pqVideo')
+    recording = true; cancelAnimationFrame(raf); btn.disabled = true
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const done = new Promise((ok) => (rec.onstop = ok))
     if (bg.kind === 'video') { bg.el.currentTime = 0; await bg.el.play().catch(() => {}) } else bg.t0 = performance.now()
-    cancelAnimationFrame(raf); rec.start(250)
-    const clock = setInterval(() => { draw(); track.requestFrame?.() }, 1000 / 30)
-    const t0 = performance.now(), tick = setInterval(() => { btn.textContent = `Recording ${Math.ceil(secs - (performance.now() - t0) / 1000)}s…` }, 200)
-    await new Promise((r) => setTimeout(r, secs * 1000)); clearInterval(clock); rec.stop(); await done; clearInterval(tick); loop()
-    recording = false; btn.disabled = false; btn.textContent = 'Download video'
+    rec.start(250)
+    // frames on a fixed 30 fps clock (requestFrame), not on animation frames, which browsers throttle
+    const t0 = performance.now(), clock = setInterval(() => { render(cv, PREVIEW_K); track.requestFrame?.(); btn.textContent = `Recording ${Math.max(1, Math.ceil(secs - (performance.now() - t0) / 1000))}s` }, 1000 / 30)
+    await new Promise((r) => setTimeout(r, secs * 1000)); clearInterval(clock); rec.stop(); await done
+    recording = false; btn.disabled = false; btn.textContent = 'Download video'; loop()
     dl(new Blob(parts, { type: type.split(';')[0] }), fileName(type.startsWith('video/mp4') ? 'mp4' : 'webm'))
   }
 
-  // ---------------------------------------------------------------- controls
-  function segInit(id, cur, onPick) {
-    const el = $(id), th = el.querySelector('.thumb')
-    const place = () => { const b = el.querySelector('button.on'); if (!b || !b.offsetWidth) return; th.style.left = b.offsetLeft + 'px'; th.style.width = b.offsetWidth + 'px' }
-    el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur))
-    el.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; el.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); onPick(b.dataset.v) }
-    requestAnimationFrame(place); addEventListener('resize', place); document.fonts?.ready.then(place)
-    return place
-  }
-  let inited = false, places = []
-  function init() {
-    if (inited) return; inited = true
-    places.push(segInit('pnlMode', mode, (v) => { mode = v; $('pnlCoinBox').hidden = v !== 'coin'; data = null; draw(); read() }))
-    places.push(segInit('pnlUnit', S.unit, (v) => { S.unit = v; save(); draw() }))
-    $('pnlCa').addEventListener('input', () => { const v = $('pnlCa').value.trim(); if (isAddr(v) && v !== mint) { mint = v; drawCoins(); read() } })
-    $('pnlCoins').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; mint = b.dataset.m; $('pnlCa').value = mint; drawCoins(); read() })
-    $('pnlWallets').addEventListener('change', (e) => { const i = e.target; if (i.checked) picked.add(i.value); else picked.delete(i.value); try { localStorage.setItem(KEY + '.w', JSON.stringify([...picked])) } catch {} ; read() })
-    $('pnlBgs').addEventListener('click', async (e) => {
-      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
+  // ---------------------------------------------------------------- the sheet
+  function build() {
+    if (built) return; built = true
+    const el = document.createElement('div'); el.className = 'pq-back'; el.id = 'pqBack'; el.hidden = true
+    el.innerHTML = `<div class="pq-sheet" role="dialog" aria-label="Share your PnL">
+      <div class="pq-head"><div><h3>Share your PnL</h3><p>From your dzz profile: fees collected minus launch costs, across every wallet on the account.</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="pq-body">
+        <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
+        <div class="pq-side">
+          <div class="pq-f"><span>Period</span><div class="seg" id="pqPeriod"><span class="thumb"></span><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div></div>
+          <div class="pq-f"><span>Show in</span><div class="seg" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div></div>
+          <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
+          <details class="pq-more"><summary>Customize</summary>
+            <div class="pq-cols"><label>Text<input type="color" id="pq_text"></label><label>Profit<input type="color" id="pq_up"></label><label>Loss<input type="color" id="pq_down"></label></div>
+            <label class="pq-tg">Running line<input type="checkbox" id="pq_chart"></label>
+            <label class="pq-tg">Box behind the number<input type="checkbox" id="pq_box"></label>
+            <label class="pq-tg">Your name and picture<input type="checkbox" id="pq_name"></label>
+            <label class="pq-tg">Darken<input type="range" id="pq_dim" min="0" max=".85" step=".01"></label>
+            <label class="pq-tg">Blur<input type="range" id="pq_blur" min="0" max="24" step="1"></label>
+            <button type="button" class="pq-reset" id="pqReset">Reset</button>
+          </details>
+          <div class="pq-acts"><button type="button" class="btn" id="pqCopy">Copy</button><button type="button" class="btn" id="pqVideo" hidden>Download video</button><button type="button" class="btn primary" id="pqPng">Download</button></div>
+        </div>
+      </div></div>`
+    document.body.appendChild(el)
+    const seg = (id, cur, on) => {
+      const s = $(id), th = s.querySelector('.thumb'), place = () => { const b = s.querySelector('button.on'); if (b && b.offsetWidth) { th.style.left = b.offsetLeft + 'px'; th.style.width = b.offsetWidth + 'px' } }
+      s.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur))
+      s.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); on(b.dataset.v) }
+      return place
+    }
+    const places = [seg('pqPeriod', S.period, (v) => { S.period = v; save(); redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
+    build.place = () => places.forEach((p) => p())
+    for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = i.value; save(); redraw() } }
+    for (const k of ['chart', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
+    for (const k of ['dim', 'blur']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); redraw() } }
+    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'chart', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) $('pq_' + k).value = S[k]; for (const k of ['chart', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
+    $('pqBgs').addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('plain'); else drawBgs(); return }
       const b = e.target.closest('[data-bg]'); if (b) setBg(b.dataset.bg)
     })
-    $('pnlBgs').addEventListener('change', (e) => { if (e.target.type === 'file') upload(e.target.files[0]) })
-    const stage = $('pnlStage')
+    $('pqBgs').addEventListener('change', (e) => { if (e.target.type === 'file') upload(e.target.files[0]) })
+    const stage = el.querySelector('.pq-stage')
     stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); stage.addEventListener('dragleave', () => stage.classList.remove('drop'))
     stage.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
-    // customize
-    for (const k of ['text', 'up', 'down']) { const i = $('pnlC_' + k); i.value = S[k]; i.oninput = () => { S[k] = i.value; save(); draw() } }
-    for (const k of ['bold', 'box', 'sold', 'handle']) { const i = $('pnlT_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); draw() } }
-    for (const k of ['dim', 'blur']) { const i = $('pnlR_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); draw() } }
-    $('pnlName').value = S.name; $('pnlName').oninput = () => { S.name = $('pnlName').value.trim().slice(0, 24); save(); draw() }
-    $('pnlReset').onclick = () => { Object.assign(S, { text: DEF.text, up: DEF.up, down: DEF.down, bold: DEF.bold, box: DEF.box, dim: DEF.dim, blur: DEF.blur }); save(); for (const k of ['text', 'up', 'down']) $('pnlC_' + k).value = S[k]; for (const k of ['bold', 'box']) $('pnlT_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pnlR_' + k).value = S[k]; draw() }
-    $('pnlPng').onclick = png; $('pnlCopy').onclick = copy; $('pnlVideo').onclick = video
-    $('pnlRefresh').onclick = read
-    addEventListener('dzz-auth', () => gatherWallets().then(read))
-    addEventListener('dzz-coins', drawCoins)
+    $('pqPng').onclick = png; $('pqCopy').onclick = copy; $('pqVideo').onclick = video
+    const close = () => { if (recording) return; el.hidden = true; document.body.classList.remove('pc-on'); cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause() }
+    $('pqClose').onclick = close; el.addEventListener('mousedown', (e) => { if (e.target === el) close() })
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) close() })
+    addEventListener('resize', () => !el.hidden && build.place())
   }
-  async function show() {
-    init()
-    const q = new URLSearchParams(location.hash.slice(1).split('&').slice(1).join('&')), m = q.get('mint')
-    if (m && isAddr(m)) { mint = m; mode = 'coin'; $('pnlCa').value = m; $('pnlMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'coin')) }
-    $('pnlCoinBox').hidden = mode !== 'coin'
-    places.forEach((p) => p())
-    await Promise.all([document.fonts.load('600 40px Geist'), document.fonts.load('700 40px Geist'), document.fonts.load('500 16px "Geist Mono"')]).catch(() => {})
-    await loadUploads(); if (!bg) await setBg(S.bg); else { drawBgs(); loop() }
-    await gatherWallets(); drawCoins(); draw()
-    if (!data || (m && data.mint !== m)) read()
+  async function open() {
+    build()
+    const m = window.DzzDash?.month(); $('pqMonth').textContent = m ? MON[m.getMonth()] : 'Month'
+    $('pqBack').hidden = false; document.body.classList.add('pc-on'); requestAnimationFrame(build.place)
+    try { me = await window.DzzAuth?.me?.() } catch {}
+    if (me?.avatar && !avatar) avatar = await loadImg(me.avatar)
+    banner = me?.banner && /^https?:/.test(me.banner) ? await loadImg(me.banner) : null
+    await Promise.all(['500 128px Geist', '600 25px Geist', '500 13px "Geist Mono"'].map((f) => document.fonts.load(f))).catch(() => {})
+    await loadUploads()
+    if (!bg || (S.bg === 'banner' && !banner)) await setBg(S.bg === 'banner' && !banner ? 'plain' : S.bg)
+    else { drawBgs(); if (bg.kind === 'video') bg.el.play().catch(() => {}); loop() }
+    build.place()
   }
-  return { show }
+  return { open, redraw: () => { if (built && !$('pqBack').hidden) redraw() } }
 })()

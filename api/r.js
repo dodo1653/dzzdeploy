@@ -2,7 +2,6 @@
 // (api/_store.js: a Cloudflare Worker; files there are permanent and can't be overwritten). Needs STORE_KEY.
 import { put } from './_store.js'
 import crypto from 'node:crypto'
-import pnl from './_pnl.js'
 
 export const config = { api: { bodyParser: { sizeLimit: '3mb' } } }
 // the store's key: the default env name, or whatever prefix the store was connected with (…_READ_WRITE_TOKEN)
@@ -11,7 +10,6 @@ const link = (x) => (/^https:\/\/\S{3,200}$/.test(String(x || '')) ? String(x) :
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store')
   // which storage variables this deployment can see (names only, never values)
-  if (req.query.path === 'pnl') return pnl(req, res)   // PnL cards (api/_pnl.js), reached as /api/pnl
   if (req.query.path === 'storage') return res.status(200).json({ store: !!process.env.STORE_KEY, env: process.env.VERCEL_ENV || null })
   if (req.query.path !== 'upload' || req.method !== 'POST') return res.status(404).json({ error: 'unknown' })
   if (!process.env.STORE_KEY) return res.status(503).json({ error: 'storage is not connected yet (STORE_KEY)' })
