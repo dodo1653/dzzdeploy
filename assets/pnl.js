@@ -1,14 +1,14 @@
 // PnL card: a share sheet opened from the dashboard's PnL calendar. It draws the profile's own PnL (the calendar's data: every
 // launch and fee claim from every wallet on the account, private launches too), for 1D / 7D / 30D / the calendar's month / all
-// time: net (fees collected minus launch costs), collected, launch costs, launches, claims, and the running net as a line.
-// Backgrounds: graphite, graded archive photos, your profile banner, or your own picture, GIF or video (kept in this browser,
+// time: net (fees collected minus launch costs), ROI, collected, launch costs, launches, claims.
+// Backgrounds: graded archive photos, ink, glow, your profile banner, or your own picture, GIF or video (kept in this browser,
 // IndexedDB). PNG exports at 2400 x 1350; animated backgrounds export as a 1920 x 1080 video.
 window.DzzPnl = (() => {
   const $ = (id) => document.getElementById(id), W = 1200, H = 675, PREVIEW_K = 1.6, PNG_K = 2
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const toast = (t) => (window.dzzToast ? window.dzzToast(t) : console.log(t))
-  const KEY = 'dzz.pnl.v2'
-  const DEF = { period: '30d', bg: 'plain', unit: 'SOL', text: '#f3f1ec', up: '#7fd8a4', down: '#f08a7c', box: false, chart: true, name: true, dim: 0.5, blur: 0 }
+  const KEY = 'dzz.pnl.v3'
+  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#6fdc9c', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
@@ -39,25 +39,8 @@ window.DzzPnl = (() => {
     pts.push([to, cum]); px = d?.px || 0
     return { net, inn, out, launches: inside.filter((e) => e.kind === 'launch').length, claims: inside.filter((e) => e.kind !== 'launch').length, n: inside.length, pts, label, range }
   }
-  function money(l, { sign = false } = {}) {     // -> [sign, whole, fraction]
-    const usd = S.unit === 'USD', v = l / 1e9 * (usd ? px : 1), a = Math.abs(v)
-    const sg = v > 0 && sign ? '+' : v < 0 ? '−' : ''
-    const d = usd ? (a >= 10000 ? 0 : 2) : a >= 1000 ? 1 : a >= 100 ? 2 : a >= .01 || !a ? 3 : 4
-    const s = a.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }), i = s.indexOf('.')
-    return [sg, i < 0 ? s : s.slice(0, i), i < 0 ? '' : s.slice(i)]
-  }
-  const plain = (l) => { const [a, b, c] = money(l); return S.unit === 'USD' ? a + '$' + b + c : a + b + c + ' SOL' }
-
   // ---------------------------------------------------------------- drawing
-  const SOLM = ['M3.9 14.6c.15-.15.35-.23.55-.23h18.9c.35 0 .52.42.28.67l-3.73 3.73c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M3.9.73C4.06.58 4.26.5 4.45.5h18.9c.35 0 .52.42.28.67L19.9 4.9c-.15.15-.35.23-.55.23H.45c-.35 0-.52-.42-.28-.67z', 'M20.1 7.62c-.15-.15-.35-.23-.55-.23H.65c-.35 0-.52.42-.28.67l3.73 3.73c.15.15.35.23.55.23h18.9c.35 0 .52-.42.28-.67z'].map((d) => new Path2D(d))
   const DZZ = new Path2D('M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z')
-  let grain = null
-  function grainTile() {
-    if (grain) return grain
-    const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'), im = g.createImageData(240, 240)
-    for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (Math.random() - .5) * 90; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 }
-    g.putImageData(im, 0, 0); return (grain = c)
-  }
   function cover(g, src, w, h, zoom = 1) {
     const sw = src?.videoWidth || src?.naturalWidth || src?.width, sh = src?.videoHeight || src?.naturalHeight || src?.height; if (!sw || !sh) return
     const k = Math.max(w / sw, h / sh) * zoom, dw = sw * k, dh = sh * k; g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh)
@@ -69,109 +52,69 @@ window.DzzPnl = (() => {
   }
   const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})` }
   const font = (w, size, mono) => `${w} ${size}px ${mono ? '"Geist Mono", ui-monospace, monospace' : 'Geist, Inter, sans-serif'}`
-  function spaced(g, text, x, y, track, align = 'left') {       // letter-spaced caps
-    const w = [...text].reduce((v, ch) => v + g.measureText(ch).width + track, -track); let cx = align === 'right' ? x - w : x
-    for (const ch of text) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + track }
-    return w
+  // the card, in its first design: big bold figure over the photo, ROI under it, a stat row, name and address at the foot
+  function fig(l, { sign = false } = {}) {
+    const usd = S.unit === 'USD', v = l / 1e9 * (usd ? px : 1), a = Math.abs(v)
+    const sg = sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
+    if (usd) return sg + '$' + a.toLocaleString('en-US', { minimumFractionDigits: a >= 10000 ? 0 : 2, maximumFractionDigits: a >= 10000 ? 0 : 2 })
+    const d = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : a ? 5 : 3
+    return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d }) + ' SOL'
   }
-
   function render(cv, k, now = performance.now()) {
     const f = figures()
-    const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.globalAlpha = 1
-    const tone = f.net > 0 ? S.up : f.net < 0 ? S.down : S.text, M = 76
-    // ground
-    g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, W, H)
-    const src = bg?.kind === 'plain' ? null : frameOf(now)
-    if (src) {
-      if (S.blur) g.filter = `blur(${S.blur}px)`
-      cover(g, src, W, H, S.blur ? 1.05 : 1); g.filter = 'none'
-      g.fillStyle = `rgba(8,9,11,${S.dim})`; g.fillRect(0, 0, W, H)
-      const l = g.createLinearGradient(0, 0, W, 0); l.addColorStop(0, 'rgba(8,9,11,.78)'); l.addColorStop(.48, 'rgba(8,9,11,.4)'); l.addColorStop(1, 'rgba(8,9,11,.06)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
-      const b = g.createLinearGradient(0, H * .55, 0, H); b.addColorStop(0, 'rgba(8,9,11,0)'); b.addColorStop(1, 'rgba(8,9,11,.7)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
+    const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.globalAlpha = 1; g.filter = 'none'
+    const tone = f.net > 0 ? S.up : f.net < 0 ? S.down : S.text, X = 72, wt = S.bold ? 700 : 500
+    // background
+    g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, W, H)
+    if (bg?.kind === 'drawn') {
+      if (bg.id === 'glow') { const r = g.createRadialGradient(W * .82, H * .18, 0, W * .82, H * .18, W * .8); r.addColorStop(0, hex(tone, .33)); r.addColorStop(.45, hex(tone, .08)); r.addColorStop(1, hex(tone, 0)); g.fillStyle = r; g.fillRect(0, 0, W, H) }
+      else { g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 1; for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() } for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke() } }
     } else {
-      // graphite: one soft light from the top left and a faint glow of the result low on the right, nothing else
-      const r = g.createRadialGradient(W * .18, -H * .2, 0, W * .18, -H * .2, W * .95); r.addColorStop(0, 'rgba(255,255,255,.075)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H)
-      const t = g.createRadialGradient(W * .86, H * 1.15, 0, W * .86, H * 1.15, W * .6); t.addColorStop(0, hex(tone, .1)); t.addColorStop(1, hex(tone, 0)); g.fillStyle = t; g.fillRect(0, 0, W, H)
+      const src = frameOf(now)
+      if (src) { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; cover(g, src, W, H, S.blur > 0 ? 1.06 : 1); g.filter = 'none' }
+      g.fillStyle = `rgba(4,5,8,${S.dim})`; g.fillRect(0, 0, W, H)
+      const l = g.createLinearGradient(0, 0, W * .75, 0); l.addColorStop(0, 'rgba(4,5,8,.62)'); l.addColorStop(1, 'rgba(4,5,8,0)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
+      const b = g.createLinearGradient(0, H * .6, 0, H); b.addColorStop(0, 'rgba(4,5,8,0)'); b.addColorStop(1, 'rgba(4,5,8,.55)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
     }
-    // vignette + grain
-    const v = g.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = v; g.fillRect(0, 0, W, H)
-    g.save(); g.globalAlpha = .07; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(grainTile(), 'repeat'); g.fillRect(0, 0, W, H); g.restore()
-    // corner ticks, dzz's survey look
-    g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1
-    for (const [x, y, sx, sy] of [[36, 36, 1, 1], [W - 36, 36, -1, 1], [36, H - 36, 1, -1], [W - 36, H - 36, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * 14, y); g.lineTo(x, y); g.lineTo(x, y + sy * 14); g.stroke() }
-
     g.fillStyle = S.text
-    // top: the mark, and what the card covers
-    g.save(); g.translate(M - 3, 52); g.scale(1.25, 1.25); g.fill(DZZ); g.restore()
-    g.font = font(600, 25); g.fillText('dzz', M + 28, 76)
-    g.font = font(500, 13, true); g.globalAlpha = .62; spaced(g, 'NET PNL  ·  ' + f.label, W - M, 74, 1.6, 'right'); g.globalAlpha = 1
-
-    const chart = S.chart && f.n > 0, figMax = chart ? 630 : W - 2 * M
-    // range
-    g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, (f.range || '').toUpperCase(), M, 192, 1.4); g.globalAlpha = 1
-    // the number: sign + whole in full, the decimals set smaller on the same baseline (as cents are written)
-    const [sg, whole, frac] = money(f.net, { sign: true }), usd = S.unit === 'USD', FR = .5
-    let size = 132
-    const head = sg + (usd ? '$' : '') + whole, markW = () => usd ? 0 : size * .46 + size * .18
-    const measure = () => { g.font = font(500, size); const a = g.measureText(head).width; g.font = font(500, size * FR); return markW() + a + size * .02 + g.measureText(frac).width }
-    while (measure() > figMax && size > 56) size -= 4
-    const y = 318, total = measure()
-    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(M - 22, y - size * .84, total + 44, size * 1.04, 14); g.fill() }
-    const ink = S.box ? '#0b0c0e' : tone
-    let x = M
-    if (!usd) {   // the Solana mark, sized to the figures' cap height
-      g.save(); g.fillStyle = ink; g.globalAlpha = .9; const mw = size * .46, s = mw / 24; g.translate(x, y - size * .705 + (size * .705 - 20 * s) / 2); g.scale(s, s); for (const p of SOLM) g.fill(p); g.restore()
-      x += markW()
-    }
-    g.font = font(500, size); g.fillStyle = ink; g.fillText(head, x, y); x += g.measureText(head).width + size * .02
-    g.font = font(500, size * FR); g.globalAlpha = S.box ? .75 : .72; g.fillText(frac, x, y); g.globalAlpha = 1
-    // the line under it: the other unit, and the return on what launching cost
-    const roi = f.out > 0 ? f.net / f.out * 100 : null, sol = f.net / 1e9, dol = sol * px
-    const other = usd ? `≈ ${sol < 0 ? '−' : sol > 0 ? '+' : ''}${Math.abs(sol).toLocaleString('en-US', { maximumFractionDigits: 3 })} SOL` : px ? `≈ ${dol < 0 ? '−' : dol > 0 ? '+' : ''}$${Math.abs(dol).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}` : ''
-    const parts = (f.n ? [other, roi != null ? `ROI ${roi > 0 ? '+' : roi < 0 ? '−' : ''}${Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 1 })}%` : ''] : ['No launches or claims in this period']).filter(Boolean)
-    g.font = font(400, 23); g.fillStyle = S.text; g.globalAlpha = .6; g.fillText(parts.join('    ·    '), M + 2, y + 58); g.globalAlpha = 1
-
-    // the running net
-    if (chart) drawLine(g, f, tone, 760, 176, W - M - 760, 206)
-
+    // mark, and the period top right
+    g.save(); g.translate(X - 4, 50); g.scale(1.5, 1.5); g.fill(DZZ); g.restore()
+    g.font = font(600, 30); g.fillText('dzz', X + 34, 79)
+    g.font = font(500, 17, true); g.textAlign = 'right'; g.globalAlpha = .72; g.fillText(f.label, W - X, 76); g.globalAlpha = 1; g.textAlign = 'left'
+    // title + the dates it covers
+    let y = 186
+    g.font = font(wt, 46); const title = 'Net PnL', tw = g.measureText(title).width; g.fillText(title, X, y)
+    if (f.range) { g.font = font(400, 21); g.globalAlpha = .62; g.fillText(f.range, X + tw + 16, y - 2); g.globalAlpha = 1 }
+    // the number
+    y = 330
+    const num = f.n ? fig(f.net, { sign: true }) : fig(0, { sign: true })
+    g.font = font(wt, 118); let nw = g.measureText(num).width
+    if (nw > W - X * 2) { const s = (W - X * 2) / nw; g.font = font(wt, Math.floor(118 * s)); nw = g.measureText(num).width }
+    if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(X - 18, y - 104, nw + 36, 128, 16); g.fill(); g.fillStyle = '#0a0b0e' } else g.fillStyle = tone
+    g.fillText(num, X, y)
+    const roi = f.out > 0 ? f.net / f.out * 100 : null
+    g.fillStyle = tone; g.font = font(wt, 40)
+    if (roi != null) g.fillText((roi > 0 ? '+' : roi < 0 ? '−' : '') + Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 2 }) + '%', X, y + 70)
+    else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText('No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
     // stats
-    g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(M, 456, W - 2 * M, 1)
-    const cols = [['COLLECTED', plain(f.inn)], ['LAUNCH COSTS', plain(f.out)], ['LAUNCHES', String(f.launches)], ['CLAIMS', String(f.claims)]], cw = (W - 2 * M) / 4
-    cols.forEach(([kk, val], i) => {
-      const cx = M + i * cw
-      g.fillStyle = S.text; g.font = font(500, 12, true); g.globalAlpha = .48; spaced(g, kk, cx, 498, 1.5); g.globalAlpha = 1
-      g.font = font(500, 29); g.fillText(val, cx, 540)
+    g.fillStyle = S.text; y = 498
+    ;[['Collected', fig(f.inn)], ['Launch costs', fig(f.out)], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v], i) => {
+      const x = X + i * 250
+      g.font = font(500, 16, true); g.globalAlpha = .6; g.fillText(kk.toUpperCase(), x, y); g.globalAlpha = 1
+      g.font = font(S.bold ? 600 : 500, 30); g.fillText(v, x, y + 40)
     })
     // who
-    const fy = 616
+    y = 612
     if (S.name) {
-      const nm = me?.name || ''
-      g.save(); g.beginPath(); g.arc(M + 17, fy - 7, 17, 0, 7); g.clip()
-      if (avatar) g.drawImage(avatar, M, fy - 24, 34, 34)
-      else { g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(M, fy - 24, 34, 34); g.fillStyle = S.text; g.font = font(600, 15); g.textAlign = 'center'; g.fillText((nm[0] || 'd').toUpperCase(), M + 17, fy - 1); g.textAlign = 'left' }
-      g.restore()
-      g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; g.beginPath(); g.arc(M + 17, fy - 7, 17, 0, 7); g.stroke()
-      if (nm) { g.fillStyle = S.text; g.font = font(500, 19); g.fillText(nm, M + 48, fy) }
+      const name = me?.name || ''
+      let x = X
+      g.save(); g.beginPath(); g.arc(X + 20, y - 8, 20, 0, 7); g.clip()
+      if (avatar) g.drawImage(avatar, X, y - 28, 40, 40)
+      else { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(X, y - 28, 40, 40); g.fillStyle = S.text; g.font = font(600, 18); g.textAlign = 'center'; g.fillText((name[0] || 'd').toUpperCase(), X + 20, y - 1); g.textAlign = 'left' }
+      g.restore(); x += 54
+      if (name) { g.fillStyle = S.text; g.font = font(500, 22); g.fillText((name.startsWith('@') ? '' : '@') + name, x, y) }
     }
-    g.fillStyle = S.text; g.font = font(500, 13, true); g.globalAlpha = .5; spaced(g, 'DZZDEPLOY.PAGES.DEV', W - M, fy - 1, 1.4, 'right'); g.globalAlpha = 1
-  }
-  function drawLine(g, f, tone, x0, y0, w, h) {
-    const pts = f.pts, t0 = pts[0][0], t1 = Math.max(pts.at(-1)[0], t0 + 1)
-    let lo = 0, hi = 0; for (const [, v] of pts) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
-    if (hi === lo) hi = lo + 1
-    const pad = (hi - lo) * .12; lo -= pad; hi += pad
-    const X = (t) => x0 + (t - t0) / (t1 - t0) * w, Y = (v) => y0 + h - (v - lo) / (hi - lo) * h
-    g.save(); g.setLineDash([2, 5]); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Math.round(Y(0)) + .5); g.lineTo(x0 + w, Math.round(Y(0)) + .5); g.stroke(); g.restore()
-    // a step for every launch or claim, as the ledger moves
-    const path = new Path2D(); path.moveTo(X(t0), Y(0))
-    for (let i = 1; i < pts.length; i++) { path.lineTo(X(pts[i][0]), Y(pts[i - 1][1])); path.lineTo(X(pts[i][0]), Y(pts[i][1])) }
-    const area = new Path2D(path); area.lineTo(X(t1), Y(0)); area.lineTo(X(t0), Y(0)); area.closePath()
-    const a = g.createLinearGradient(0, y0, 0, y0 + h); a.addColorStop(0, hex(tone, .16)); a.addColorStop(1, hex(tone, 0))
-    g.fillStyle = a; g.fill(area)
-    g.strokeStyle = tone; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(path)
-    const ex = X(pts.at(-1)[0]), ey = Y(pts.at(-1)[1])
-    g.fillStyle = hex(tone, .22); g.beginPath(); g.arc(ex, ey, 9, 0, 7); g.fill()
-    g.fillStyle = tone; g.beginPath(); g.arc(ex, ey, 4, 0, 7); g.fill()
+    g.fillStyle = S.text; g.font = font(500, 18, true); g.textAlign = 'right'; g.globalAlpha = .72; g.fillText('dzzdeploy.pages.dev', W - X, y); g.globalAlpha = 1; g.textAlign = 'left'
   }
 
   // ---------------------------------------------------------------- backgrounds
@@ -198,10 +141,10 @@ window.DzzPnl = (() => {
   }
   async function setBg(id) {
     cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause()
-    if (id === 'plain') bg = { kind: 'plain' }
-    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner } : { kind: 'plain' }
+    if (id === 'ink' || id === 'glow') bg = { kind: 'drawn', id }
+    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner } : { kind: 'drawn', id: 'ink' }
     else if (PHOTOS.some(([p]) => p === id)) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
-    else { const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('plain'); bg = await fromBlob(rec.blob) }
+    else { const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('pit'); bg = await fromBlob(rec.blob) }
     S.bg = id; save(); drawBgs(); loop()
   }
   async function upload(file) {
@@ -217,9 +160,9 @@ window.DzzPnl = (() => {
   }
   function drawBgs() {
     const tile = (id, inner, label, extra = '') => `<button type="button" class="pq-bg${S.bg === id ? ' on' : ''}" data-bg="${id}" title="${esc(label)}" aria-label="${esc(label)}">${inner}${extra}</button>`
-    $('pqBgs').innerHTML = tile('plain', '<span class="pq-plain"></span>', 'Graphite')
+    $('pqBgs').innerHTML = PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
+      + tile('ink', '<span class="pq-plain ink"></span>', 'Ink') + tile('glow', '<span class="pq-plain glow"></span>', 'Glow')
       + (banner ? tile('banner', `<img src="${esc(banner.src)}" alt="">`, 'Your banner') : '')
-      + PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
       + uploads.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
       + `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 60 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>`
     $('pqVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
@@ -272,7 +215,7 @@ window.DzzPnl = (() => {
           <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
           <details class="pq-more"><summary>Customize</summary>
             <div class="pq-cols"><label>Text<input type="color" id="pq_text"></label><label>Profit<input type="color" id="pq_up"></label><label>Loss<input type="color" id="pq_down"></label></div>
-            <label class="pq-tg">Running line<input type="checkbox" id="pq_chart"></label>
+            <label class="pq-tg">Bold figures<input type="checkbox" id="pq_bold"></label>
             <label class="pq-tg">Box behind the number<input type="checkbox" id="pq_box"></label>
             <label class="pq-tg">Your name and picture<input type="checkbox" id="pq_name"></label>
             <label class="pq-tg">Darken<input type="range" id="pq_dim" min="0" max=".85" step=".01"></label>
@@ -292,11 +235,11 @@ window.DzzPnl = (() => {
     const places = [seg('pqPeriod', S.period, (v) => { S.period = v; save(); redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
     build.place = () => places.forEach((p) => p())
     for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = i.value; save(); redraw() } }
-    for (const k of ['chart', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
+    for (const k of ['bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
     for (const k of ['dim', 'blur']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); redraw() } }
-    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'chart', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) $('pq_' + k).value = S[k]; for (const k of ['chart', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
+    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) $('pq_' + k).value = S[k]; for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
     $('pqBgs').addEventListener('click', async (e) => {
-      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('plain'); else drawBgs(); return }
+      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
       const b = e.target.closest('[data-bg]'); if (b) setBg(b.dataset.bg)
     })
     $('pqBgs').addEventListener('change', (e) => { if (e.target.type === 'file') upload(e.target.files[0]) })
@@ -318,7 +261,7 @@ window.DzzPnl = (() => {
     banner = me?.banner && /^https?:/.test(me.banner) ? await loadImg(me.banner) : null
     await Promise.all(['500 128px Geist', '600 25px Geist', '500 13px "Geist Mono"'].map((f) => document.fonts.load(f))).catch(() => {})
     await loadUploads()
-    if (!bg || (S.bg === 'banner' && !banner)) await setBg(S.bg === 'banner' && !banner ? 'plain' : S.bg)
+    if (!bg || (S.bg === 'banner' && !banner)) await setBg(S.bg === 'banner' && !banner ? 'pit' : S.bg)
     else { drawBgs(); if (bg.kind === 'video') bg.el.play().catch(() => {}); loop() }
     build.place()
   }
