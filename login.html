@@ -74,9 +74,9 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
     <button class="opt wal in-4" id="wallet" style="width:100%"><svg class="ic"><use href="/assets/icons.svg#wallet"/></svg><span>Continue with a Solana wallet</span></button>
     <p class="msg" id="msg" role="status"></p>
     <div class="local in-4" id="local">
-      <div class="lh"><b>Can't sign in, or got logged out?</b><span>Download dzz for PC and launch from your own computer. No account, no limits.</span></div>
-      <a class="opt" href="/download/dzz.zip" download="dzz.zip"><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg><span>Download dzz for PC</span><em id="dlInfo">Windows</em></a>
-      <p class="lf">Needs Node.js 20+. Unzip it, double-click Start dzz.</p>
+      <div class="lh"><b>Can't sign in, or got logged out?</b><span>Run dzzdeploy on your own PC: the same app, fully working, no account and no limits.</span></div>
+      <a class="opt" href="/download/dzzdeploy-local.zip" download="dzzdeploy-local.zip"><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg><span>Download dzzdeploy for PC</span><em id="dlInfo">Windows</em></a>
+      <p class="lf">Needs Node.js 20+. Unzip it, double-click Start dzz. Opens in your browser.</p>
     </div>
     <p class="more in-4"><a href="/about">What is dzz?</a></p>
   </div>
@@ -88,7 +88,7 @@ h1 { margin: 0; font: 500 clamp(30px, 3.4vw, 36px)/1.1 var(--ui); letter-spacing
 <script src="/assets/account.js"></script>
 <script>
 const $ = (id) => document.getElementById(id)
-fetch('/download/dzz.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('dlInfo').textContent = 'Windows · ' + Math.round(j.size / 1024) + ' KB' }).catch(() => {})
+fetch('/download/dzzdeploy-local.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { $('dlInfo').textContent = 'Windows · ' + (j.size / 1048576).toFixed(1) + ' MB' }).catch(() => {})
 // when a sign-in fails, point at the local version
 new MutationObserver(() => $('local').classList.toggle('hot', $('msg').classList.contains('err') || /fail|error|could not|couldn|try again|denied/i.test($('msg').textContent))).observe($('msg'), { childList: true, characterData: true, subtree: true, attributes: true })
 const say = (t, err) => { $('msg').textContent = t || ''; $('msg').className = 'msg' + (err ? ' err' : '') }
