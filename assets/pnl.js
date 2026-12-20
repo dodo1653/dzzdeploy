@@ -131,7 +131,6 @@ window.DzzPnl = (() => {
       g.restore(); x += 54
       if (name) { g.fillStyle = S.text; g.font = font(500, 22); g.fillText((name.startsWith('@') ? '' : '@') + name, x, y) }
     }
-    g.fillStyle = S.text; g.font = font(500, 18, true); g.textAlign = 'right'; g.globalAlpha = .72; g.fillText('dzzdeploy.pages.dev', W - X, y); g.globalAlpha = 1; g.textAlign = 'left'
   }
 
   // ---------------------------------------------------------------- backgrounds
