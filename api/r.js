@@ -5,7 +5,7 @@ import crypto from 'node:crypto'
 
 export const config = { api: { bodyParser: { sizeLimit: '3mb' } } }
 // the store's key: the default env name, or whatever prefix the store was connected with (…_READ_WRITE_TOKEN)
-const link = (x) => (/^https:\/\/\S{3,200}$/.test(String(x || '')) ? String(x) : '')
+const link = (x) => { let s = String(x || '').trim(); if (/^http:\/\//i.test(s)) s = 'https://' + s.slice(7); else if (s && !/^https:\/\//i.test(s) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s)) s = 'https://' + s; return /^https:\/\/\S{3,200}$/.test(s) ? s : '' } // http:// and bare domains are upgraded to https, never dropped
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store')
