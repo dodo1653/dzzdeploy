@@ -69,7 +69,8 @@
   function taskCfg() {
     let all = {}, id = '_'; try { all = JSON.parse(localStorage.getItem('dzz-tasks') || '{}'); id = localStorage.getItem('dzz-launch-active') || '_' } catch {}
     const a = all[id] || {}
-    return { dev: { on: false, when: 'time', secs: 30, mcK: 20, pct: 100, ...a.dev }, buy: { on: false, group: '', each: 0.1, max: 0, gapMin: 2, gapMax: 5, rounds: 1, budget: 1, stopK: 0, ...a.buy },
+    const BUY = { on: false, group: '', mode: 'range', each: 0.1, max: 0, amts: {}, order: 'list', start: 'auto', delay: 0, gapMin: 2, gapMax: 5, rounds: 1, budget: 1, stopK: 0 }
+    return { dev: { on: false, when: 'time', secs: 30, mcK: 20, pct: 100, ...a.dev }, buy: { ...BUY, ...a.buy }, buyX: (Array.isArray(a.buyX) ? a.buyX : []).map((x) => ({ ...BUY, ...x })),
       waits: !!(a.dump?.on || a.counter?.on || a.stopBuy?.on) }
   }
   function gather() {
@@ -79,9 +80,15 @@
     const blocks = +($('fbBlocks')?.querySelector('button.on')?.dataset.v || 2)
     const lo = Math.max(0, +$('fbMin')?.value || 0), hi = Math.max(lo, +$('fbMax')?.value || lo)
     const t = taskCfg(), all = wallets()
-    let buyers = []
-    if (t.buy.on && t.buy.group) { const want = new Set(window.DzzWalletGroups?.inGroup(t.buy.group) || []); buyers = all.filter((w) => want.has(w.publicKey)).map((w) => ({ addr: w.publicKey, name: w.name || '' })) }
-    const S = { venue: v, pair: pr, dev: Math.max(0, +$('buy')?.value || 0), mode, picked, blocks, lo, hi, tasks: t, buyers,
+    // every Buy task that is on, with its wallets (the group's wallets with keys here) and what each buys
+    const inG = (g) => { const want = new Set(window.DzzWalletGroups?.inGroup(g) || []); return all.filter((w) => want.has(w.publicKey)).map((w) => ({ addr: w.publicKey, name: w.name || '' })) }
+    const buys = [t.buy, ...t.buyX].filter((b) => b.on).map((b, i) => {
+      let list = b.group ? inG(b.group) : []
+      if (b.mode === 'per') list = list.map((x) => ({ ...x, amt: +b.amts?.[x.addr] || 0 })).filter((x) => x.amt > 0)
+      return { cfg: b, n: i + 1, list, ok: list.length > 0 && +b.budget > 0 && (b.mode === 'per' || +b.each > 0) && b.start !== 'key' }
+    })
+    const buyers = buys[0]?.list || []
+    const S = { venue: v, pair: pr, dev: Math.max(0, +$('buy')?.value || 0), mode, picked, blocks, lo, hi, tasks: t, buyers, buys,
       feeBps: typeof app('feeBps') === 'number' ? app('feeBps') : 0, name: ($('name')?.value || '').trim(), sym: ($('sym')?.value || '').trim().replace(/^\$+/, '') }
     if (v === 'pump') S.token = pr === 'TOKEN' ? app('tokenPick') || null : pr === 'HYPE' ? HYPE : null
     if (v === 'meteora') {
@@ -117,7 +124,8 @@
       const qUsd = tok ? (tok.mint === USDC ? 1 : +tok.price || (await usdOf(tok.mint))) : usd()
       const cut = []
       if (tok && S.mode !== 'dev') cut.push('Launch modes work on the SOL pair only, so only the dev buy plays.')
-      if (tok && S.tasks.buy.on) cut.push('The Buy task is sized in SOL, so it is not played on a token pair.')
+      if (tok && S.buys.length) cut.push('Buy tasks are sized in SOL here, so they are not played on a token pair.')
+      if (S.buys.some((b) => b.cfg.start === 'key')) cut.push('A Buy task that starts on its key is not played (it waits for you).')
       return { eng, unit, dec, qUsd, label, note, plays: { modes: !tok, buyTask: !tok, devSell: true }, cut }
     }
     if (S.venue === 'meteora') {
@@ -138,9 +146,11 @@
         (m.snipe ? `Anti-snipe fee ${fee0}% at launch, ${feeEnd}% from ${clock(secs)}; your dev buy pays ${feeEnd}%.` : `Every trade pays ${feeEnd}%.`) + (m.adv?.dynamicFee ? ' Dynamic fee on (it starts at 0).' : '')
       const qUsd = q ? (q.mint === USDC ? 1 : usd() && m.rate ? usd() / m.rate : await usdOf(q.mint)) : usd()
       const cut = []
-      if (S.mode !== 'dev' || S.tasks.buy.on || S.tasks.dev.on) cut.push('Launch modes and tasks run on pump.fun only: here only the dev buy plays.')
+      if (q && (S.mode !== 'dev' || S.buys.length)) cut.push(`Launch modes and Buy tasks play on the SOL pair only (on ${unit} their amounts are in ${unit}).`)
+      if (S.tasks.dev.on) cut.push('The dev sell is not played on Meteora yet.')
+      if (S.buys.some((b) => b.cfg.start === 'key')) cut.push('A Buy task that starts on its key is not played (it waits for you).')
       if (q && S.dev > 0) cut.push(`Your SOL goes into ${unit} through Jupiter first; this uses today's rate (1 SOL = ${unitf(m.rate)} ${unit}).`)
-      return { eng, unit, dec, qUsd, label, note, plays: { modes: false, buyTask: false, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev }
+      return { eng, unit, dec, qUsd, label, note, plays: { modes: !q, buyTask: !q, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev }
     }
     if (S.venue === 'etchy') return { etchy: true, label: `Etchy · ${({ METEORA: 'Meteora', PUMP: 'pump.fun', LAUNCHLAB: 'Raydium' })[S.x.venue]} · ${S.x.pairText}` }
     if (S.venue === 'float') return bl(`Float · ${S.f.pair}`, 'Float sets this curve inside its own program, so Simulate cannot play it exactly.', 'Float picks the curve when the coin launches, from its own settings and live prices, and it changes from coin to coin. dzz\'s code does not hold it. Every trade pays 2.5%.')
@@ -171,29 +181,32 @@
     else if (S.mode === 'spread') { let t = SLOT; l.forEach((x, i) => { if (i) t += S.lo + R() * (S.hi - S.lo); ev.push({ t, key: x.addr, name: x.name, addr: x.addr, role: 'spread', amt: x.sol, how: {} }) }) }
     ev.sort((a, b) => a.t - b.t)
     // the tasks: read every second from the moment the coin is live (tasks.js tick)
-    const b = S.tasks.buy, B = V.plays.buyTask && b.on && S.buyers.length && +b.each > 0 && +b.budget > 0 ? { list: S.buyers, i: 0, n: 0, spent: 0, nextAt: SLOT, done: false, total: S.buyers.length * Math.max(1, b.rounds | 0), why: '' } : null
+    const Bs = V.plays.buyTask ? S.buys.filter((x) => x.ok).map((x) => {
+      const b = x.cfg, order = b.order === 'random' ? [...x.list].sort(() => R() - 0.5) : b.order === 'largest' && b.mode === 'per' ? [...x.list].sort((p, q) => q.amt - p.amt) : x.list
+      return { b, n0: x.n, list: order, i: 0, n: 0, spent: 0, nextAt: SLOT + Math.max(0, +b.delay || 0), done: false, total: order.length * Math.max(1, b.rounds | 0), why: '' }
+    }) : []
+    const B = Bs[0] || null
     const d = S.tasks.dev, D = V.plays.devSell && d.on && devAmt > 0 ? { done: false } : null
     let k = 0, tick = 0
-    const busy = () => k < ev.length || (B && !B.done)
+    const busy = () => k < ev.length || Bs.some((x) => !x.done)
     for (let guard = 0; guard < 20000; guard++) {
       const nE = k < ev.length ? ev[k].t : Infinity
-      const nT = E.done ? Infinity : (B && !B.done) || (D && !D.done && (d.when === 'time' || busy())) ? tick : Infinity
+      const nT = E.done ? Infinity : Bs.some((x) => !x.done) || (D && !D.done && (d.when === 'time' || busy())) ? tick : Infinity
       if (nE === Infinity && nT === Infinity) break
       if (nE <= nT) { const e = ev[k++]; if (!E.done) doBuy(e.t, e.key, e.name, e.addr, e.role, e.amt, e.how); continue }
       if (tick > 3600) break
       const mcK = qUsd ? (E.mc() * qUsd) / 1000 : null
-      if (B && !B.done && tick >= B.nextAt) {
+      for (const B of Bs) {
+        const b = B.b; if (B.done || tick < B.nextAt) continue
         const why = B.n >= B.total ? 'every round done' : B.spent >= b.budget - 1e-9 ? 'budget reached' : +b.stopK && mcK != null && mcK >= +b.stopK ? `market cap reached $${b.stopK}K` : ''
-        if (why) { B.done = true; B.why = why }
-        else {
-          const lo = Math.max(0, +b.each || 0), hi = +b.max > lo ? +b.max : lo, amt = Math.round(Math.min(lo + R() * (hi - lo), b.budget - B.spent) * 1e4) / 1e4
-          if (amt < 0.001) { B.done = true; B.why = 'budget reached' }
-          else {
-            const x = B.list[B.i % B.list.length]; B.i++; B.n++
-            doBuy(tick, x.addr, x.name, x.addr, 'buyer', amt, {}); B.spent += amt
-            const g0 = Math.max(0, +b.gapMin || 0), g1 = Math.max(g0, +b.gapMax || g0); B.nextAt = tick + g0 + R() * (g1 - g0)
-          }
-        }
+        if (why) { B.done = true; B.why = why; continue }
+        const x = B.list[B.i % B.list.length]
+        const lo = Math.max(0, +b.each || 0), hi = +b.max > lo ? +b.max : lo, want = b.mode === 'per' ? x.amt : lo + R() * (hi - lo)
+        const amt = Math.round(Math.min(want, b.budget - B.spent) * 1e4) / 1e4
+        if (amt < 0.001) { B.done = true; B.why = 'budget reached'; continue }
+        B.i++; B.n++
+        doBuy(tick, x.addr, x.name, x.addr, 'buyer', amt, {}); B.spent += amt
+        const g0 = Math.max(0, +b.gapMin || 0), g1 = Math.max(g0, +b.gapMax || g0); B.nextAt = tick + g0 + R() * (g1 - g0)
       }
       if (D && !D.done) {
         const due = d.when === 'time' ? tick >= +d.secs : mcK != null && mcK >= +d.mcK
@@ -209,7 +222,7 @@
     const sum = (f) => trades.reduce((a, x) => a + f(x), 0), sup = Number(E.supply)
     const open = trades.filter((x) => x.t === 0), held = [...W.values()].reduce((a, w) => a + (w.tokIn - w.tokOut), 0n)
     return {
-      startMc, trades, wallets: [...W.values()], buyTask: B, devSell: D, complete: E.done, over,
+      startMc, trades, wallets: [...W.values()], buyTask: B, buyTasks: Bs, devSell: D, complete: E.done, over,
       openMc: open.length ? open[open.length - 1].m1 : startMc, endMc: E.mc(), peakMc: Math.max(startMc, ...trades.map((x) => x.m1)),
       curvePct: E.filled(), firstPct: (Number(open.filter((x) => x.side === 'buy').reduce((a, x) => a + x.tokens, 0n)) / sup) * 100,
       heldPct: (Number(held) / sup) * 100, spent: sum((x) => (x.side === 'buy' ? x.amt : 0)), back: sum((x) => (x.side === 'sell' ? x.amt : 0)), fees: sum((x) => x.fee),
@@ -333,10 +346,10 @@
     if (v.stop) return empty(v.stop[0], v.stop[1], v.label)
     if (v.etchy) { $('smCav').textContent = "Etchy's own quote for your dev buy. Nothing is sent."; return etchy(S, v, my) }
     V = v
-    const bOk = v.plays.buyTask && S.tasks.buy.on && S.buyers.length && +S.tasks.buy.each > 0 && +S.tasks.buy.budget > 0, picked = v.plays.modes && S.picked.length
+    const bOk = v.plays.buyTask && S.buys.some((x) => x.ok), picked = v.plays.modes && S.picked.length
     if (!(S.dev > 0) && !picked && !bOk) {
       const why = v.plays.buyTask && S.tasks.buy.on && !S.buyers.length ? (S.tasks.buy.group ? `The Buy task's group ${S.tasks.buy.group} has no wallets with keys in this browser.` : 'The Buy task is on but has no group of wallets picked.') : v.plays.modes && S.mode !== 'dev' ? 'The launch mode has no wallets picked with an amount yet.' : v.plays.modes ? '' : `On ${vn} the dev buy is your only buy at launch.`
-      return empty(v.plays.modes ? 'No buys to simulate: set a dev buy, or a launch mode with wallets, or turn on the Buy task.' : 'No buys to simulate: set a dev buy.', why, v.label)
+      return empty(v.plays.modes ? 'No buys to simulate: set a dev buy, a launch mode with wallets, or a Buy task with a group of wallets.' : 'No buys to simulate: set a dev buy.', why, v.label)
     }
     $('smRoll').disabled = !(S.mode === 'spread' && picked) && !bOk
     res = simulate(S, v, seed)
