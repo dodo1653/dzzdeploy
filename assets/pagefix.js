@@ -10,6 +10,38 @@
    room for the 30 px footer instead of adding it below (both made every page scroll a little) */
 .dzz-themes:not(.on) { display: none !important; }
 body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
+/* the dashboard fits down to the end of the PnL calendar (user 2026-12-21), on solid cards so the moving background
+   reads as the backdrop instead of showing through everything */
+.view[data-view="dashboard"] .phero, .view[data-view="dashboard"] > .figs, .view[data-view="dashboard"] > .card { background: #0e0e0f !important; border-color: #1d1e22 !important; backdrop-filter: none !important; box-shadow: 0 24px 50px -36px #000 !important; }
+@media (min-width: 1100px) {
+  .view[data-view="dashboard"] { display: grid !important; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-content: start; padding-top: 14px; }
+  .view[data-view="dashboard"] > * { grid-column: 1 / -1; margin: 0 !important; }
+  .view[data-view="dashboard"] > .phero { grid-column: 1 !important; grid-row: 1; }
+  .view[data-view="dashboard"] > .figs { grid-column: 2 !important; grid-row: 1; }
+  .view[data-view="dashboard"] .phero .pbanner { aspect-ratio: auto !important; height: 78px !important; }
+  .view[data-view="dashboard"] .phero .pbody { padding: 0 16px 14px !important; gap: 8px !important; }
+  .view[data-view="dashboard"] .phero .pav { width: 60px !important; height: 60px !important; margin-top: -30px !important; border-width: 4px !important; border-color: #0e0e0f !important; font-size: 22px !important; }
+  .view[data-view="dashboard"] .phero .pname h2 { font-size: 18px !important; }
+  .view[data-view="dashboard"] .phero .pname p { display: none; }
+  .view[data-view="dashboard"] .phero .pe-handles { margin-top: 5px; }
+  .view[data-view="dashboard"] .phero .pend { width: 100%; display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .view[data-view="dashboard"] .phero .pend .btn { height: 32px; font-size: 12.5px; justify-content: center; }
+  .view[data-view="dashboard"] > .figs > div { padding: 12px 18px !important; gap: 4px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) { padding: 16px 22px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .v { font-size: clamp(34px, 3.2vw, 46px) !important; margin: 4px 0 2px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 19px !important; }
+  .view[data-view="dashboard"] > .calc { padding: 14px 18px 12px !important; }
+  .view[data-view="dashboard"] > .calc .card-h { margin-bottom: 8px !important; }
+  .view[data-view="dashboard"] .calsum { margin-bottom: 10px !important; gap: 22px !important; }
+  .view[data-view="dashboard"] .calsum .net { font-size: 26px !important; }
+  .view[data-view="dashboard"] .calgrid { gap: 4px !important; }
+  .view[data-view="dashboard"] .calgrid .h { padding-bottom: 4px !important; }
+  .view[data-view="dashboard"] .cday { min-height: 46px !important; padding: 5px 7px !important; border-radius: 8px !important; }
+  .view[data-view="dashboard"] .cwk { min-height: 46px !important; }
+  .view[data-view="dashboard"] .calkey { margin-top: 8px !important; }
+  .view[data-view="dashboard"] .calwrap { gap: 18px !important; }
+  .view[data-view="dashboard"] .calday { padding: 14px !important; }
+}
 /* the Launches page: no padding under the workspace (it made the page scroll) */
 .main:has(> .view[data-view="launch"]:not([hidden])) { padding-bottom: 0 !important; }
 .view[data-view="launch"] .lx-main { padding-bottom: 12px !important; }
