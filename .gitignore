@@ -24,3 +24,4 @@ tools/look-buy.mjs
 tools/look-dash.mjs
 tools/look-ql.mjs
 tools/look-sim.mjs
+tools/look-live.mjs
