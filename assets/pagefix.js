@@ -25,6 +25,8 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .mark .logo svg, .tmark .logo svg { width: 20px; height: 20px; fill: var(--acc); filter: drop-shadow(0 0 10px rgba(var(--acc-rgb), .28)); }
 .mark .logo b, .tmark .logo b { font: 700 15px/1 'Orbitron', var(--ui); letter-spacing: .3em; text-transform: uppercase; color: var(--ink); margin-right: -.3em; }
 .mark .logo b i, .tmark .logo b i { font-style: normal; color: var(--acc); }
+/* no search bar in the Launches list (user 2026-12-21) */
+.lx-side .lx-q { display: none !important; }
 /* the sidebar lets the moving field show through (user 2026-12-21), and no backdrop blur anywhere over the field: a blur
    over a canvas that redraws 30 times a second is recomputed every frame (the sluggish scrolling) */
 .side { background: color-mix(in srgb, var(--bg) 42%, transparent) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
