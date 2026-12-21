@@ -125,6 +125,18 @@ body.wp-fl #toast { bottom: 100px !important; }
 .wp-tok { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .wp-tok:first-child { border-top: 0; } .wp-tok .wn2 { font-weight: 600; } .wp-tok code { font: 400 11px var(--mono); color: var(--t3); } .wp-tok .amt { text-align: right; font: 500 12px var(--mono); }
 .wp-tw { padding: 8px 10px; background: var(--s1); font: 600 12px var(--ui); display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.fw-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .fw-pre { display: flex; gap: 6px; } .fw-pre select { flex: 1; min-width: 0; }
+.fw-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fw-amt { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; font: 500 12px var(--ui); color: var(--t3); } .fw-amt input { width: 130px; }
+.fw-sl { display: grid; gap: 6px; flex: 1; min-width: 180px; font: 500 12px var(--ui); color: var(--t2); } .fw-sl b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+.fw-sl input[type=range] { -webkit-appearance: none; appearance: none; height: 3px; border-radius: 3px; background: #2a2b30; outline: 0; }
+.fw-sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #f0f5f5; cursor: pointer; }
+.fw-list { max-height: 280px; }
+.fw-li { grid-template-columns: minmax(0, 1fr) auto 104px 14px !important; }
+.fw-li input { width: 100%; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--s1); color: var(--ink); font: 500 12px var(--mono); text-align: right; outline: 0; } .fw-li input[data-ed] { border-color: rgba(var(--acc-rgb), .5); }
+.fw-li i { width: 8px; height: 8px; border-radius: 50%; background: #2a2b30; justify-self: center; transition: background .4s ease, box-shadow .4s ease; }
+.fw-li.go i { background: #e8c07a; animation: fwPulse 1s ease-in-out infinite; } .fw-li.ok i { background: #6fdc9c; box-shadow: 0 0 0 3px rgba(111,220,156,.15); } .fw-li.bad i { background: #ff7a6b; }
+@keyframes fwPulse { 50% { opacity: .35; } }
 .wp-log { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .wp-log summary { cursor: pointer; font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--t3); list-style: none; }
 .wp-log .li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--t2); } .wp-log .li:first-of-type { border-top: 0; }
@@ -213,7 +225,7 @@ body.wp-fl #toast { bottom: 100px !important; }
       </div><div class="wp-g" id="wpGroups"></div>`)
       document.body.insertAdjacentHTML('beforeend', `<div class="wp-float" id="wpFloat" hidden role="toolbar" aria-label="Selected wallets">
         <span class="n"><b id="wpN">0</b>selected<small id="wpNs"></small></span><span class="dv"></span>
-        <button type="button" data-op="send">${IC.send}Send SOL</button><button type="button" data-op="collect">${IC.coll}Collect</button>
+        <button type="button" data-op="send">${IC.send}Fund wallets</button><button type="button" data-op="collect">${IC.coll}Collect</button>
         <button type="button" data-op="tokens">${IC.tok}Tokens &amp; rent</button><button type="button" data-op="group">${IC.grp}Group</button>
         <button type="button" data-op="export">${IC.key}Export keys</button><button type="button" data-op="archive" class="dz">${IC.arch}Archive</button>
         <span class="dv"></span><button type="button" class="x" id="wpClear" title="Clear (Esc)">${IC.x}</button></div>`)
@@ -330,38 +342,93 @@ body.wp-fl #toast { bottom: 100px !important; }
     }
   }
   // send SOL to every selected wallet: from Phantom or one dzz wallet; the same amount each, or varied around it
+  // ---------------------------------------------------------------- Fund wallets (BlockX calls it Disperse): one wallet pays SOL to
+  // many of yours before a launch. Split a total or give each the same; "variation" makes the amounts uneven (they still add up),
+  // every amount can be edited, an optional delay sends them one by one, presets remember your usual setup, each wallet shows
+  // whether its SOL arrived, and the failed ones can be retried. Everything is signed in this page: from Phantom (one approval
+  // for the lot; with a delay, one approval per wallet) or from one of your dzz wallets (no approvals).
+  const PK = 'dzz-fund-presets'
+  const presets = () => { try { return JSON.parse(localStorage.getItem(PK) || '[]') } catch { return [] } }
+  const savePresets = (l) => { try { localStorage.setItem(PK, JSON.stringify(l.slice(0, 20))) } catch {} }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   function sendTo() {
     const to = selected(); if (!to.length) return
     const froms = live().filter((w) => !sel.has(w.publicKey))
-    const s = sheet('Send SOL to the selected wallets', `${to.length} wallet${to.length > 1 ? 's' : ''} · up to 18 transfers a transaction, one approval`, `
-      <label class="wp-f">From<select class="in" id="wpFrom"><option value="phantom">Your connected wallet (Phantom)</option>${froms.map((w) => `<option value="${w.publicKey}">${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}</select></label>
-      <div class="wp-row"><label class="wp-f">SOL each<input class="in mono" id="wpEach" type="number" min="0" step="0.001" value="0.05"></label><label class="wp-f">Split<span class="wp-seg" id="wpVary" data-v="0"><button data-v="0" class="on" type="button">Even</button><button data-v="10" type="button">±10%</button><button data-v="25" type="button">±25%</button></span></label></div>
-      <div class="wp-list" id="wpPrev"></div><div class="wp-sum"><span>Total</span><b id="wpTot"></b></div>`,
-      `<button class="btn ghost" data-x2 type="button">Cancel</button><button class="btn acc" id="wpGo" type="button">Send</button>`)
+    const s = sheet('Fund wallets', `Send SOL from one wallet to the ${to.length} you ticked`, `
+      <div class="fw-top"><label class="wp-f">From<select class="in" id="wpFrom"><option value="phantom">Your connected wallet (Phantom)</option>${froms.map((w) => `<option value="${w.publicKey}">${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}</select></label>
+        <label class="wp-f">Preset<span class="fw-pre"><select class="in" id="fwPre"><option value="">None</option>${presets().map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('')}</select><button class="btn sm ghost" id="fwSave" type="button" title="Save these settings as a preset">Save</button></span></label></div>
+      <div class="fw-row"><span class="wp-seg" id="fwMode" data-v="total"><button data-v="total" class="on" type="button">Split a total</button><button data-v="each" type="button">Same each</button></span>
+        <label class="fw-amt"><input class="in mono" id="wpEach" type="number" min="0" step="0.001" value="0.5"><span id="fwUnit">SOL in total</span></label></div>
+      <div class="fw-row"><label class="fw-sl"><span>Variation <b id="fwVv">0%</b></span><input type="range" id="fwVary" min="0" max="60" step="5" value="0"></label><button class="btn sm ghost" id="fwShuffle" type="button" title="New random amounts">Shuffle</button>
+        <label class="fw-sl"><span>Delay between wallets <b id="fwDv">none</b></span><input type="range" id="fwDelay" min="0" max="120" step="5" value="0"></label></div>
+      <div class="wp-list fw-list" id="wpPrev"></div><div class="wp-sum"><span id="fwInfo"></span><b id="wpTot"></b></div>`,
+      `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn ghost" id="fwRetry" type="button" hidden>Retry failed</button><button class="btn acc" id="wpGo" type="button">Fund wallets</button>`, true)
     segs(s); s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
-    let amts = []
+    let amts = [], rnd = [], edited = new Set(), status = to.map(() => '')
+    const roll = () => { rnd = to.map(() => Math.random() * 2 - 1); edited.clear() }
     const plan = () => {
-      const each = Math.max(0, +$('wpEach').value || 0), v = +$('wpVary').dataset.v || 0
-      const r = to.map(() => 1 + (v / 100) * (Math.random() * 2 - 1)), sum = r.reduce((a, b) => a + b, 0)
-      amts = to.map((w, i) => Math.round(((each * to.length * r[i]) / sum) * 1e6) / 1e6)
-      $('wpPrev').innerHTML = to.map((w, i) => `<div class="wp-li"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>${amts[i].toFixed(4)}</b></div>`).join('')
-      $('wpTot').textContent = amts.reduce((a, b) => a + b, 0).toFixed(4) + ' SOL'
+      const mode = $('fwMode').dataset.v, v = +$('fwVary').value / 100, x = Math.max(0, +$('wpEach').value || 0), total = mode === 'total' ? x : x * to.length
+      $('fwUnit').textContent = mode === 'total' ? 'SOL in total' : 'SOL each'; $('fwVv').textContent = v ? '±' + Math.round(v * 100) + '%' : 'even'
+      const d = +$('fwDelay').value; $('fwDv').textContent = d ? d + ' s' : 'none, all at once'
+      // the edited amounts stay; the rest share what is left, varied, so the whole still adds up
+      const fixed = [...edited].reduce((a, i) => a + amts[i], 0), free = to.map((_, i) => i).filter((i) => !edited.has(i))
+      const w = free.map((i) => 1 + v * rnd[i]), sum = w.reduce((a, b) => a + b, 0) || 1
+      free.forEach((i, k) => (amts[i] = Math.max(0, Math.round((((total - fixed) * w[k]) / sum) * 1e6) / 1e6)))
+      $('wpPrev').innerHTML = to.map((w, i) => `<div class="wp-li fw-li ${status[i]}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><input class="mono" data-i="${i}" type="number" min="0" step="0.001" value="${amts[i].toFixed(4)}"${edited.has(i) ? ' data-ed' : ''}><i title="${status[i] || 'waiting'}"></i></div>`).join('')
+      const t = amts.reduce((a, b) => a + b, 0), txs = d ? to.length : Math.ceil(to.length / 18)
+      $('wpTot').textContent = t.toFixed(4) + ' SOL'
+      $('fwInfo').textContent = `${txs} transaction${txs > 1 ? 's' : ''} · network fee about ${(txs * 0.000015).toFixed(5)} SOL${d ? ` · takes about ${Math.round((to.length - 1) * d / 60 * 10) / 10} min` : ''}`
     }
-    plan(); $('wpEach').oninput = plan; $('wpVary').addEventListener('change', plan)
-    $('wpGo').onclick = async () => {
-      const f = $('wpFrom').value; busy(true); $('wpGo').disabled = true
+    roll(); plan()
+    $('wpEach').oninput = () => { edited.clear(); plan() }; $('fwVary').oninput = plan; $('fwDelay').oninput = plan
+    $('fwMode').addEventListener('change', () => { edited.clear(); plan() }); $('fwShuffle').onclick = () => { roll(); plan() }
+    $('wpPrev').addEventListener('input', (e) => { const i = +e.target.dataset.i; if (isNaN(i)) return; amts[i] = Math.max(0, +e.target.value || 0); edited.add(i); const t = amts.reduce((a, b) => a + b, 0); $('wpTot').textContent = t.toFixed(4) + ' SOL'; e.target.dataset.ed = '' })
+    $('wpPrev').addEventListener('change', () => plan())
+    $('fwPre').onchange = () => { const p = presets()[+$('fwPre').value]; if (!p) return; $('fwMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === p.mode)); $('fwMode').dataset.v = p.mode; $('wpEach').value = p.amount; $('fwVary').value = p.vary; $('fwDelay').value = p.delay; roll(); plan() }
+    // Save: the preset picker turns into a name field (Enter saves, Esc cancels)
+    $('fwSave').onclick = () => {
+      const wrap = $('fwPre').parentElement; if ($('fwName')) return
+      wrap.insertAdjacentHTML('afterbegin', '<input class="in" id="fwName" maxlength="40" placeholder="Name this preset">'); $('fwPre').hidden = true
+      const n = $('fwName'); n.value = `${$('fwMode').dataset.v === 'total' ? 'Split' : 'Each'} ${$('wpEach').value} SOL${+$('fwVary').value ? ' ±' + $('fwVary').value + '%' : ''}`; n.focus(); n.select()
+      let done = false
+      const end = (keep) => {
+        if (done) return; done = true; const name = n.value.trim(); n.remove(); $('fwPre').hidden = false; if (!keep || !name) return
+        const l = presets(); l.unshift({ name, mode: $('fwMode').dataset.v, amount: +$('wpEach').value, vary: +$('fwVary').value, delay: +$('fwDelay').value }); savePresets(l)
+        $('fwPre').innerHTML = `<option value="">None</option>` + presets().map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join(''); $('fwPre').value = '0'; toast('Preset saved')
+      }
+      n.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true) } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false) } }; n.onblur = () => end(true)
+    }
+    const paintStatus = () => $('wpPrev').querySelectorAll('.fw-li').forEach((r, i) => { r.className = 'wp-li fw-li ' + status[i]; r.querySelector('i').title = status[i] || 'waiting' })
+    async function run(idx) {
+      const f = $('wpFrom').value, d = +$('fwDelay').value; busy(true); $('wpGo').disabled = true; $('fwRetry').hidden = true
       try {
         const O = await ops(); let from
         if (f === 'phantom') { if (!me()) await connect(); from = { phantom: window.phantom?.solana || window.solana, address: me() } }
         else from = { secret: byAddr(f).secretKey }
-        const r = await O.disperse({ from, to: to.map((w, i) => ({ address: w.publicKey, sol: amts[i] })), rpc: rpc() }, say)
-        const ok = r.filter((x) => x.ok), n = ok.reduce((a, x) => a + x.n, 0)
-        log({ text: `Sent ${amts.reduce((a, b) => a + b, 0).toFixed(4)} SOL to ${n} wallet${n > 1 ? 's' : ''}${r.length > ok.length ? ` (${r.length - ok.length} batch failed)` : ''}`, sigs: ok.map((x) => x.sig) })
-        if (ok.length === r.length) { back.hidden = true; toast(`Sent to ${n} wallets`) } else say(r.find((x) => !x.ok).error, true)
+        idx.forEach((i) => (status[i] = 'go')); paintStatus()
+        const sigs = []
+        if (!d) {   // all at once: up to 18 a transaction, one approval
+          const r = await O.disperse({ from, to: idx.map((i) => ({ address: to[i].publicKey, sol: amts[i] })), rpc: rpc() }, say)
+          r.forEach((x, k) => { idx.slice(k * 18, k * 18 + 18).forEach((i) => (status[i] = x.ok ? 'ok' : 'bad')); if (x.ok) sigs.push(x.sig) })
+          const bad = r.find((x) => !x.ok); if (bad) say(bad.error, true)
+        } else {    // one by one, with the wait between
+          for (let k = 0; k < idx.length; k++) {
+            const i = idx[k]; say(`Funding ${k + 1} of ${idx.length}…`)
+            try { const r = await O.disperse({ from, to: [{ address: to[i].publicKey, sol: amts[i] }], rpc: rpc() }, () => {}); status[i] = r[0]?.ok ? 'ok' : 'bad'; if (r[0]?.ok) sigs.push(r[0].sig); else say(r[0]?.error || 'failed', true) }
+            catch (e) { status[i] = 'bad'; if (/User rejected/i.test(e.message)) { idx.slice(k + 1).forEach((j) => (status[j] = '')); say('Stopped: cancelled in the wallet.', true); paintStatus(); break } say(String(e.message || e), true) }
+            paintStatus(); if (k < idx.length - 1) for (let t = d; t > 0; t--) { say(`Next wallet in ${t} s…`); await sleep(1000) }
+          }
+        }
+        paintStatus()
+        const ok = status.filter((x) => x === 'ok').length, bad = status.filter((x) => x === 'bad').length
+        log({ text: `Funded ${ok} wallet${ok === 1 ? '' : 's'} with ${idx.filter((i) => status[i] === 'ok').reduce((a, i) => a + amts[i], 0).toFixed(4)} SOL${bad ? ` (${bad} failed)` : ''}`, sigs })
+        if (bad) { $('fwRetry').hidden = false; $('fwRetry').textContent = `Retry ${bad} failed` } else { say(`All ${ok} wallets funded.`); toast(`Funded ${ok} wallets`) }
         setTimeout(redraw, 1500)
-      } catch (e) { say(/User rejected/i.test(e.message) ? 'Cancelled in the wallet; nothing was sent.' : String(e.message || e), true) }
+      } catch (e) { idx.forEach((i) => status[i] === 'go' && (status[i] = '')); paintStatus(); say(/User rejected/i.test(e.message) ? 'Cancelled in the wallet; nothing was sent.' : String(e.message || e), true) }
       busy(false); $('wpGo').disabled = false
     }
+    $('wpGo').onclick = () => run(to.map((_, i) => i).filter((i) => status[i] !== 'ok' && amts[i] > 0))
+    $('fwRetry').onclick = () => run(status.map((x, i) => (x === 'bad' ? i : -1)).filter((i) => i >= 0))
   }
   // collect: every selected wallet sends to one place (your Phantom, a dzz wallet or any address); all of it, a share, or an amount each
   function collectFrom() {
