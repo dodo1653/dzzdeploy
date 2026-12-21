@@ -633,7 +633,7 @@
     const sym = S.sym ? '$' + S.sym : short(S.mint)
     const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${picHtml(S)}</span>
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(S.name || sym)}</strong>${S.sym ? "<span>" + esc(sym) + "</span>" : ""}</div>
-          <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button>${met() ? `<span class="lv-badge">Meteora${c?.migrated ? '' : ' DBC'}${QSYM() !== 'SOL' ? ' · ' + esc(QSYM()) : ''}</span><a href="https://jup.ag/tokens/${esc(S.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
+          <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button><button type="button" data-act="check" title="Mint / freeze authority, top holders, dev, bundled at launch">Check</button>${met() ? `<span class="lv-badge">Meteora${c?.migrated ? '' : ' DBC'}${QSYM() !== 'SOL' ? ' · ' + esc(QSYM()) : ''}</span><a href="https://jup.ag/tokens/${esc(S.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
       <div class="lv-st">
         <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${QSYM() === 'SOL' ? fSol(c.mcSol, 1) : fA(c.mcSol)} ${esc(QSYM())}</small>` : '<small>&nbsp;</small>'}</div>
         <div><span class="lvc-lb">${met() && c?.migrated ? 'Graduated' : 'Curve'}</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
@@ -872,7 +872,7 @@
     const dsu = p.url || `https://dexscreener.com/${s.chain}/${s.mint}`
     const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${picHtml(s)}</span>
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(s.name || sym)}</strong>${s.sym ? '<span>' + esc(sym) + '</span>' : ''}<span class="lv-badge">${esc(D?.chainName(s.chain) || s.chain)}${venue ? ' · ' + esc(venue) : ''}</span></div>
-          <div class="lv-ca">${esc(short(s.mint))}<button type="button" data-act="copy">Copy</button><a href="${esc(dsu)}" target="_blank" rel="noopener">DexScreener ↗</a>${ex.token && ex.name !== 'DexScreener' ? `<a href="${esc(ex.token(s.mint))}" target="_blank" rel="noopener">${esc(ex.name)} ↗</a>` : ''}</div></div></div>
+          <div class="lv-ca">${esc(short(s.mint))}<button type="button" data-act="copy">Copy</button><button type="button" data-act="check" title="Mint / freeze authority, top holders, dev, bundled at launch">Check</button><a href="${esc(dsu)}" target="_blank" rel="noopener">DexScreener ↗</a>${ex.token && ex.name !== 'DexScreener' ? `<a href="${esc(ex.token(s.mint))}" target="_blank" rel="noopener">${esc(ex.name)} ↗</a>` : ''}</div></div></div>
       <div class="lv-st">
         <div><span class="lvc-lb">Market cap</span><b>${usdF(mc)}</b><small>${fdv && mc && Math.abs(fdv - mc) > fdv * 0.01 ? 'FDV ' + usdF(+fdv) : '&nbsp;'}</small></div>
         <div><span class="lvc-lb">Price</span><b>${pu > 0 ? '$' + esc(F(pu)) : '–'}</b><small>${pn > 0 && !st.stable ? esc(F(pn)) + ' ' + esc(st.qsym) : '&nbsp;'}</small></div>
@@ -1118,6 +1118,7 @@
     else if (act === 'sell' && a) sell([a], +b.dataset.v)
     else if (act === 'sellsec') { const sec = b.dataset.sec; sellAll(walletRows().rows.filter((r) => r.sec === sec).map((r) => r.o.addr)) }
     else if (act === 'more' || act === 'less') { s.showAll = act === 'more'; s.dirty.wal = true; paintWallets() }
+    else if (act === 'check') window.DzzTokenCheck?.open(s.mint)
     else if (act === 'copy') { const done = () => window.dzzToast?.('Address copied'); navigator.clipboard?.writeText(s.mint).then(done, () => (typeof copyText === 'function' ? copyText(s.mint).then(done) : null)) }
     else if (act === 'close') close()
     else if (act === 'dump') dump()
