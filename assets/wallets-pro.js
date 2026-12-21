@@ -2,14 +2,15 @@
 //   select wallets (one or all) · groups (name a set, filter by it, Launch mode picks a group) · create many at once with a name
 //   prefix · import keys in bulk · Send SOL to many (from Phantom or a dzz wallet; even or varied) · Collect from many back to
 //   one · export keys · archive · Tokens: what each wallet holds, sell leftovers through Jupiter, close empty accounts for the rent
-//   · a history of every bulk move.
+//   · Transfer pairs (A -> B for many pairs, SOL and a coin) · Coin tools: gather a coin into one wallet, burn, lock on Jupiter Lock
+//   · Max on every Fund / Collect row · a history of every bulk move.
 // Uses the app page's own store and helpers: privGet / privSet, walL (DzzWallets), sol + connect (Phantom), DzzWalletsPage.draw.
 // Transactions go through DzzOps (assets/walletops.js), signed in this page.
 ;(() => {
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const toast = (t, e) => window.dzzToast?.(t, e)
-  const OPS_JS = '/assets/walletops.js?v=3'
+  const OPS_JS = '/assets/walletops.js?v=4'
   let opsLib = null
   const ops = () => (opsLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = OPS_JS; s.onload = () => ok(window.DzzOps); s.onerror = () => { opsLib = null; no(new Error('could not load the wallet tools')) }; document.head.appendChild(s) }))
   const rpc = () => (typeof st !== 'undefined' && st?.settings?.rpc) || undefined
@@ -113,7 +114,7 @@ body.wp-fl #toast { bottom: 100px !important; }
 .wp-f .in, .wp-f select, .wp-f textarea { width: 100%; }
 .wp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .wp-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--s1); }
-.wp-seg button { border: 0; background: none; color: var(--t3); font: 500 12px var(--ui); padding: 5px 10px; border-radius: 6px; cursor: pointer; } .wp-seg button.on { background: var(--s3); color: var(--ink); }
+.wp-seg button { white-space: nowrap; border: 0; background: none; color: var(--t3); font: 500 12px var(--ui); padding: 5px 10px; border-radius: 6px; cursor: pointer; } .wp-seg button.on { background: var(--s3); color: var(--ink); }
 .wp-list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .wp-li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12.5px; } .wp-li:first-child { border-top: 0; }
 .wp-li code { font: 400 11.5px var(--mono); color: var(--t3); } .wp-li b { font: 500 12px var(--mono); }
@@ -122,6 +123,7 @@ body.wp-fl #toast { bottom: 100px !important; }
 .wp-f2 { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .wp-f2 .m { margin-right: auto; font-size: 12px; color: var(--t3); } .wp-f2 .m.err { color: var(--bad); }
 .wp-warn { padding: 8px 10px; border-radius: 8px; background: rgba(242,196,109,.08); border: 1px solid rgba(242,196,109,.25); color: #f2c46d; font-size: 12px; line-height: 1.45; }
+.ct-cl { grid-template-columns: minmax(0, 1fr) auto auto auto !important; } .ct-cl .ct-amt input { width: 96px; height: 28px; }
 .wp-tok { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .wp-tok:first-child { border-top: 0; } .wp-tok .wn2 { font-weight: 600; } .wp-tok code { font: 400 11px var(--mono); color: var(--t3); } .wp-tok .amt { text-align: right; font: 500 12px var(--mono); }
 .wp-tw { padding: 8px 10px; background: var(--s1); font: 600 12px var(--ui); display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
@@ -137,6 +139,25 @@ body.wp-fl #toast { bottom: 100px !important; }
 .fw-li i { width: 8px; height: 8px; border-radius: 50%; background: #2a2b30; justify-self: center; transition: background .4s ease, box-shadow .4s ease; }
 .fw-li.go i { background: #e8c07a; animation: fwPulse 1s ease-in-out infinite; } .fw-li.ok i { background: #6fdc9c; box-shadow: 0 0 0 3px rgba(111,220,156,.15); } .fw-li.bad i { background: #ff7a6b; }
 @keyframes fwPulse { 50% { opacity: .35; } }
+.fw-li.mx { grid-template-columns: minmax(0, 1fr) auto 104px 44px 14px !important; }
+.ct-max { all: unset; box-sizing: border-box; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); font: 500 11.5px var(--ui); color: var(--t2); cursor: pointer; text-align: center; }
+.ct-max:hover { color: var(--ink); border-color: var(--line2); } .ct-max.on { color: var(--acc-ink, #0a0a0a); background: var(--acc); border-color: var(--acc); }
+.ct-list { max-height: 300px; }
+.ct-row { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1.1fr) 150px 14px 22px !important; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); }
+.ct-row:first-child { border-top: 0; } .ct-row select.in, .ct-row input.in { height: 30px; font-size: 12.5px; min-width: 0; padding: 0 8px; }
+.ct-to { display: grid; gap: 4px; min-width: 0; } .ct-amt { display: flex; gap: 6px; } .ct-amt input { flex: 1; min-width: 0; text-align: right; font-family: var(--mono) !important; }
+.ct-arr { color: var(--t3); text-align: center; font-size: 12px; }
+.ct-x { all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--t3); } .ct-x:hover { background: var(--s2); color: var(--bad); }
+.ct-note { grid-column: 1 / -1; font: 400 11.5px var(--ui); color: var(--t3); min-height: 0; } .ct-note:empty { display: none; } .ct-note.bad { color: var(--bad); } .ct-note a { color: var(--t2); }
+.ct-wl { grid-template-columns: minmax(0, 1fr) auto 104px 14px !important; } .ct-wl b { text-align: right; }
+.ct-chk { display: inline-flex; align-items: center; gap: 7px; font: 500 12px var(--ui); color: var(--t2); cursor: pointer; user-select: none; } .ct-chk input { accent-color: var(--acc); }
+.ct-sp { flex: 1; }
+.ct-box { display: grid; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--s1); }
+.ct-coin { display: grid; gap: 4px; } .ct-coin small { font: 400 11.5px var(--ui); color: var(--t3); min-height: 14px; }
+.ct-locks { border-top: 1px solid var(--line); padding-top: 8px; } .ct-locks summary { cursor: pointer; font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--t3); list-style: none; }
+.ct-locks .li { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--t2); } .ct-locks .li:first-of-type { border-top: 0; } .ct-locks a { color: var(--t3); }
+.btn.acc.dz { background: #c2453b; border-color: #c2453b; color: #fff; }
+@media (max-width: 860px) { .ct-row { grid-template-columns: 1fr 1fr !important; } .ct-arr { display: none; } }
 .wp-log { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .wp-log summary { cursor: pointer; font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--t3); list-style: none; }
 .wp-log .li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--t2); } .wp-log .li:first-of-type { border-top: 0; }
@@ -210,6 +231,7 @@ body.wp-fl #toast { bottom: 100px !important; }
     tok: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="6"/><path d="M15.5 9.5a6 6 0 1 1-6 6"/></svg>', grp: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     key: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2"/></svg>', arch: '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    pairs: '<svg viewBox="0 0 24 24"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>', coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 12h6M12 9v6"/></svg>',
   }
   function bar() {
     const card = $('wList')?.parentElement; if (!card) return
@@ -225,8 +247,8 @@ body.wp-fl #toast { bottom: 100px !important; }
       </div><div class="wp-g" id="wpGroups"></div>`)
       document.body.insertAdjacentHTML('beforeend', `<div class="wp-float" id="wpFloat" hidden role="toolbar" aria-label="Selected wallets">
         <span class="n"><b id="wpN">0</b>selected<small id="wpNs"></small></span><span class="dv"></span>
-        <button type="button" data-op="send">${IC.send}Fund wallets</button><button type="button" data-op="collect">${IC.coll}Collect</button>
-        <button type="button" data-op="tokens">${IC.tok}Tokens &amp; rent</button><button type="button" data-op="group">${IC.grp}Group</button>
+        <button type="button" data-op="send">${IC.send}Fund wallets</button><button type="button" data-op="collect">${IC.coll}Collect</button><button type="button" data-op="pairs">${IC.pairs}Transfer pairs</button>
+        <button type="button" data-op="tokens">${IC.tok}Tokens &amp; rent</button><button type="button" data-op="coin">${IC.coin}Coin tools${IC.down}</button><button type="button" data-op="group">${IC.grp}Group</button>
         <button type="button" data-op="export">${IC.key}Export keys</button><button type="button" data-op="archive" class="dz">${IC.arch}Archive</button>
         <span class="dv"></span><button type="button" class="x" id="wpClear" title="Clear (Esc)">${IC.x}</button></div>`)
       card.insertAdjacentHTML('beforeend', `<details class="wp-log" id="wpLog"><summary>Bulk history</summary><div id="wpLogL"></div></details>`)
@@ -364,8 +386,8 @@ body.wp-fl #toast { bottom: 100px !important; }
       <div class="wp-list fw-list" id="wpPrev"></div><div class="wp-sum"><span id="fwInfo"></span><b id="wpTot"></b></div>`,
       `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn ghost" id="fwRetry" type="button" hidden>Retry failed</button><button class="btn acc" id="wpGo" type="button">Fund wallets</button>`, true)
     segs(s); s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
-    let amts = [], rnd = [], edited = new Set(), status = to.map(() => '')
-    const roll = () => { rnd = to.map(() => Math.random() * 2 - 1); edited.clear() }
+    let amts = [], rnd = [], edited = new Set(), maxed = new Set(), status = to.map(() => '')
+    const roll = () => { rnd = to.map(() => Math.random() * 2 - 1); edited.clear(); maxed.clear() }
     const plan = () => {
       const mode = $('fwMode').dataset.v, v = +$('fwVary').value / 100, x = Math.max(0, +$('wpEach').value || 0), total = mode === 'total' ? x : x * to.length
       $('fwUnit').textContent = mode === 'total' ? 'SOL in total' : 'SOL each'; $('fwVv').textContent = v ? '±' + Math.round(v * 100) + '%' : 'even'
@@ -374,15 +396,30 @@ body.wp-fl #toast { bottom: 100px !important; }
       const fixed = [...edited].reduce((a, i) => a + amts[i], 0), free = to.map((_, i) => i).filter((i) => !edited.has(i))
       const w = free.map((i) => 1 + v * rnd[i]), sum = w.reduce((a, b) => a + b, 0) || 1
       free.forEach((i, k) => (amts[i] = Math.max(0, Math.round((((total - fixed) * w[k]) / sum) * 1e6) / 1e6)))
-      $('wpPrev').innerHTML = to.map((w, i) => `<div class="wp-li fw-li ${status[i]}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><input class="mono" data-i="${i}" type="number" min="0" step="0.001" value="${amts[i].toFixed(4)}"${edited.has(i) ? ' data-ed' : ''}><i title="${status[i] || 'waiting'}"></i></div>`).join('')
+      $('wpPrev').innerHTML = to.map((w, i) => `<div class="wp-li fw-li mx ${status[i]}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><input class="mono" data-i="${i}" type="number" min="0" step="0.001" value="${maxed.has(i) ? +amts[i].toFixed(9) : amts[i].toFixed(4)}"${edited.has(i) ? ' data-ed' : ''}><button type="button" class="ct-max${maxed.has(i) ? ' on' : ''}" data-mx="${i}" title="The rest of the sending wallet's SOL, after the other rows and the fee">Max</button><i title="${status[i] || 'waiting'}"></i></div>`).join('')
       const t = amts.reduce((a, b) => a + b, 0), txs = d ? to.length : Math.ceil(to.length / 18)
       $('wpTot').textContent = t.toFixed(4) + ' SOL'
       $('fwInfo').textContent = `${txs} transaction${txs > 1 ? 's' : ''} · network fee about ${(txs * 0.000015).toFixed(5)} SOL${d ? ` · takes about ${Math.round((to.length - 1) * d / 60 * 10) / 10} min` : ''}`
     }
     roll(); plan()
-    $('wpEach').oninput = () => { edited.clear(); plan() }; $('fwVary').oninput = plan; $('fwDelay').oninput = plan
-    $('fwMode').addEventListener('change', () => { edited.clear(); plan() }); $('fwShuffle').onclick = () => { roll(); plan() }
-    $('wpPrev').addEventListener('input', (e) => { const i = +e.target.dataset.i; if (isNaN(i)) return; amts[i] = Math.max(0, +e.target.value || 0); edited.add(i); const t = amts.reduce((a, b) => a + b, 0); $('wpTot').textContent = t.toFixed(4) + ' SOL'; e.target.dataset.ed = '' })
+    $('wpEach').oninput = () => { edited.clear(); maxed.clear(); plan() }; $('fwVary').oninput = plan; $('fwDelay').oninput = plan
+    $('fwMode').addEventListener('change', () => { edited.clear(); maxed.clear(); plan() }); $('fwShuffle').onclick = () => { roll(); plan() }
+    $('wpPrev').addEventListener('input', (e) => { const i = +e.target.dataset.i; if (isNaN(i)) return; amts[i] = Math.max(0, +e.target.value || 0); edited.add(i); maxed.delete(i); const t = amts.reduce((a, b) => a + b, 0); $('wpTot').textContent = t.toFixed(4) + ' SOL'; e.target.dataset.ed = '' })
+    // Max on a row: what the sending wallet has, less the other rows and the network fee. From a dzz wallet that is exact (it ends
+    // at 0); from Phantom it keeps Solana's rent minimum and a little for anything the wallet adds to the fee.
+    $('wpPrev').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-mx]'); if (!b) return; const i = +b.dataset.mx
+      try {
+        const O = await ops(), f = $('wpFrom').value, d = +$('fwDelay').value
+        let addr = f; if (f === 'phantom') { if (!me()) await connect(); addr = me() }
+        const [bal, c] = await Promise.all([O.balances([addr], rpc()), O.costs(rpc())])
+        const n = to.filter((_, k) => k === i || amts[k] > 0).length, fee = d ? n * c.disperseFee(1) : c.disperseFee(n)
+        const others = to.reduce((a, _, k) => a + (k === i ? 0 : Math.round(amts[k] * 1e9)), 0)
+        const keep = f === 'phantom' ? c.rentMin + 500_000 : 0, lam = Math.round(bal[addr] * 1e9) - fee - others - keep
+        if (lam <= 0) return say(`Nothing left for this row: the sending wallet has ${bal[addr].toFixed(4)} SOL and the other rows take ${(others / 1e9).toFixed(4)}.`, true)
+        amts[i] = lam / 1e9; edited.add(i); maxed.add(i); plan(); say(f === 'phantom' ? 'Max keeps 0.0008 SOL in Phantom for its rent and fee changes.' : 'Max empties the sending wallet exactly.')
+      } catch (x) { say(String(x.message || x), true) }
+    })
     $('wpPrev').addEventListener('change', () => plan())
     $('fwPre').onchange = () => { const p = presets()[+$('fwPre').value]; if (!p) return; $('fwMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === p.mode)); $('fwMode').dataset.v = p.mode; $('wpEach').value = p.amount; $('fwVary').value = p.vary; $('fwDelay').value = p.delay; roll(); plan() }
     // Save: the preset picker turns into a name field (Enter saves, Esc cancels)
@@ -398,7 +435,7 @@ body.wp-fl #toast { bottom: 100px !important; }
       }
       n.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true) } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false) } }; n.onblur = () => end(true)
     }
-    const paintStatus = () => $('wpPrev').querySelectorAll('.fw-li').forEach((r, i) => { r.className = 'wp-li fw-li ' + status[i]; r.querySelector('i').title = status[i] || 'waiting' })
+    const paintStatus = () => $('wpPrev').querySelectorAll('.fw-li').forEach((r, i) => { r.className = 'wp-li fw-li mx ' + status[i]; r.querySelector('i').title = status[i] || 'waiting' })
     async function run(idx) {
       const f = $('wpFrom').value, d = +$('fwDelay').value; busy(true); $('wpGo').disabled = true; $('fwRetry').hidden = true
       try {
@@ -437,20 +474,26 @@ body.wp-fl #toast { bottom: 100px !important; }
     const s = sheet('Collect from the selected wallets', `${from.length} wallet${from.length > 1 ? 's' : ''} · each pays its own small fee`, `
       <label class="wp-f">To<select class="in" id="wpTo"><option value="phantom">Your connected wallet (Phantom)</option>${tos.map((w) => `<option value="${w.publicKey}">${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}<option value="other">Another address…</option></select></label>
       <input class="in mono" id="wpAddr" placeholder="Solana address" hidden>
-      <div class="wp-row"><label class="wp-f">How much<span class="wp-seg" id="wpMode" data-v="all"><button data-v="all" class="on" type="button">Everything</button><button data-v="reserve" type="button">Max with reserve</button><button data-v="pct" type="button">A share</button><button data-v="sol" type="button">SOL each</button></span></label><label class="wp-f" id="wpValW" hidden>Amount<input class="in mono" id="wpVal" type="number" min="0" step="0.01" value="50"></label></div>
-      <div class="wp-list" id="wpPrev">${from.map((w) => `<div class="wp-li" data-r="${w.publicKey}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>…</b></div>`).join('')}</div>`,
-      `<button class="btn ghost" data-x2 type="button">Cancel</button><button class="btn acc" id="wpGo" type="button">Collect</button>`)
+      <div class="wp-row"><label class="wp-f">How much<span class="wp-seg" id="wpMode" data-v="all"><button data-v="all" class="on" type="button">Everything</button><button data-v="reserve" type="button">Max with reserve</button><button data-v="pct" type="button">A share</button><button data-v="sol" type="button">SOL each</button><button data-v="each" type="button">Set each</button></span></label><label class="wp-f" id="wpValW" hidden>Amount<input class="in mono" id="wpVal" type="number" min="0" step="0.01" value="50"></label></div>
+      <div class="wp-list" id="wpPrev">${from.map((w) => `<div class="wp-li ct-cl" data-r="${w.publicKey}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>…</b><span class="ct-amt" hidden><input class="in mono" data-ce="${w.publicKey}" type="number" min="0" step="any" placeholder="SOL"><button type="button" class="ct-max" data-cm="${w.publicKey}" title="Everything in this wallet after its fee">Max</button></span></div>`).join('')}</div>`,
+      `<button class="btn ghost" data-x2 type="button">Cancel</button><button class="btn acc" id="wpGo" type="button">Collect</button>`, true)
     segs(s); s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
     $('wpTo').onchange = () => ($('wpAddr').hidden = $('wpTo').value !== 'other')
-    $('wpMode').addEventListener('change', () => { const m = $('wpMode').dataset.v; $('wpValW').hidden = m === 'all'; $('wpVal').value = m === 'pct' ? 50 : m === 'reserve' ? 0.002 : 0.01; const l = $('wpValW').querySelector('span, b, em'); if (l) l.textContent = m === 'reserve' ? 'SOL left in each' : m === 'pct' ? '% of each' : 'SOL from each' })
+    // Set each: an amount (or Max = all of it after its fee) on every row
+    const each = new Map(from.map((w) => [w.publicKey, '']))
+    $('wpPrev').addEventListener('input', (e) => { const a = e.target.dataset.ce; if (a) { each.set(a, e.target.value); e.target.closest('.ct-amt').querySelector('.ct-max').classList.remove('on') } })
+    $('wpPrev').addEventListener('click', (e) => { const b = e.target.closest('[data-cm]'); if (!b) return; const a = b.dataset.cm, on = each.get(a) !== 'max'; each.set(a, on ? 'max' : ''); b.classList.toggle('on', on); const inp = b.previousElementSibling; inp.value = ''; inp.placeholder = on ? 'all' : 'SOL'; inp.disabled = on })
+    $('wpMode').addEventListener('change', () => { const m = $('wpMode').dataset.v; back.querySelectorAll('#wpPrev .ct-amt').forEach((x) => (x.hidden = m !== 'each')); $('wpValW').hidden = m === 'all' || m === 'each'; $('wpVal').value = m === 'pct' ? 50 : m === 'reserve' ? 0.002 : 0.01; const l = $('wpValW').querySelector('span, b, em'); if (l) l.textContent = m === 'reserve' ? 'SOL left in each' : m === 'pct' ? '% of each' : 'SOL from each' })
     ops().then((O) => O.balances(from.map((w) => w.publicKey), rpc())).then((b) => from.forEach((w) => { const el = back.querySelector(`[data-r="${w.publicKey}"] b`); if (el) el.textContent = (b[w.publicKey] || 0).toFixed(4) })).catch(() => {})
     $('wpGo').onclick = async () => {
       let to = $('wpTo').value
       try { if (to === 'phantom') { if (!me()) await connect(); to = me() } else if (to === 'other') { to = $('wpAddr').value.trim(); if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to)) return say('That is not a Solana address.', true) } } catch (e) { return say(String(e.message || e), true) }
       busy(true); $('wpGo').disabled = true
       try {
-        const O = await ops(), r = await O.collect({ from: from.map((w) => ({ secret: w.secretKey })), to, mode: $('wpMode').dataset.v, value: +$('wpVal').value || 0, rpc: rpc() }, say)
-        r.forEach((x, i) => { const el = back.querySelector(`[data-r="${from[i].publicKey}"]`); if (el) { el.className = 'wp-li ' + (x.ok ? 'ok' : 'bad'); el.querySelector('b').textContent = x.ok ? '−' + x.sol.toFixed(4) : 'skipped' } })
+        const mode = $('wpMode').dataset.v
+        if (mode === 'each' && from.every((w) => !(each.get(w.publicKey) === 'max' || +each.get(w.publicKey) > 0))) { busy(false); $('wpGo').disabled = false; return say('Set an amount or Max on at least one row.', true) }
+        const O = await ops(), r = await O.collect({ from: from.map((w) => ({ secret: w.secretKey, sol: mode === 'each' ? (each.get(w.publicKey) === 'max' ? 'max' : +each.get(w.publicKey) || 0) : undefined })), to, mode, value: +$('wpVal').value || 0, rpc: rpc() }, say)
+        r.forEach((x, i) => { const el = back.querySelector(`[data-r="${from[i].publicKey}"]`); if (el) { el.className = 'wp-li ct-cl ' + (x.ok ? 'ok' : 'bad'); el.querySelector('b').textContent = x.ok ? '−' + x.sol.toFixed(4) : 'skipped' } })
         const ok = r.filter((x) => x.ok), tot = ok.reduce((a, x) => a + x.sol, 0)
         log({ text: `Collected ${tot.toFixed(4)} SOL from ${ok.length} wallet${ok.length === 1 ? '' : 's'} to ${short(to)}`, sigs: ok.map((x) => x.sig) })
         say(`Collected ${tot.toFixed(4)} SOL from ${ok.length} of ${r.length}.${r.length > ok.length ? ' The rest had nothing to send.' : ''}`); setTimeout(redraw, 1500)
@@ -516,6 +559,219 @@ body.wp-fl #toast { bottom: 100px !important; }
     privSet(p); sel.clear(); redraw(); toast(back ? `${n} back in your wallets` : `${n} archived: keys kept, find them under Archived`)
   }
 
+  // ---------------------------------------------------------------- coin tools: transfer pairs, gather a coin, burn, lock
+  // All signed here with the wallets' own keys (kit walletops). Wallets share transactions where they fit; the one with the most
+  // SOL pays the fee, so a wallet with tokens and no SOL still moves them. Each row shows what is planned before you send
+  // (a dry run of the same code), its own status after, and failed rows can be retried.
+  const isAddr = (a) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(a || '').trim())
+  const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : (+n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 }))
+  const solS = (n) => (+n || 0).toFixed(n > 0 && n < 0.001 ? 6 : 4)
+  const coinName = new Map()
+  async function coinLabel(mint) {
+    if (coinName.has(mint)) return coinName.get(mint)
+    let t = ''; try { const j = await (await fetch('https://lite-api.jup.ag/tokens/v2/search?query=' + mint)).json(); const x = j.find((y) => y.id === mint); if (x) t = `$${x.symbol} · ${x.name}` } catch {}
+    coinName.set(mint, t); return t
+  }
+  // a destination picker: Phantom, one of your wallets (not ticked), or any address
+  const destSel = (id, skip) => `<select class="in" id="${id}"><option value="phantom">Your connected wallet (Phantom)</option>${live().filter((w) => !skip.has(w.publicKey)).map((w) => `<option value="${w.publicKey}">${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}<option value="other">Another address…</option></select>`
+  async function destOf(sel, input) {
+    const v = $(sel).value
+    if (v === 'phantom') { if (!me()) await connect(); return me() }
+    if (v === 'other') { const a = $(input).value.trim(); if (!isAddr(a)) throw new Error('That is not a Solana address.'); return a }
+    return v
+  }
+  const coinField = (id) => `<label class="wp-f">Coin<span class="ct-coin"><input class="in mono" id="${id}" placeholder="the coin's address (CA)" spellcheck="false" autocomplete="off"><small id="${id}L"></small></span></label>`
+  const statusDot = (st) => `<i title="${st || 'waiting'}"></i>`
+  const dryTimer = {}
+  const later = (k, fn, ms = 450) => { clearTimeout(dryTimer[k]); dryTimer[k] = setTimeout(fn, ms) }
+
+  // ---- Transfer pairs: wallet A -> wallet B, several pairs at once
+  function pairsSheet() {
+    const picked = selected()
+    const all = live(), opts = (v) => all.map((w) => `<option value="${w.publicKey}"${w.publicKey === v ? ' selected' : ''}>${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')
+    let rows = (picked.length ? picked : all.slice(0, 1)).map((w) => ({ from: w.publicKey, to: '', other: '', sol: '', max: false, st: '', note: '' }))
+    sheet('Transfer pairs', 'Send from one wallet to another, for several pairs at once', `
+      <div class="wp-list ct-list" id="tpList"></div>
+      <div class="fw-row"><button class="btn sm ghost" id="tpAdd" type="button">+ Add pair</button><span class="ct-sp"></span><label class="ct-chk"><input type="checkbox" id="tpTok"> Also send a coin</label></div>
+      <div id="tpTokBox" hidden class="ct-box">${coinField('tpMint')}<div class="fw-row"><span class="wp-seg" id="tpMode" data-v="all"><button data-v="all" class="on" type="button">All of it</button><button data-v="pct" type="button">A share</button><button data-v="amount" type="button">An amount</button></span><label class="fw-amt" id="tpValW" hidden><input class="in mono" id="tpVal" type="number" min="0" step="any" value="50"><span id="tpUnit">%</span></label></div></div>
+      <div class="wp-sum"><span id="tpInfo">Pairs that fit share a transaction. Max sends everything after the fee.</span><b id="tpTot"></b></div>`,
+      `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn ghost" id="tpRetry" type="button" hidden>Retry failed</button><button class="btn acc" id="tpGo" type="button">Send</button>`, true)
+    segs(back); back.querySelector('[data-x2]').onclick = () => (back.hidden = true)
+    const paint = () => {
+      $('tpList').innerHTML = rows.map((r, i) => `<div class="ct-row fw-li ${r.st}" data-i="${i}">
+        <select class="in" data-k="from">${opts(r.from)}</select><span class="ct-arr">→</span>
+        <span class="ct-to"><select class="in" data-k="to"><option value="">To…</option>${all.filter((w) => w.publicKey !== r.from).map((w) => `<option value="${w.publicKey}"${w.publicKey === r.to ? ' selected' : ''}>${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}<option value="other"${r.to === 'other' ? ' selected' : ''}>Another address…</option></select>${r.to === 'other' ? `<input class="in mono" data-k="other" placeholder="Solana address" value="${esc(r.other)}" spellcheck="false">` : ''}</span>
+        <span class="ct-amt"><input class="in mono" data-k="sol" type="number" min="0" step="any" placeholder="SOL" value="${r.max ? '' : esc(r.sol)}"${r.max ? ' disabled' : ''}><button type="button" class="ct-max${r.max ? ' on' : ''}" data-max title="Everything this wallet can send after the fee">Max</button></span>
+        ${statusDot(r.st)}<button type="button" class="ct-x" data-del title="Remove">×</button>
+        <small class="ct-note${r.bad ? ' bad' : ''}">${esc(r.note)}</small></div>`).join('') || '<div class="wp-li"><span>No pairs. Press Add pair.</span></div>'
+    }
+    const pairsNow = () => rows.map((r) => ({ from: { secret: byAddr(r.from)?.secretKey }, to: r.to === 'other' ? r.other.trim() : r.to, sol: r.max ? 'max' : +r.sol || 0 }))
+    const tok = () => ($('tpTok').checked && isAddr($('tpMint').value) ? { mint: $('tpMint').value.trim(), mode: $('tpMode').dataset.v, value: $('tpVal').value } : {})
+    async function preview() {
+      const ready = rows.filter((r) => r.to && (r.to !== 'other' || isAddr(r.other)))
+      if (!ready.length) { $('tpTot').textContent = ''; return }
+      try {
+        const O = await ops(), res = await O.transferPairs({ pairs: pairsNow(), ...tok(), rpc: rpc(), dryRun: true })
+        let sol = 0, fee = 0
+        res.forEach((x, i) => { const r = rows[i]; if (!r.to || r.st === 'ok') return; r.bad = !x.ok; r.note = x.ok ? `${x.sol ? solS(x.sol) + ' SOL' : ''}${x.tokens ? (x.sol ? ' + ' : '') + fmtTok(x.tokens) + ' tokens' : ''}${x.payer ? ' · pays the fee ' + solS(x.fee) : ''}` : x.error; if (x.ok) { sol += x.sol; fee += x.fee || 0 } })
+        paint(); $('tpTot').textContent = solS(sol) + ' SOL'; $('tpInfo').textContent = `network fee about ${solS(fee)} SOL`; say('')
+      } catch (e) { say(String(e.message || e), true) }
+    }
+    paint()
+    const list = $('tpList')
+    list.addEventListener('change', (e) => { const row = e.target.closest('[data-i]'); if (!row) return; const r = rows[+row.dataset.i], k = e.target.dataset.k; if (!k) return; r[k] = e.target.value; if (k === 'from' && r.to === r.from) r.to = ''; r.st = ''; paint(); later('tp', preview) })
+    list.addEventListener('input', (e) => { const row = e.target.closest('[data-i]'); if (!row) return; const r = rows[+row.dataset.i], k = e.target.dataset.k; if (k === 'sol' || k === 'other') { r[k] = e.target.value; later('tp', preview) } })
+    list.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-i]'); if (!row) return; const i = +row.dataset.i
+      if (e.target.closest('[data-del]')) { rows.splice(i, 1); paint(); later('tp', preview, 50); return }
+      if (e.target.closest('[data-max]')) { rows[i].max = !rows[i].max; rows[i].st = ''; paint(); later('tp', preview, 50) }
+    })
+    $('tpAdd').onclick = () => { const used = new Set(rows.map((r) => r.from)); const w = all.find((x) => !used.has(x.publicKey)) || all[0]; rows.push({ from: w.publicKey, to: '', other: '', sol: rows.at(-1)?.sol || '', max: false, st: '', note: '' }); paint() }
+    $('tpTok').onchange = () => { $('tpTokBox').hidden = !$('tpTok').checked; later('tp', preview, 50) }
+    $('tpMode').addEventListener('change', () => { const m = $('tpMode').dataset.v; $('tpValW').hidden = m === 'all'; $('tpUnit').textContent = m === 'pct' ? '%' : 'tokens'; $('tpVal').value = m === 'pct' ? 50 : ''; later('tp', preview) })
+    $('tpVal').oninput = () => later('tp', preview)
+    $('tpMint').oninput = () => { const v = $('tpMint').value.trim(); $('tpMintL').textContent = ''; if (isAddr(v)) { coinLabel(v).then((t) => { if ($('tpMint')?.value.trim() === v) $('tpMintL').textContent = t }); later('tp', preview) } }
+    async function run(only) {
+      const idx = rows.map((r, i) => i).filter((i) => only(rows[i]))
+      if (!idx.length) return say('Nothing to send.')
+      for (const i of idx) { const r = rows[i]; if (!r.to || (r.to === 'other' && !isAddr(r.other))) return say(`Pair ${i + 1}: pick where it goes.`, true); if (!r.max && !(+r.sol > 0) && !tok().mint) return say(`Pair ${i + 1}: set an amount, or Max.`, true) }
+      busy(true); $('tpGo').disabled = true; $('tpRetry').hidden = true
+      idx.forEach((i) => (rows[i].st = 'go')); paint()
+      try {
+        const O = await ops(), all2 = pairsNow(), res = await O.transferPairs({ pairs: idx.map((i) => all2[i]), ...tok(), rpc: rpc() }, say)
+        const sigs = []
+        res.forEach((x, k) => { const r = rows[idx[k]]; r.st = x.ok ? 'ok' : 'bad'; r.bad = !x.ok; r.note = x.ok ? `sent ${x.sol ? solS(x.sol) + ' SOL' : ''}${x.tokens ? ' ' + fmtTok(x.tokens) + ' tokens' : ''}` : x.error; if (x.sig && x.ok) sigs.push(x.sig) })
+        paint()
+        const ok = res.filter((x) => x.ok).length, bad = res.length - ok
+        log({ text: `Transfer pairs: ${ok} sent${bad ? `, ${bad} failed` : ''}`, sigs: [...new Set(sigs)] })
+        if (bad) { $('tpRetry').hidden = false; $('tpRetry').textContent = `Retry ${bad} failed`; say(`${ok} of ${res.length} sent.`, true) } else { say(`All ${ok} sent.`); toast(`${ok} transfer${ok === 1 ? '' : 's'} sent`) }
+        setTimeout(redraw, 1500)
+      } catch (e) { idx.forEach((i) => rows[i].st === 'go' && (rows[i].st = '')); paint(); say(String(e.message || e), true) }
+      busy(false); $('tpGo').disabled = false
+    }
+    $('tpGo').onclick = () => run((r) => r.st !== 'ok')
+    $('tpRetry').onclick = () => run((r) => r.st === 'bad')
+  }
+
+  // ---- Gather / Burn: one coin across the ticked wallets
+  function coinSheet(kind) {
+    const ws = selected(); if (!ws.length) return
+    const G = kind === 'gather'
+    sheet(G ? 'Gather a coin' : 'Burn', G ? `Move one coin from the ${ws.length} ticked wallet${ws.length > 1 ? 's' : ''} into one wallet` : `Destroy a coin in the ${ws.length} ticked wallet${ws.length > 1 ? 's' : ''}: the supply goes down for good`, `
+      <div class="wp-row">${coinField('ctMint')}${G ? `<label class="wp-f">Into${destSel('ctTo', sel)}<input class="in mono" id="ctAddr" placeholder="Solana address" hidden></label>` : '<span></span>'}</div>
+      <div class="fw-row"><span class="wp-seg" id="ctMode" data-v="all"><button data-v="all" class="on" type="button">All of it</button><button data-v="pct" type="button">A share</button>${G ? '' : '<button data-v="amount" type="button">An amount each</button>'}</span><label class="fw-amt" id="ctValW" hidden><input class="in mono" id="ctVal" type="number" min="0" step="any" value="50"><span id="ctUnit">% of each</span></label>
+        <label class="ct-chk" title="An emptied token account holds about 0.0008 SOL of rent: closing it sends that back to its wallet"><input type="checkbox" id="ctClose" checked> Close emptied token accounts</label></div>
+      ${G ? '' : '<div class="wp-warn">Burned tokens are gone for good. Nobody can bring them back.</div>'}
+      <div class="wp-list fw-list" id="ctList">${ws.map((w, i) => `<div class="wp-li fw-li ct-wl" data-i="${i}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>–</b>${statusDot('')}<small class="ct-note"></small></div>`).join('')}</div>
+      <div class="wp-sum"><span id="ctInfo">Paste the coin's address.</span><b id="ctTot"></b></div>`,
+      `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn ghost" id="ctRetry" type="button" hidden>Retry failed</button><button class="btn acc${G ? '' : ' dz'}" id="ctGo" type="button">${G ? 'Gather' : 'Burn'}</button>`, true)
+    segs(back); back.querySelector('[data-x2]').onclick = () => (back.hidden = true)
+    const st = ws.map(() => '')
+    if (G) $('ctTo').onchange = () => { $('ctAddr').hidden = $('ctTo').value !== 'other'; later('ct', preview) }
+    const args = async (dry) => ({ from: ws.map((w) => ({ secret: w.secretKey })), mint: $('ctMint').value.trim(), mode: $('ctMode').dataset.v, value: $('ctVal').value, close: $('ctClose').checked, rpc: rpc(), dryRun: dry, ...(G ? { to: dry && $('ctTo').value === 'phantom' && !me() ? null : await destOf('ctTo', 'ctAddr'), ...(byAddr($('ctTo').value) ? { payer: { secret: byAddr($('ctTo').value).secretKey } } : {}) } : {}) })
+    const paintRow = (i, x, done) => {
+      const r = $('ctList').querySelector(`[data-i="${i}"]`); if (!r) return
+      r.className = 'wp-li fw-li ct-wl ' + st[i]; r.querySelector('b').textContent = x?.ok ? fmtTok(x.tokens) : '–'
+      const n = r.querySelector('.ct-note'); n.classList.toggle('bad', !!x && !x.ok); n.textContent = !x ? '' : x.ok ? `${done ? (G ? 'moved' : 'burned') : G ? 'moves' : 'burns'} ${fmtTok(x.tokens)}${x.closed ? ' · closes its account' : ''}${x.payer ? ' · pays the fee ' + solS(x.fee) : ''}` : x.error
+    }
+    async function preview() {
+      const mint = $('ctMint').value.trim(); if (!isAddr(mint)) return
+      if (G && $('ctTo').value === 'other' && !isAddr($('ctAddr').value)) return
+      try {
+        const a = await args(true); if (G && !a.to) { $('ctInfo').textContent = 'Connect Phantom, or pick another wallet to gather into.'; return }
+        const O = await ops(), res = await (G ? O.gather : O.burn)(a)
+        res.forEach((x, i) => st[i] !== 'ok' && paintRow(i, x))
+        const ok = res.filter((x) => x.ok), tot = ok.reduce((s, x) => s + x.tokens, 0), fee = ok.reduce((s, x) => s + (x.fee || 0), 0)
+        $('ctTot').textContent = fmtTok(tot) + ' tokens'; $('ctInfo').textContent = `${ok.length} of ${res.length} wallets · network fee about ${solS(fee)} SOL`; say('')
+      } catch (e) { say(String(e.message || e), true) }
+    }
+    $('ctMint').oninput = () => { const v = $('ctMint').value.trim(); $('ctMintL').textContent = ''; if (isAddr(v)) { coinLabel(v).then((t) => { if ($('ctMint')?.value.trim() === v) $('ctMintL').textContent = t }); later('ct', preview) } }
+    if (G) $('ctAddr').oninput = () => later('ct', preview)
+    $('ctMode').addEventListener('change', () => { const m = $('ctMode').dataset.v; $('ctValW').hidden = m === 'all'; $('ctUnit').textContent = m === 'pct' ? '% of each' : 'tokens each'; $('ctVal').value = m === 'pct' ? 50 : ''; later('ct', preview) })
+    $('ctVal').oninput = () => later('ct', preview); $('ctClose').onchange = () => later('ct', preview, 50)
+    async function run(idx) {
+      const mint = $('ctMint').value.trim(); if (!isAddr(mint)) return say('Paste the coin\'s address first.', true)
+      if (!idx.length) return say('Nothing to do.')
+      if (!G && !(await (window.dzzAsk?.('Burn these tokens?', `${$('ctMintL').textContent || short(mint)} in ${idx.length} wallet${idx.length > 1 ? 's' : ''}. They are destroyed for good.`, 'Burn') ?? Promise.resolve(confirm('Burn these tokens?'))))) return
+      let a; try { a = await args(false) } catch (e) { return say(String(e.message || e), true) }
+      busy(true); $('ctGo').disabled = true; $('ctRetry').hidden = true; idx.forEach((i) => { st[i] = 'go'; paintRow(i, null) })
+      try {
+        const O = await ops(), res = await (G ? O.gather : O.burn)({ ...a, from: idx.map((i) => ({ secret: ws[i].secretKey })) }, say)
+        const sigs = []; res.forEach((x, k) => { const i = idx[k]; st[i] = x.ok ? 'ok' : 'bad'; paintRow(i, x, true); if (x.ok && x.sig) sigs.push(x.sig) })
+        const ok = res.filter((x) => x.ok), bad = res.length - ok.length, tot = ok.reduce((s, x) => s + x.tokens, 0)
+        log({ text: `${G ? 'Gathered' : 'Burned'} ${fmtTok(tot)} ${$('ctMintL').textContent.split(' · ')[0] || short(mint)} from ${ok.length} wallet${ok.length === 1 ? '' : 's'}${G ? ' into ' + short(a.to) : ''}${bad ? ` (${bad} failed)` : ''}`, sigs: [...new Set(sigs)] })
+        if (bad) { $('ctRetry').hidden = false; $('ctRetry').textContent = `Retry ${bad} failed`; say(`${ok.length} of ${res.length} done.`, true) } else { say(`Done: ${fmtTok(tot)} tokens ${G ? 'moved' : 'burned'}.`); toast(G ? 'Gathered' : 'Burned') }
+        setTimeout(redraw, 1500)
+      } catch (e) { idx.forEach((i) => st[i] === 'go' && (st[i] = '')); idx.forEach((i) => paintRow(i, null)); say(String(e.message || e), true) }
+      busy(false); $('ctGo').disabled = false
+    }
+    $('ctGo').onclick = () => run(ws.map((_, i) => i).filter((i) => st[i] !== 'ok'))
+    $('ctRetry').onclick = () => run(st.map((x, i) => (x === 'bad' ? i : -1)).filter((i) => i >= 0))
+  }
+
+  // ---- Lock: tokens kept on Jupiter Lock until a date
+  const LK = 'dzz-locks'
+  const locks = () => { try { return JSON.parse(localStorage.getItem(LK) || '[]') } catch { return [] } }
+  const saveLock = (x) => { const l = locks(); l.unshift(x); try { localStorage.setItem(LK, JSON.stringify(l.slice(0, 200))) } catch {} }
+  const dateTxt = (t) => new Date(t * 1000).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  function lockSheet() {
+    const ws = selected(); if (!ws.length) return
+    const dl = (d) => { const t = new Date(Date.now() + d * 864e5); t.setSeconds(0, 0); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) }
+    sheet('Lock tokens', 'On Jupiter Lock: the tokens cannot move before the unlock date', `
+      <div class="wp-row">${coinField('lkMint')}<label class="wp-f">Unlocks on<input class="in mono" id="lkAt" type="datetime-local" value="${dl(30)}"></label></div>
+      <div class="fw-row"><span class="wp-seg" id="lkPre"><button data-v="7" type="button">7 days</button><button data-v="30" class="on" type="button">30 days</button><button data-v="90" type="button">90 days</button><button data-v="180" type="button">180 days</button><button data-v="365" type="button">1 year</button></span></div>
+      <div class="fw-row"><span class="wp-seg" id="lkMode" data-v="all"><button data-v="all" class="on" type="button">All of it</button><button data-v="pct" type="button">A share</button><button data-v="amount" type="button">An amount each</button></span><label class="fw-amt" id="lkValW" hidden><input class="in mono" id="lkVal" type="number" min="0" step="any" value="50"><span id="lkUnit">% of each</span></label></div>
+      <label class="wp-f">Unlocks to<select class="in" id="lkTo"><option value="">The same wallet</option><option value="other">Another address…</option></select><input class="in mono" id="lkAddr" placeholder="Solana address that can claim them" hidden></label>
+      <div class="wp-warn">Nobody can cancel a lock or take the tokens out early, you included. After the date, the recipient claims them on lock.jup.ag. Each lock keeps about <span id="lkCost">0.002</span> SOL of rent.</div>
+      <div class="wp-list fw-list" id="lkList">${ws.map((w, i) => `<div class="wp-li fw-li ct-wl" data-i="${i}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>–</b>${statusDot('')}<small class="ct-note"></small></div>`).join('')}</div>
+      ${locks().length ? `<details class="ct-locks"><summary>Your locks (${locks().length})</summary>${locks().slice(0, 30).map((x) => `<div class="li"><span>${esc(x.coin || short(x.mint))}</span><span>${fmtTok(x.tokens)}</span><span>${x.unlockAt * 1000 > Date.now() ? 'unlocks ' : 'unlocked '}${dateTxt(x.unlockAt)}</span><a href="${esc(x.view)}" target="_blank" rel="noopener">View ↗</a></div>`).join('')}</details>` : ''}`,
+      `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn acc" id="lkGo" type="button">Lock</button>`, true)
+    segs(back); back.querySelector('[data-x2]').onclick = () => (back.hidden = true)
+    const st = ws.map(() => '')
+    const atS = () => Math.floor(new Date($('lkAt').value).getTime() / 1000)
+    $('lkPre').addEventListener('change', () => { $('lkAt').value = dl(+$('lkPre').dataset.v); later('lk', preview, 50) })
+    $('lkAt').oninput = () => { $('lkPre').querySelectorAll('button').forEach((b) => b.classList.remove('on')); later('lk', preview) }
+    $('lkTo').onchange = () => { $('lkAddr').hidden = $('lkTo').value !== 'other' }
+    $('lkMode').addEventListener('change', () => { const m = $('lkMode').dataset.v; $('lkValW').hidden = m === 'all'; $('lkUnit').textContent = m === 'pct' ? '% of each' : 'tokens each'; $('lkVal').value = m === 'pct' ? 50 : ''; later('lk', preview) })
+    $('lkVal').oninput = () => later('lk', preview)
+    const paintRow = (i, t, bad) => { const r = $('lkList').querySelector(`[data-i="${i}"]`); if (!r) return; r.className = 'wp-li fw-li ct-wl ' + st[i]; if (t.b != null) r.querySelector('b').textContent = t.b; const n = r.querySelector('.ct-note'); n.classList.toggle('bad', !!bad); n.innerHTML = t.n || '' }
+    const base = () => ({ mint: $('lkMint').value.trim(), mode: $('lkMode').dataset.v, value: $('lkVal').value, unlockAt: atS(), recipient: $('lkTo').value === 'other' ? $('lkAddr').value.trim() : undefined, rpc: rpc() })
+    async function preview() {
+      if (!isAddr($('lkMint').value)) return
+      const O = await ops()
+      await Promise.all(ws.map(async (w, i) => { if (st[i] === 'ok') return; try { const p = await O.lock({ ...base(), from: { secret: w.secretKey }, dryRun: true }); $('lkCost').textContent = solS(p.cost); paintRow(i, { b: fmtTok(p.tokens), n: `locks ${fmtTok(p.tokens)} until ${dateTxt(p.unlockAt)}` }) } catch (e) { paintRow(i, { b: '–', n: esc(e.message) }, true) } }))
+    }
+    $('lkMint').oninput = () => { const v = $('lkMint').value.trim(); $('lkMintL').textContent = ''; if (isAddr(v)) { coinLabel(v).then((t) => { if ($('lkMint')?.value.trim() === v) $('lkMintL').textContent = t }); later('lk', preview) } }
+    $('lkGo').onclick = async () => {
+      if (!isAddr($('lkMint').value)) return say('Paste the coin\'s address first.', true)
+      if (!(atS() > Date.now() / 1000 + 60)) return say('Pick an unlock date in the future.', true)
+      if ($('lkTo').value === 'other' && !isAddr($('lkAddr').value)) return say('That is not a Solana address.', true)
+      const idx = ws.map((_, i) => i).filter((i) => st[i] !== 'ok'); if (!idx.length) return
+      if (!(await (window.dzzAsk?.('Lock these tokens?', `${$('lkMintL').textContent || 'This coin'} from ${idx.length} wallet${idx.length > 1 ? 's' : ''} until ${dateTxt(atS())}. Nobody can unlock them earlier.`, 'Lock') ?? Promise.resolve(confirm('Lock these tokens?'))))) return
+      busy(true); $('lkGo').disabled = true
+      const O = await ops(), coin = $('lkMintL').textContent.split(' · ')[0]; let ok = 0
+      for (const i of idx) {
+        st[i] = 'go'; paintRow(i, { n: 'locking…' })
+        try {
+          const r = await O.lock({ ...base(), from: { secret: ws[i].secretKey } })
+          st[i] = 'ok'; ok++; paintRow(i, { b: fmtTok(r.tokens), n: `locked until ${dateTxt(r.unlockAt)} · <a href="${esc(r.view)}" target="_blank" rel="noopener">View the lock ↗</a>` })
+          saveLock({ at: Date.now(), coin, mint: r.mint, tokens: r.tokens, unlockAt: r.unlockAt, escrow: r.escrow, view: r.view, wallet: r.from, sig: r.sig })
+          log({ text: `Locked ${fmtTok(r.tokens)} ${coin || short(r.mint)} from ${named(ws[i])} until ${dateTxt(r.unlockAt)}`, sigs: [r.sig] })
+        } catch (e) { st[i] = 'bad'; paintRow(i, { n: esc(String(e.message || e)) }, true) }
+      }
+      busy(false); $('lkGo').disabled = false; $('lkGo').textContent = ok === idx.length ? 'Done' : 'Retry failed'
+      say(ok === idx.length ? `Locked in ${ok} wallet${ok === 1 ? '' : 's'}.` : `${ok} of ${idx.length} locked.`, ok !== idx.length)
+      if (ok === idx.length) $('lkGo').onclick = () => (back.hidden = true)
+    }
+  }
+  // the small Coin tools menu on the floating bar (fixed, so the bar's scroll does not clip it)
+  function coinMenu(btn) {
+    let m = $('wpCoinM'); if (m && !m.hidden) { m.hidden = true; return }
+    if (!m) { m = document.createElement('div'); m.className = 'wp-menu'; m.id = 'wpCoinM'; m.style.position = 'fixed'; document.body.appendChild(m) }
+    m.innerHTML = `<div class="k">The ticked wallets</div><button type="button" data-ct="gather">Gather a coin into one<i>move</i></button><button type="button" data-ct="burn">Burn a coin<i>destroy</i></button><button type="button" data-ct="lock">Lock a coin<i>until a date</i></button>`
+    const r = btn.getBoundingClientRect(); m.hidden = false; m.style.left = Math.max(8, Math.min(innerWidth - 220, r.left)) + 'px'; m.style.top = 'auto'; m.style.bottom = (innerHeight - r.top + 8) + 'px'; m.style.right = 'auto'
+  }
+
   // ---------------------------------------------------------------- wiring
   addEventListener('DOMContentLoaded', () => {
     const rows = $('wRows'); if (!rows) return
@@ -539,8 +795,11 @@ body.wp-fl #toast { bottom: 100px !important; }
       const so = t.closest?.('[data-sort]'); if (so) { view.s = so.dataset.sort; saveView(); $('wpSortM').hidden = true; decorate(); bar(); return }
       const pk = t.closest?.('#wpSelM [data-pick], #wpSelM [data-pickg]'); if (pk) { $('wpSelM').hidden = true; pickSet(pk.dataset.pick, pk.dataset.pickg); return }
       const g = t.closest?.('#wpGroups [data-g]'); if (g) { group = g.dataset.g; decorate(); bar(); return }
+      const ct = t.closest?.('#wpCoinM [data-ct]'); if (ct) { $('wpCoinM').hidden = true; return ct.dataset.ct === 'lock' ? lockSheet() : coinSheet(ct.dataset.ct) }
+      if (!t.closest?.('#wpFloat [data-op=coin]') && $('wpCoinM')) $('wpCoinM').hidden = true
       const b = t.closest?.('#wpBar [data-op], #wpFloat [data-op]'); if (!b || b.disabled) return
-      ;({ create, import: importKeys, send: sendTo, collect: collectFrom, tokens: tokensOf, group: toGroup, export: exportKeys, archive })[b.dataset.op]?.()
+      if (b.dataset.op === 'coin') return coinMenu(b)
+      ;({ create, import: importKeys, send: sendTo, collect: collectFrom, pairs: pairsSheet, tokens: tokensOf, group: toGroup, export: exportKeys, archive })[b.dataset.op]?.()
     })
     // keys on the Wallets page: / search, Ctrl+A tick every shown wallet, Esc clear
     document.addEventListener('keydown', (e) => {
@@ -557,4 +816,5 @@ body.wp-fl #toast { bottom: 100px !important; }
     setTimeout(() => { decorate(); bar() }, 300)
   })
   window.DzzWalletGroups = { groups, inGroup: (g) => live().filter((w) => w.group === g).map((w) => w.publicKey) }
+  window.DzzWalletTools = { pairs: pairsSheet, gather: () => coinSheet('gather'), burn: () => coinSheet('burn'), lock: lockSheet, locks }
 })()
