@@ -10,11 +10,19 @@
    room for the 30 px footer instead of adding it below (both made every page scroll a little) */
 .dzz-themes:not(.on) { display: none !important; }
 body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
+/* every card: solid and rich, not thin glass (user 2026-12-21): a dark fill, a crisp hairline edge, a faint light along the
+   top and a soft shadow, so the moving background reads as the backdrop around them */
+.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4 {
+  background: linear-gradient(180deg, rgba(255,255,255,.022), rgba(255,255,255,0) 120px), #0e0e0f !important;
+  border: 1px solid #1d1e22 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 24px 50px -36px rgba(0,0,0,.9) !important; }
+#feesTotal .ft > div { background: #0e0e0f !important; }
+.card::before, .card::after { opacity: .35; }
 /* the dashboard fits down to the end of the PnL calendar (user 2026-12-21), on solid cards so the moving background
    reads as the backdrop instead of showing through everything */
 .view[data-view="dashboard"] .phero, .view[data-view="dashboard"] > .figs, .view[data-view="dashboard"] > .card { background: #0e0e0f !important; border-color: #1d1e22 !important; backdrop-filter: none !important; box-shadow: 0 24px 50px -36px #000 !important; }
 @media (min-width: 1100px) {
-  .view[data-view="dashboard"] { display: grid !important; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-content: start; padding-top: 14px; }
+  .view[data-view="dashboard"]:not([hidden]) { display: grid !important; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-content: start; padding-top: 14px; }
   .view[data-view="dashboard"] > * { grid-column: 1 / -1; margin: 0 !important; }
   .view[data-view="dashboard"] > .phero { grid-column: 1 !important; grid-row: 1; }
   .view[data-view="dashboard"] > .figs { grid-column: 2 !important; grid-row: 1; }

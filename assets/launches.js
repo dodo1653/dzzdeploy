@@ -38,6 +38,7 @@
 .lx-it small { display: block; font: 400 11px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lx-it .x { all: unset; opacity: 0; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--t3); }
 .lx-it:hover .x { opacity: 1; } .lx-it .x:hover { background: var(--s3); color: var(--bad); }
+.lx-live { font-style: normal; display: inline-block; padding: 0 5px; border-radius: 4px; background: rgba(111,220,156,.12); color: #6fdc9c; font: 600 10px/16px var(--ui); letter-spacing: .3px; text-transform: uppercase; }
 .lx-e { padding: 26px 10px; text-align: center; font-size: 12px; color: var(--t3); }
 .lx-main { min-width: 0; padding: 16px 20px 40px; }
 .lx-empty { min-height: calc(100vh - 64px - 30px - 80px); display: grid; place-items: center; }
@@ -148,11 +149,12 @@
     return h.filter((x) => x?.mint).map((x) => ({ id: 'h:' + x.mint, mint: x.mint, name: x.name, sym: x.symbol, image: typeof x.image === 'string' && x.image.length < 2000 ? x.image : '', at: x.at, venue: x.venue || 'pump' }))
   }
   function paintList() {
-    const drafts = list.filter((d) => !d.mint), done = launched()
-    $('lxNd').textContent = drafts.length || ''; $('lxNl').textContent = done.length || ''
-    const rows = (tab === 'draft' ? drafts.sort((a, b) => b.at - a.at) : done).filter((d) => !q || `${d.name} ${d.sym} ${d.mint || ''}`.toLowerCase().includes(q))
-    $('lxList').innerHTML = rows.length ? rows.map((d) => `<button type="button" class="lx-it${d.id === active ? ' on' : ''}" data-id="${esc(d.id)}"><span class="pic">${pic(d)}</span><span style="min-width:0"><b>${esc(d.name || 'Untitled coin')}${d.sym ? ` <span style="color:var(--t3);font-weight:500">$${esc(d.sym)}</span>` : ''}</b><small>${esc(VENUES[d.venue] || d.venue || '')} · ${d.mint ? esc(d.mint.slice(0, 4) + '…' + d.mint.slice(-4)) : 'draft'} · ${ago(d.at || Date.now())}</small></span>${d.mint ? '' : `<span class="x" data-del="${esc(d.id)}" title="Delete draft">×</span>`}</button>`).join('')
-      : `<div class="lx-e">${tab === 'draft' ? 'No drafts yet.<br>Press New launch.' : 'No launched tokens yet.'}</div>`
+    // one list: drafts, and launches that went live from here (tagged live); launched coins also live in My coins and History
+    const drafts = [...list].sort((a, b) => (b.liveAt || b.at) - (a.liveAt || a.at))
+    $('lxNd').textContent = drafts.length || ''
+    const rows = drafts.filter((d) => !q || `${d.name} ${d.sym} ${d.mint || ''}`.toLowerCase().includes(q))
+    $('lxList').innerHTML = rows.length ? rows.map((d) => `<button type="button" class="lx-it${d.id === active ? ' on' : ''}" data-id="${esc(d.id)}"><span class="pic">${pic(d)}</span><span style="min-width:0"><b>${esc(d.name || 'Untitled coin')}${d.sym ? ` <span style="color:var(--t3);font-weight:500">$${esc(d.sym)}</span>` : ''}</b><small>${esc(VENUES[d.venue] || d.venue || '')} · ${d.mint ? '<em class="lx-live">live</em> ' + esc(d.mint.slice(0, 4) + '…' + d.mint.slice(-4)) : 'draft'} · ${ago(d.liveAt || d.at || Date.now())}</small></span><span class="x" data-del="${esc(d.id)}" title="${d.mint ? 'Remove from this list (the coin stays in My coins and History)' : 'Delete draft'}">×</span></button>`).join('')
+      : `<div class="lx-e">No launches yet.<br>Press New launch.</div>`
   }
   function paintHead() {
     const d = cur(), on = !!d
@@ -180,7 +182,7 @@
   }
   function openCard() { $('lcBack').hidden = false; setTimeout(() => { dispatchEvent(new Event('resize')); $('name')?.focus() }, 40) }
   function closeCard() { if (active) { const d = cur(); if (d && !d.mint) { Object.assign(d, capture(), { at: Date.now() }); store(list) } } $('lcBack').hidden = true; paintList(); paintHead() }
-  const setTab = () => $('lxTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab))
+  const setTab = () => $('lxTabs')?.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === 'draft'))
 
   // ---------------------------------------------------------------- build: rearrange the Launch view
   function build() {
@@ -190,7 +192,7 @@
     root.innerHTML = `<aside class="lx-side"><div class="lx-sh">Launches <small id="lxCount"></small></div>
         <label class="lx-q"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="lxQ" placeholder="Search…" autocomplete="off" spellcheck="false"></label>
         <button type="button" class="lx-new" id="lxNew"><span style="font:300 18px/1 var(--ui)">+</span>New launch</button>
-        <div class="lx-tabs" id="lxTabs"><button type="button" data-t="draft" class="on">Draft<i id="lxNd"></i></button><button type="button" data-t="done">Launched<i id="lxNl"></i></button></div>
+        <div class="lx-tabs" id="lxTabs"><button type="button" data-t="draft" class="on">Launches<i id="lxNd"></i></button></div>
         <div class="lx-list" id="lxList"></div></aside>
       <div class="lx-main"><div class="lx-empty" id="lxEmpty"><button type="button" class="lx-plus" id="lxPlus"><span class="o">+</span><b>Create a new launch</b><small>Or pick one from your list on the left</small></button></div>
         <div id="lxWork" hidden><div class="lx-head"><span class="pic" id="lxPic"></span><div class="t"><b id="lxName"></b><small id="lxSub"></small></div><div class="lx-stats" id="lxStats"></div><button type="button" class="btn sm" id="lxEdit"><svg class="ic sm"><use href="/assets/icons.svg#sliders"/></svg>Edit launch card</button></div></div></div>`
@@ -210,17 +212,17 @@
     $('lxQ').oninput = (e) => { q = e.target.value.trim().toLowerCase(); paintList() }
     $('lxList').onclick = async (e) => {
       const x = e.target.closest('[data-del]')
-      if (x) { e.stopPropagation(); const d = list.find((y) => y.id === x.dataset.del); if (d && (d.name || d.sym || d.pic) && !(await (window.dzzAsk?.('Delete this draft?', `${d.name || 'Untitled coin'} goes from your list.`, 'Delete') ?? Promise.resolve(confirm('Delete this draft?'))))) return; list = list.filter((y) => y.id !== x.dataset.del); store(list); if (active === x.dataset.del) select(null); else paintList(); return }
+      if (x) { e.stopPropagation(); const d = list.find((y) => y.id === x.dataset.del); if (d && (d.name || d.sym || d.pic) && !(await (window.dzzAsk?.(d.mint ? 'Remove from this list?' : 'Delete this draft?', d.mint ? `${d.name || 'This coin'} stays in My coins and History.` : `${d.name || 'Untitled coin'} goes from your list.`, d.mint ? 'Remove' : 'Delete') ?? Promise.resolve(confirm('Delete this draft?'))))) return; list = list.filter((y) => y.id !== x.dataset.del); store(list); if (active === x.dataset.del) select(null); else paintList(); return }
       const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id)
     }
     // every edit in the card saves into the draft
     $('lcBody').addEventListener('input', autosave); $('lcBody').addEventListener('click', () => setTimeout(autosave, 0)); $('lcBody').addEventListener('change', autosave)
     new MutationObserver(autosave).observe($('pv'), { childList: true })
-    // a launch that goes live closes its draft: it moves to Launched
+    // a launch that goes live stays here, tagged live, with its workspace (tasks, live view) still open
     new MutationObserver(() => {
       if (!$('done')?.querySelector('.done')) return
       const d = cur(); let h = []; try { h = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
-      if (d && h[0]?.mint && Date.now() - (h[0].at || 0) < 120000) { list = list.filter((y) => y.id !== d.id); store(list); active = null; try { localStorage.removeItem(ACT) } catch {} tab = 'done'; setTab(); paintList() }
+      if (d && h[0]?.mint && Date.now() - (h[0].at || 0) < 120000 && !d.mint) { d.mint = h[0].mint; d.liveAt = Date.now(); store(list); paintList(); paintHead() }
     }).observe($('done'), { childList: true, subtree: true })
     // the old Address / Coin / Market numbering reads oddly once split up
     document.querySelectorAll('.view[data-view="launch"] .card-h .step, #lcBody .card-h .step').forEach((s) => (s.hidden = true))
