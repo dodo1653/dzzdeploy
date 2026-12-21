@@ -1,0 +1,154 @@
+// dzz Settings: one window for the whole app (BlockX's settings layout: a searchable list of sections on the left, rows on
+// the right). Appearance (theme, font, background animation, see-through cards), Workspace (sidebar), Notifications (toasts,
+// where they show, sounds), Network (Solana RPC, address-finder threads), Account. Saved in this browser ('dzz-settings').
+// Opened from the footer's settings button, any [data-settings] element, or DzzSettings.open().
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const KEY = 'dzz-settings'
+  const DEF = { font: 'geist', bgAnim: true, glass: false, sideCompact: false, toasts: true, toastPos: 'bc' }
+  let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
+  const FONTS = { geist: ['Geist (Default)', 'Geist', ''], inter: ['Inter', 'Inter', 'Inter:wght@400;500;600'], plex: ['IBM Plex Sans', 'IBM Plex Sans', 'IBM+Plex+Sans:wght@400;500;600'], dm: ['DM Sans', 'DM Sans', 'DM+Sans:wght@400;500;600'], space: ['Space Grotesk', 'Space Grotesk', 'Space+Grotesk:wght@400;500;600'] }
+  const POS = { tl: 'Top left', tc: 'Top center', tr: 'Top right', bl: 'Bottom left', bc: 'Bottom center', br: 'Bottom right' }
+
+  // ---------------------------------------------------------------- applying
+  const fst = document.createElement('style'); fst.id = 'dzzSetCss'; document.head.appendChild(fst)
+  function apply() {
+    const f = FONTS[S.font] || FONTS.geist
+    if (f[2] && !document.querySelector(`link[data-font="${S.font}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.font = S.font; l.href = `https://fonts.googleapis.com/css2?family=${f[2]}&display=swap`; document.head.appendChild(l) }
+    const tp = { tl: 'top:16px;bottom:auto;left:16px;right:auto;transform:none', tc: 'top:16px;bottom:auto;left:50%;right:auto;transform:translateX(-50%)', tr: 'top:16px;bottom:auto;left:auto;right:16px;transform:none', bl: 'top:auto;bottom:44px;left:16px;right:auto;transform:none', bc: '', br: 'top:auto;bottom:44px;left:auto;right:16px;transform:none' }[S.toastPos] || ''
+    fst.textContent = `:root{--font:'${f[1]}'}`
+      + (S.bgAnim ? '' : 'canvas.dzz-pixels,canvas.dzz-bg,.dzz-bars{display:none!important}')
+      + (S.toasts ? '' : '#toast{display:none!important}')
+      + (tp ? `#toast,#toast.on{${tp.replace(/;/g, '!important;')}!important}` : '')
+      + (S.sideCompact ? '@media(min-width:861px){:root{--side:68px!important}.side .mark b,.side .nv,.side .me div{font-size:0!important}.side .nv{justify-content:center;padding:0!important;gap:0!important}.side .nv .cnt{display:none}.side .mark{padding:4px 0 18px!important;justify-content:center}}' : '')
+    let g = document.querySelector('link[data-glass]')
+    if (S.glass && !g) { g = document.createElement('link'); g.rel = 'stylesheet'; g.href = '/assets/glass.css?v=1'; g.dataset.glass = '1'; document.head.appendChild(g) }
+    if (!S.glass && g) g.remove()
+  }
+  apply()
+
+  // ---------------------------------------------------------------- the window
+  const st = document.createElement('style')
+  st.textContent = `
+#dzzSet { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: dsf .16s ease-out; font-family: var(--ui); }
+#dzzSet[hidden] { display: none; } @keyframes dsf { from { opacity: 0 } } @keyframes dsu { from { opacity: .5; transform: translateY(8px) } }
+#dzzSet .ds { width: min(1000px, 100%); height: min(680px, calc(100vh - 32px)); display: grid; grid-template-columns: 220px minmax(0, 1fr); border-radius: 14px; overflow: hidden; border: 1px solid #1f2024; background: #121212; box-shadow: 0 40px 110px -30px #000; animation: dsu .22s cubic-bezier(.2,.8,.2,1); }
+#dzzSet .ds-nav { background: #0e0e0e; border-right: 1px solid #1f2024; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+#dzzSet .ds-q { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0a; color: #676e70; }
+#dzzSet .ds-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #f0f5f5; font: 400 14px/20px var(--ui); }
+#dzzSet .ds-g { font: 500 10px/15px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; padding: 6px 8px 4px; }
+#dzzSet .ds-n { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; font: 400 14px/20px var(--ui); color: #676e70; cursor: pointer; }
+#dzzSet .ds-n:hover { color: #f0f5f5; } #dzzSet .ds-n.on { background: rgba(255,255,255,.1); color: #f0f5f5; font-weight: 500; }
+#dzzSet .ds-n svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#dzzSet .ds-main { overflow: auto; position: relative; }
+#dzzSet .ds-h { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; padding: 20px 24px 14px; background: #121212; border-bottom: 1px solid #1f2024; }
+#dzzSet .ds-h h2 { margin: 0; font: 600 18px/28px var(--ui); color: #f0f5f5; } #dzzSet .ds-h p { margin: 0; font: 400 12px/16px var(--ui); color: #676e70; }
+#dzzSet .ds-x { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #676e70; } #dzzSet .ds-x:hover { background: #1c1c1e; color: #fff; }
+#dzzSet .ds-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#dzzSet .ds-b { padding: 18px 24px 28px; display: grid; gap: 22px; max-width: 720px; }
+#dzzSet .ds-sec > h3 { margin: 0 0 10px; font: 500 12px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: #676e70; }
+#dzzSet .ds-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0a; }
+#dzzSet .ds-row + .ds-row { margin-top: 6px; }
+#dzzSet .ds-row b { display: block; font: 500 14px/20px var(--ui); color: #f0f5f5; } #dzzSet .ds-row small { display: block; font: 400 12px/16px var(--ui); color: #676e70; }
+#dzzSet select, #dzzSet .ds-in { height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #1f2024; background: #161618; color: #f0f5f5; font: 400 14px/20px var(--ui); outline: 0; min-width: 190px; }
+#dzzSet .ds-in { background: #0a0a0a; } #dzzSet .ds-in:focus, #dzzSet select:focus { border-color: rgba(var(--acc-rgb), .6); }
+#dzzSet .ds-sw { position: relative; width: 36px; height: 20px; flex: none; cursor: pointer; } #dzzSet .ds-sw input { display: none; }
+#dzzSet .ds-sw i { position: absolute; inset: 0; border-radius: 999px; background: #2a2b30; transition: background .2s; }
+#dzzSet .ds-sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #9aa0a3; transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
+#dzzSet .ds-sw input:checked + i { background: var(--acc); } #dzzSet .ds-sw input:checked + i::after { transform: translateX(16px); background: #fff; }
+#dzzSet .ds-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 10px; }
+#dzzSet .ds-th { all: unset; cursor: pointer; display: grid; gap: 6px; justify-items: center; }
+#dzzSet .ds-th .pv { width: 100%; height: 42px; box-sizing: border-box; border-radius: 6px; border: 1px solid #1f2024; display: flex; align-items: center; gap: 10px; padding: 0 12px; transition: border-color .15s; }
+#dzzSet .ds-th:hover .pv { border-color: #3a3b40; } #dzzSet .ds-th.on .pv { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+#dzzSet .ds-th .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--c); flex: none; }
+#dzzSet .ds-th .ln { flex: 1; display: grid; gap: 4px; } #dzzSet .ds-th .ln i { display: block; height: 3px; border-radius: 2px; } #dzzSet .ds-th .ln i:first-child { width: 70%; } #dzzSet .ds-th .ln i:last-child { width: 50%; }
+#dzzSet .ds-th span { font: 400 14px/20px var(--ui); color: #676e70; } #dzzSet .ds-th.on span { color: #f0f5f5; }
+#dzzSet .ds-pos { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
+#dzzSet .ds-pos button, #dzzSet .ds-btn { all: unset; cursor: pointer; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #1f2024; background: #161618; color: #c8ccce; font: 500 12px/32px var(--ui); text-align: center; }
+#dzzSet .ds-pos button.on { border-color: var(--acc); color: #f0f5f5; } #dzzSet .ds-btn:hover, #dzzSet .ds-pos button:hover { color: #fff; border-color: #3a3b40; }
+#dzzSet .ds-btn.acc { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); } #dzzSet .ds-btn.bad { color: #ff7a6b; }
+#dzzSet .ds-note { font: 400 12px/16px var(--ui); color: #676e70; margin-top: 8px; }
+#dzzSet .ds-hide { display: none !important; }
+@media (max-width: 760px) { #dzzSet .ds { grid-template-columns: 1fr; height: calc(100vh - 32px); } #dzzSet .ds-nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #1f2024; } #dzzSet .ds-q, #dzzSet .ds-g { display: none; } #dzzSet .ds-themes { grid-template-columns: 1fr 1fr; } }`
+  document.head.appendChild(st)
+
+  const IC = {
+    look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
+    work: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+    bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    net: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>',
+    user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.3 7-5.3s5.8 1.7 7 5.3"/>',
+  }
+  const SECTIONS = [['look', 'Appearance', 'Theme, font, and how the app looks'], ['work', 'Workspace', 'How the app is laid out'], ['bell', 'Notifications', 'Toasts and sounds'], ['net', 'Network', 'How dzz talks to Solana'], ['user', 'Account', 'Your profile and sign-in']]
+  let cur = 'look', built = false
+  const row = (title, sub, ctrl, words = '') => `<div class="ds-row" data-words="${esc((title + ' ' + sub + ' ' + words).toLowerCase())}"><div><b>${title}</b><small>${sub}</small></div>${ctrl}</div>`
+  const sw = (k) => `<label class="ds-sw"><input type="checkbox" data-k="${k}"${S[k] ? ' checked' : ''}><i></i></label>`
+  function body(id) {
+    if (id === 'look') {
+      const T = window.DZZTheme?.themes || {}, curT = window.DZZTheme?.get?.().id
+      return `<div class="ds-sec" data-words="theme colours colors"><h3>Theme</h3><div class="ds-themes">${Object.entries(T).map(([k, t]) => `<button type="button" class="ds-th${k === curT ? ' on' : ''}" data-theme="${k}" style="--c:${t.acc}"><span class="pv" style="background:${t.bg}"><i class="dot"></i><span class="ln"><i style="background:${t.dark ? '#e8e8e8' : '#222'}"></i><i style="background:${t.dark ? '#555' : '#aaa'}"></i></span><span class="ln" style="flex:0 0 22px"><i style="background:#4ed8be;width:100%"></i><i style="background:#f26d7e;width:100%"></i></span></span><span>${esc(t.name)}</span></button>`).join('')}</div></div>
+        <div class="ds-sec"><h3>Typography</h3>${row('Font', 'The typeface across the app', `<select data-k="font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${S.font === k ? ' selected' : ''}>${f[0]}</option>`).join('')}</select>`, 'typeface geist inter')}</div>
+        <div class="ds-sec"><h3>Effects</h3>${row('Background animation', 'The moving pixels behind the pages', sw('bgAnim'))}${row('See-through cards', 'Cards and the sidebar let the background show through', sw('glass'), 'glass transparent')}</div>`
+    }
+    if (id === 'work') return `<div class="ds-sec"><h3>Layout</h3>${row('Compact sidebar', 'Icons only, more room for the page', sw('sideCompact'), 'sidebar collapse')}</div>`
+    if (id === 'bell') return `<div class="ds-sec"><h3>Toasts</h3>${row('Show notifications', 'Launch, claim and copy messages', sw('toasts'), 'toast alerts')}${row('Position', 'Where they appear', `<div class="ds-pos">${Object.entries(POS).map(([k, l]) => `<button type="button" data-pos="${k}" class="${S.toastPos === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'toast position')}</div>
+        <div class="ds-sec"><h3>Sound</h3>${row('Sounds', 'Soft clicks and the launch chime', `<label class="ds-sw"><input type="checkbox" id="dsSnd"${document.getElementById('snd')?.classList.contains('off') ? '' : ' checked'}><i></i></label>`, 'sound audio')}</div>`
+    if (id === 'net') {
+      const rpc = (typeof st !== 'undefined' && st?.settings?.rpc) || $('sRpc')?.value || '', th = (typeof st !== 'undefined' && st?.settings?.threads) || $('sThreads')?.value || ''
+      return `<div class="ds-sec"><h3>Solana</h3>${row('RPC', 'Where reads and simulations go', `<input class="ds-in" id="dsRpc" value="${esc(rpc)}" style="min-width:300px" spellcheck="false">`, 'rpc endpoint helius')}</div>
+        <div class="ds-sec"><h3>Address finder</h3>${row('Threads', 'How many cores look for your address', `<input class="ds-in" id="dsThreads" type="number" min="1" value="${esc(th)}" style="min-width:90px;width:90px">`, 'threads cores grind')}</div>
+        <div><button type="button" class="ds-btn acc" id="dsNetSave">Save</button><p class="ds-note" id="dsNetNote"></p></div>`
+    }
+    if (id === 'user') return `<div class="ds-sec"><h3>Profile</h3>${row('Edit profile', 'Name, picture and banner', '<button type="button" class="ds-btn" id="dsProf">Edit</button>', 'name picture banner avatar')}${row('Account page', 'Sign-in accounts, wallets, leaderboard', '<a class="ds-btn" href="#account" id="dsAcct">Open</a>', 'wallets discord')}</div>
+        <div class="ds-sec"><h3>Session</h3>${row('Sign out', 'Signs this browser out of dzz', '<button type="button" class="ds-btn bad" id="dsOut">Sign out</button>', 'logout')}</div>`
+    return ''
+  }
+  function paint() {
+    $('dsNav').querySelectorAll('.ds-n').forEach((b) => b.classList.toggle('on', b.dataset.s === cur))
+    const [, t, sub] = SECTIONS.find((x) => x[0] === cur)
+    $('dsT').textContent = t; $('dsSub').textContent = sub; $('dsB').innerHTML = body(cur); $('dsQ').value = ''
+  }
+  function build() {
+    if (built) return; built = true
+    const el = document.createElement('div'); el.id = 'dzzSet'; el.hidden = true
+    el.innerHTML = `<div class="ds" role="dialog" aria-label="Settings"><nav class="ds-nav" id="dsNav"><label class="ds-q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="dsQ" placeholder="Search settings…" autocomplete="off"></label><div class="ds-g">App</div>${SECTIONS.map(([k, t]) => `<button type="button" class="ds-n" data-s="${k}"><svg viewBox="0 0 24 24">${IC[k]}</svg>${t}</button>`).join('')}</nav>
+      <div class="ds-main"><div class="ds-h"><div><h2 id="dsT"></h2><p id="dsSub"></p></div><button type="button" class="ds-x" id="dsX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="ds-b" id="dsB"></div></div></div>`
+    document.body.appendChild(el)
+    el.addEventListener('mousedown', (e) => { if (e.target === el) close() })
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) close() })
+    $('dsX').onclick = close
+    $('dsNav').addEventListener('click', (e) => { const b = e.target.closest('.ds-n'); if (b) { cur = b.dataset.s; paint() } })
+    // search: shows the rows that match across every section
+    $('dsQ').addEventListener('input', () => {
+      const q = $('dsQ').value.trim().toLowerCase()
+      if (!q) return paint()
+      $('dsT').textContent = 'Search'; $('dsSub').textContent = `Settings matching “${$('dsQ').value.trim()}”`
+      $('dsB').innerHTML = SECTIONS.map(([k]) => body(k)).join(''); $('dsNav').querySelectorAll('.ds-n').forEach((b) => b.classList.remove('on'))
+      $('dsB').querySelectorAll('.ds-row, .ds-sec[data-words]').forEach((r) => r.classList.toggle('ds-hide', !(r.dataset.words || '').includes(q)))
+      $('dsB').querySelectorAll('.ds-sec').forEach((s) => s.classList.toggle('ds-hide', !s.querySelector('.ds-row:not(.ds-hide)') && !(s.dataset.words || '').includes(q)))
+    })
+    $('dsB').addEventListener('change', (e) => {
+      const k = e.target.dataset.k; if (k) { S[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; save(); apply(); window.dzzToast?.('Saved') }
+      if (e.target.id === 'dsSnd') document.getElementById('snd')?.click()
+    })
+    $('dsB').addEventListener('click', async (e) => {
+      const th = e.target.closest('[data-theme]'); if (th) { window.DZZTheme?.apply(th.dataset.theme); $('dsB').querySelectorAll('.ds-th').forEach((b) => b.classList.toggle('on', b === th)); return }
+      const p = e.target.closest('[data-pos]'); if (p) { S.toastPos = p.dataset.pos; save(); apply(); $('dsB').querySelectorAll('[data-pos]').forEach((b) => b.classList.toggle('on', b === p)); window.dzzToast?.('Notifications show here'); return }
+      if (e.target.id === 'dsProf') { close(); window.DzzProfile?.open('') }
+      if (e.target.id === 'dsAcct') close()
+      if (e.target.id === 'dsOut') { window.DzzAuth?.signOut(); location.replace('/login') }
+      if (e.target.id === 'dsNetSave') {
+        if ($('sRpc')) $('sRpc').value = $('dsRpc').value.trim(); if ($('sThreads')) $('sThreads').value = $('dsThreads').value
+        try { $('sSave')?.click(); $('dsNetNote').textContent = 'Saved.' } catch (x) { $('dsNetNote').textContent = String(x.message || x) }
+      }
+    })
+  }
+  function open(section) { build(); if (section) cur = section; paint(); $('dzzSet').hidden = false; setTimeout(() => $('dsQ').focus(), 40) }
+  function close() { $('dzzSet').hidden = true }
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-settings]'); if (t) { e.preventDefault(); e.stopPropagation(); open(t.dataset.settings || '') } }, true)
+  // /app#settings (the footer button on the other pages) opens it here
+  if (location.hash === '#settings') { history.replaceState(null, '', '#dashboard'); addEventListener('load', () => setTimeout(() => open(''), 200)) }
+  window.DzzSettings = { open, close, get: () => ({ ...S }) }
+})()

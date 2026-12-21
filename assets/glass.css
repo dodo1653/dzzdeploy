@@ -1,0 +1,6 @@
+/* see-through surfaces (trial, 2026-12-21): cards and the sidebar let the page's background animation show through */
+.card, .figs, .stats4, .phero, .lbtable, .lbcard, .lx-head, .lx-plus, .wp-bar { background: color-mix(in srgb, var(--card-bg, #141416) 58%, transparent) !important; backdrop-filter: blur(2.5px) saturate(1.1); -webkit-backdrop-filter: blur(2.5px) saturate(1.1); }
+.figs > div, .stats4 > div, #feesTotal .ft > div { background: transparent !important; }
+#feesTotal .ft { background: color-mix(in srgb, var(--card-bg, #141416) 58%, transparent) !important; backdrop-filter: blur(2.5px); }
+.side, .lx-side, .topbar { background: color-mix(in srgb, var(--bg, #0a0a0b) 46%, transparent) !important; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.tbl tbody tr:hover td { background: rgba(255,255,255,.03); }
