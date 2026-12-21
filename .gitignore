@@ -6,8 +6,12 @@ tools/
 .env*
 tools/look-pnl.mjs
 tools/look-prof.mjs
+tools/look-set.mjs
+tools/look-crop.mjs
+tools/look-up.mjs
 tools/look-wal.mjs
 tools/look-lx.mjs
-tools/look-set.mjs
 tools/look-lc.mjs
 tools/look-tk.mjs
+tools/look-app.mjs
+tools/look-fb.mjs
