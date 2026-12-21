@@ -82,11 +82,11 @@ html.cx-on .main { padding-bottom: 0 !important; }
 .cx-tt { flex: none; display: flex; gap: 2px; height: 30px; align-items: center; padding: 0 6px; border-bottom: 1px solid var(--b); background: var(--strip); }
 .cx-tt button { height: 24px; padding: 0 8px; border: 0; border-radius: 5px; background: none; color: #8a8f93; font: 500 12px var(--ui); cursor: pointer; } .cx-tt button:hover { color: var(--ink); } .cx-tt button.on { color: var(--ink); background: rgba(255,255,255,.06); }
 .cx-tt .sp { flex: 1; } .cx-tt small { color: #5c6166; font: 500 11px var(--ui); padding-right: 4px; }
-.cx-th, .cx-tr { display: grid; grid-template-columns: 62px 62px minmax(0, 1fr) 36px; gap: 6px; align-items: center; padding: 0 10px; }
+.cx-th, .cx-tr { display: grid; grid-template-columns: 70px 58px minmax(0, 1fr) 34px; gap: 6px; align-items: center; padding: 0 10px; }
 .cx-th { flex: none; height: 26px; font: 500 11px var(--ui); color: #6c7175; border-bottom: 1px solid var(--b); } .cx-th span:last-child, .cx-tr span:last-child { text-align: right; }
 .cx-tl { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #26282d transparent; }
 .cx-tr { height: 22px; font: 500 12px var(--ui); color: #c8ccce; } .cx-tr:hover { background: #131417; }
-.cx-tr .b { color: var(--g); } .cx-tr .s { color: var(--r); } .cx-tr .w { color: #8a8f93; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--mono); } .cx-tr .w a { color: inherit; text-decoration: none; } .cx-tr .w a:hover { color: var(--ink); }
+.cx-tr .b, .cx-tr .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .cx-tr .b { color: var(--g); } .cx-tr .s { color: var(--r); } .cx-tr .w { color: #8a8f93; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--mono); } .cx-tr .w a { color: inherit; text-decoration: none; } .cx-tr .w a:hover { color: var(--ink); }
 .cx-tr .w em { font-style: normal; font: 600 9.5px var(--ui); padding: 1px 4px; border-radius: 3px; margin-left: 4px; background: rgba(90,169,255,.14); color: var(--bl); } .cx-tr .w em.dev { background: rgba(240,190,94,.14); color: var(--a); }
 .cx-tr .ag { color: #6c7175; font-size: 11.5px; }
 .cx-tr.mine { background: rgba(90,169,255,.06); }
