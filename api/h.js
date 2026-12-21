@@ -8,6 +8,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const RPC_OK = new Set(['getLatestBlockhash', 'getAccountInfo', 'getMultipleAccounts', 'getBalance', 'getTokenAccountsByOwner', 'getTokenAccountBalance', 'sendTransaction', 'getSignatureStatuses', 'getTransaction', 'getSlot', 'getBlockHeight', 'getEpochInfo', 'getMinimumBalanceForRentExemption', 'simulateTransaction', 'getProgramAccounts', 'getFeeForMessage', 'getRecentPrioritizationFees', 'getGenesisHash', 'getVersion', 'getHealth', 'getSignaturesForAddress', 'getTokenSupply', 'getAsset'])
 const raw = (req) => new Promise((ok, no) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); req.on('error', no) })
 export default async function handler(req, res) {
+  // GET /api/h/tip: Jito's tip_floor for the browser (Jito sends no CORS header), cached 10 s at the edge; no key involved
+  if (String(new URL(req.url, 'http://x').searchParams.get('p') || '').replace(/\/+$/, '') === 'tip') {
+    try { const r = await fetch('https://bundles.jito.wtf/api/v1/bundles/tip_floor', { signal: AbortSignal.timeout(5000) }); const j = await r.json(); res.setHeader('cache-control', 'public, s-maxage=10, max-age=5'); return res.status(200).json(j) } catch { return res.status(502).json({ error: 'tip_floor unreachable' }) }
+  }
   const keys = [process.env.HELIUS_KEY, process.env.HELIUS_KEY2].filter(Boolean), key = keys[Math.floor(Math.random() * keys.length)]
   if (!key) return res.status(503).json({ error: 'NO_HELIUS_KEY' })
   const u = new URL(req.url, 'http://x'), parts = String(u.searchParams.get('p') || '').split('/').filter(Boolean)
