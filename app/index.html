@@ -658,6 +658,9 @@ body.pc-on { overflow: hidden; }
   .view[data-view="dashboard"] .phero .pname p { display: none; }
   .view[data-view="dashboard"] .phero .pend { width: 100%; } .view[data-view="dashboard"] .phero .pend .btn { flex: 1; }
 }
+
+/* messages show above every window (the PnL editor, settings, profile) */
+#toast { z-index: 300 !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -3292,7 +3295,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=13" defer></script>
+<script src="/assets/pnl.js?v=14" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>
