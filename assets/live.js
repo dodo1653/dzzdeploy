@@ -93,7 +93,9 @@
     if (b.length < 129) return null
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), u = (o) => Number(dv.getBigUint64(o, true))
     const vS = u(97) / 1e9, vT = u(105)
-    return { mint: e58(b.subarray(8, 40)), sol: u(40) / 1e9, tok: u(48), buy: b[56] === 1, user: e58(b.subarray(57, 89)), vS, vT, mc: vT > 0 ? (vS * SUPPLY) / vT : null, realSol: u(113) / 1e9, realTok: u(121) }
+    // the venue's fees (protocol fee at 169, creator fee at 217; pump-sdk 4.1 layout): a buy costs sol + fee, a sell pays sol − fee
+    const fee = b.length >= 225 ? (u(169) + u(217)) / 1e9 : 0
+    return { mint: e58(b.subarray(8, 40)), sol: u(40) / 1e9, fee, tok: u(48), buy: b[56] === 1, user: e58(b.subarray(57, 89)), vS, vT, mc: vT > 0 ? (vS * SUPPLY) / vT : null, realSol: u(113) / 1e9, realTok: u(121) }
   }
   function parseTx(tx, s, mint) {
     const out = [], meta = tx?.meta; if (!meta) return out
@@ -290,6 +292,7 @@
     stopLoop(); dismissed.delete(mint)
     S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
     startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, pump: true, supply: 1e9 })
+    streamOn(S); keysOn()
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
     if (S.dev?.addr) { S.launchAddrs.add(S.dev.addr); S.track.add(S.dev.addr) }
@@ -344,13 +347,39 @@
   }
   // a coin younger than 10 minutes opens on 1s, others on the timeframe picked last (1m at first)
   function pickTf(s) { const st = s.ch.feed?.state, saved = +lsGet(CHK, {}).tf, born = st?.born || (s.launch ? s.at : null), young = born ? Date.now() - born < 600e3 : !st?.pair; return young ? 1 : TFS.includes(saved) ? saved : 60 }
+  // ---------------------------------------------------------------- dzz stream: this coin's trades a few hundred ms after the chain
+  // (DzzStream, one shared socket; assets/dzzstream.js is loaded on first use). While it is open the 2 s RPC poll slows to 15 s
+  // (a safety net); trades from both are the same ids (signature:event index), so each is counted once.
+  let streamLoad = null
+  const streamLib = () => window.DzzStream ? Promise.resolve(window.DzzStream) : (streamLoad ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/dzzstream.js?v=1'; sc.onload = () => (window.DzzStream ? ok(window.DzzStream) : no(new Error('stream'))); sc.onerror = () => { streamLoad = null; no(new Error('stream')) }; document.head.appendChild(sc) }))
+  const streamUp = () => window.DzzStream?.status() === 'open'
+  function streamOn(s) {
+    streamLib().then((D) => {
+      if (S !== s || s.unstream) return
+      s.unstream = D.watch(s.mint, (m) => {
+        if (S !== s) return
+        if (m.t === 'migrated') { s.curve = { ...(s.curve || {}), complete: true }; s.dirty.head = true; return }
+        const list = (m.d || []).map((x) => ({ id: x.id, sig: x.sig, slot: x.slot, t: x.t, signer: x.trader, user: x.trader, buy: !!x.buy, sol: x.sol, fee: x.fee || 0, tok: x.tok, vS: x.vSol, vT: x.vTok, mc: x.mc, realSol: x.rSol, realTok: x.rTok, src: 'stream' }))
+        if (list.length) addTrades(list, m.t === 'snapshot')
+        s.streamAt = Date.now()
+      })
+    }).catch(() => {})
+  }
+  // the Tasks keybinds (Dump, Dev sell) act on this coin when no task runner is on (tasks.js calls this; false = not handled)
+  function keysOn() {
+    const T = window.DzzTasks; if (!T) return
+    const fn = (action, pct) => { if (!S || S.view || tasksOn()) return false; if (action === 'dump') { dump(); return true } if (action === 'dev') { devSell(pct ?? 100); return true } return false }
+    fn._live = true; T.onKeyFallback = fn
+  }
+  function keysOff() { const T = window.DzzTasks; if (T?.onKeyFallback?._live) T.onKeyFallback = null }
   function close() {
     if (!S) return
+    keysOff()
     dismissed.add(S.mint); stopLoop(); S = null; persist()
     if (P) { P.remove(); P = null }
     document.querySelector('.lx-main')?.classList.remove('lv-solo'); entries()
   }
-  const stopLoop = () => { clearInterval(loopT); loopT = 0; if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
+  const stopLoop = () => { clearInterval(loopT); loopT = 0; try { S?.unstream?.() } catch {} if (S) S.unstream = null; if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
 
   // the coin's name, ticker and picture when it was opened from an address: the site's /api/caimg, else DAS getAsset
   async function meta() {
@@ -425,7 +454,7 @@
   function totals() {
     let bought = 0, sold = 0, bTok = 0, sTok = 0, oIn = 0, oOut = 0, nOut = new Set()
     for (const tr of S.trades.values()) {
-      if (tr.own) { if (tr.buy) { bought += tr.sol; bTok += tr.tok } else { sold += tr.sol; sTok += tr.tok } }
+      if (tr.own) { if (tr.buy) { bought += tr.sol + (tr.fee || 0); bTok += tr.tok } else { sold += tr.sol - (tr.fee || 0); sTok += tr.tok } }   // what the wallet paid / got, fees included
       else { if (tr.buy) oIn += tr.sol; else oOut += tr.sol; nOut.add(tr.user) }
     }
     let held = 0; for (const a of Object.keys(S.hold)) if (S.own.has(a)) held += Number(S.hold[a] || 0n)
@@ -461,7 +490,9 @@
       </div>
       <button type="button" class="lv-x" data-act="close" title="Close the live view">×</button>`
     if (top._h !== html) { top.innerHTML = html; top._h = html }   // only when a figure changed: a click on Copy is never lost to a redraw
-    q('lvStat').innerHTML = `<span class="lv-live${c?.complete ? ' lvc-off' : ''}"><i></i>${c?.complete ? 'Left its curve' : S.feedErr > 2 ? 'Reconnecting…' : ago == null ? 'Live' : 'Live · last trade ' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ' ago'}</span>`
+    const lat = streamUp() ? window.DzzStream.latency() : null
+    const stat = `<span class="lv-live${c?.complete ? ' lvc-off' : ''}" title="${streamUp() ? 'Trades stream in from dzz stream' + (lat != null ? ' (' + lat + ' ms)' : '') : 'Trades read from the chain every 2 s'}"><i></i>${c?.complete ? 'Left its curve' : S.feedErr > 2 && !streamUp() ? 'Reconnecting…' : ago == null ? 'Live' : 'Live · last trade ' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ' ago'}${lat != null && !c?.complete ? ' · ' + lat + ' ms' : ''}</span>`
+    const se = q('lvStat'); if (se._h !== stat) { se.innerHTML = stat; se._h = stat }
     const sp = speed('buy'), d = S.dev?.addr && S.own.get(S.dev.addr), dh = d ? S.hold[d.addr] : null
     P.querySelector('#lvSpeed').textContent = `${d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : ''}`
     P.querySelectorAll('[data-act="dev100"], [data-act="devpct"]').forEach((b) => (b.disabled = !d || (!d.secret && !tasksOn())))
@@ -700,7 +731,7 @@
     const now = Date.now(), slow = document.hidden ? 3 : 1
     if (!s.bf && s.polls) { s.bf = 'run'; backfill(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
-    if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + 2000 * slow; feed(s) }
+    if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
     if (now >= s.due.hold && !s.inflight.hold) { s.due.hold = now + 12000 * slow; holdings(s) }
     if (now >= s.due.bal && !s.inflight.bal) { s.due.bal = now + 15000 * slow; balances(s) }
@@ -786,12 +817,19 @@
     try {
       const note = (k, sig) => { if (k === 'sent' && sig) t.set(`${Kind} sent`, { sig }) }
       const r = await PumpLaunch[kind + 'Bundle']({ mint: s.mint, wallets: list, ...speed(kind) }, note)
-      const sig = r?.sigs?.[0]
-      if (kind === 'sell' && !r?.sigs?.length) t.set('Nothing to sell in ' + (addrs.length === 1 ? s.own.get(addrs[0])?.name || 'that wallet' : 'those wallets'), { kind: 'err' })
-      else t.set(`${Kind} confirmed${kind === 'sell' && r?.sold?.length ? ` · ${r.sold.length} wallet${r.sold.length === 1 ? '' : 's'}${r.sold[0]?.sol != null ? ', ≈◎' + fSol(r.sold.reduce((a, x) => a + (x.sol || 0), 0)) : ''}` : ''}`, { sig, kind: 'ok' })
+      // per-wallet results: [{ ok, sig, error, sol }] (the kit throws only when nothing landed)
+      const res = Array.isArray(r?.results) ? r.results : null, ok = res ? res.filter((x) => x?.ok) : null, bad = res ? res.filter((x) => x && !x.ok) : []
+      const sig = ok?.[0]?.sig || r?.sigs?.[0]
+      const soldSol = kind === 'sell' ? (r?.sold || []).reduce((a, x) => a + (x.sol || 0), 0) : 0
+      if (kind === 'sell' && !r?.sigs?.length && !ok?.length) t.set('Nothing to sell in ' + (addrs.length === 1 ? s.own.get(addrs[0])?.name || 'that wallet' : 'those wallets'), { kind: 'err' })
+      else if (bad.length) t.set(`${Kind}: ${ok.length} of ${res.length} wallets landed${bad[0]?.error ? ' · ' + errText(bad[0].error) : ''}`, { sig, kind: ok.length ? 'ok' : 'err', ttl: 15000 })
+      else t.set(`${Kind} confirmed${res && res.length > 1 ? ` · ${res.length} wallets` : ''}${kind === 'sell' && soldSol ? ', ≈◎' + fSol(soldSol) : ''}`, { sig, kind: 'ok' })
       for (const a of addrs) s.track.add(a)
       if (S === s) { s.due.hold = Date.now() + 1200; s.due.bal = Date.now() + 1500; s.due.feed = 0 }
-    } catch (e) { t.set(`${Kind} failed: ${errText(e)}`, { kind: 'err', sig: e?.sig }) }
+    } catch (e) {
+      const n = Array.isArray(e?.results) ? e.results.length : 0
+      t.set(`${Kind} failed${n > 1 ? ` (${n} wallets)` : ''}: ${errText(e?.results?.find((x) => x?.error)?.error || e)}`, { kind: 'err', sig: e?.sig })
+    }
     finally { addrs.forEach((a) => s.busy.delete(a)); s.dirty.wal = true; if (S === s) paintWallets() }
   }
   function buy(addr, solAmt) {
