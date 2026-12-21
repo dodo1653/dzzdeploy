@@ -96,6 +96,8 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
 .pv-bar[hidden] { display: none; } .pv-bar .s { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pv-bar code { font: 500 11.5px var(--mono); color: var(--ink); }
 .pv-bar .btn { height: 26px; padding: 0 10px; font-size: 12px; flex: none; }
 #privBox:not(.open) { display: none !important; }
+/* Details opens in the empty space of THE COIN column, under the socials (user 2026-12-21: no scrolling for it) */
+#privBox.open.in-coin { position: static !important; width: auto !important; margin: 14px 0 0 !important; box-shadow: none !important; max-height: none; animation: pvin .28s cubic-bezier(.22,1,.36,1); }
 #privBox.open { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); width: min(440px, 86vw); margin: 0 !important; padding: 14px 16px; border-radius: 12px; border: 1px solid #26272b; background: #141416; box-shadow: 0 30px 70px -24px #000; animation: pvin .28s cubic-bezier(.2,.8,.2,1); }
 #privBox.open::before { content: 'Private launch wallet'; display: block; margin-bottom: 4px; font: 600 13px var(--head); color: var(--ink); }
 @keyframes pvin { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
@@ -115,13 +117,22 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
     const bar = document.createElement('div'); bar.className = 'pv-bar'; bar.hidden = true
     bar.innerHTML = '<span class="s" id="pvS"></span><button type="button" class="btn sm" id="pvOpen">Details</button>'
     box.before(bar)
+    const home = document.createComment('privBox home'); box.before(home)
+    const coinSpot = () => { const x = $('x'); return x && x.closest('.grid') }
+    const place = () => {
+      const open = box.classList.contains('open'), spot = coinSpot()
+      if (open && spot) { if (spot.nextElementSibling !== box) spot.after(box); box.classList.add('in-coin') }
+      else { if (home.nextSibling !== box) home.after(box); box.classList.remove('in-coin') }
+    }
     const sync = () => {
+      place()
       bar.hidden = box.hidden
       const a = $('privAddr')?.textContent || '–', b = $('privBal')?.textContent || '–', ready = $('privReady')?.textContent || ''
       $('pvS').innerHTML = a && a !== '–' ? `Launch wallet <code>${a}</code> · ${b} SOL` : ready
       $('pvOpen').textContent = box.classList.contains('open') ? 'Close' : 'Details'
     }
-    new MutationObserver(sync).observe(box, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true, characterData: true })
+    let syncing = false
+    new MutationObserver(() => { if (syncing) return; syncing = true; try { sync() } finally { setTimeout(() => (syncing = false), 0) } }).observe(box, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true, characterData: true })
     $('pvOpen').onclick = (e) => { e.stopPropagation(); box.classList.toggle('open'); sync() }
     document.addEventListener('mousedown', (e) => { if (box.classList.contains('open') && !e.target.closest('#privBox, #pvOpen')) { box.classList.remove('open'); sync() } })
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('open')) { box.classList.remove('open'); sync() } })
