@@ -6,5 +6,9 @@ tools/
 .env*
 tools/look-pnl.mjs
 tools/look-prof.mjs
+<<<<<<< HEAD
 tools/look-wal.mjs
 tools/look-lx.mjs
+=======
+tools/look-set.mjs
+>>>>>>> main

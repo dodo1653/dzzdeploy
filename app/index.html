@@ -666,6 +666,24 @@ body.pc-on { overflow: hidden; }
 .memenu button:hover, .memenu a:hover { background: var(--s2); color: var(--ink); }
 .memenu .mm-out { color: var(--bad); }
 
+
+/* dashboard: the profile is a card beside the figures, not a strip across the page (user 2026-12-21) */
+@media (min-width: 1100px) {
+  .view[data-view="dashboard"]:not([hidden]) { display: grid; grid-template-columns: 380px minmax(0, 1fr); column-gap: 12px; align-items: stretch; }
+  .view[data-view="dashboard"] > * { grid-column: 1 / -1; }
+  .view[data-view="dashboard"] > .phero { grid-column: 1; grid-row: 1; margin-bottom: 0 !important; }
+  .view[data-view="dashboard"] > .figs { grid-column: 2; grid-row: 1; grid-template-columns: 1fr 1fr; margin: 0; }
+  .view[data-view="dashboard"] > .figs > div { border-left: 1px solid var(--line); border-top: 1px solid var(--line); justify-content: center; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(odd) { border-left: 0; } .view[data-view="dashboard"] > .figs > div:nth-child(-n+2) { border-top: 0; }
+  .view[data-view="dashboard"] > .linkcard { grid-row: 2; margin-top: 12px; }
+  .view[data-view="dashboard"] .phero .pbanner { height: auto !important; aspect-ratio: 3 / 1; }
+  .view[data-view="dashboard"] .phero .pbody { flex-direction: column; align-items: flex-start !important; gap: 10px !important; padding: 0 18px 18px !important; }
+  .view[data-view="dashboard"] .phero .pav { width: 84px !important; height: 84px !important; margin-top: -42px !important; }
+  .view[data-view="dashboard"] .phero .pname { padding-top: 0 !important; }
+  .view[data-view="dashboard"] .phero .pname h2 { font-size: 20px !important; }
+  .view[data-view="dashboard"] .phero .pname p { display: none; }
+  .view[data-view="dashboard"] .phero .pend { width: 100%; } .view[data-view="dashboard"] .phero .pend .btn { flex: 1; }
+}
 </style>
 <link rel="stylesheet" href="/assets/glass.css?v=1">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -673,7 +691,7 @@ body.pc-on { overflow: hidden; }
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))</script>
 <script src="/assets/moved.js" defer></script>
-<link rel="stylesheet" href="/assets/type.css?v=1">
+<link rel="stylesheet" href="/assets/type.css?v=2">
 </head>
 <body data-bg="soft">
 
@@ -692,7 +710,7 @@ body.pc-on { overflow: hidden; }
     <div class="fill"></div>
     <div class="tools" hidden>
       <button class="iconbtn" id="snd" title="Sound"><svg class="ic on-i"><use href="/assets/icons.svg#sound"/></svg><svg class="ic off-i"><use href="/assets/icons.svg#mute"/></svg></button>
-      <button class="iconbtn" data-theme-picker title="Theme"><svg class="ic"><use href="/assets/icons.svg#theme"/></svg></button>
+      <button class="iconbtn" data-settings title="Settings"><svg class="ic"><use href="/assets/icons.svg#theme"/></svg></button>
       <button class="iconbtn" id="setBtn" title="Settings" hidden><svg class="ic"><use href="/assets/icons.svg#sliders"/></svg></button>
     </div>
   </aside>
@@ -3311,11 +3329,12 @@ summary(); stats()
   window.dzzToast = (t, err) => { const el = $('toast'); el.textContent = t; el.className = 'toast on' + (err ? ' err' : ''); clearTimeout(el._t); el._t = setTimeout(() => (el.className = 'toast'), 3200) }
 })()
 </script>
-<script src="/assets/statusbar.js?v=5"></script>
+<script src="/assets/statusbar.js?v=6"></script>
 <script src="/assets/profile.js?v=1"></script>
 <script src="/assets/fb.js?v=2"></script>
 <script src="/assets/wallets-pro.js?v=1"></script>
 <script src="/assets/launches.js?v=1"></script>
+<script src="/assets/settings.js?v=1"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>

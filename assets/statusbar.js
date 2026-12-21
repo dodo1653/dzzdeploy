@@ -41,7 +41,7 @@ body.has-sbar { padding-bottom: 30px; }
       <span class="it hide-m" id="sbSpeedW" hidden data-tip="Addresses a second on this device">${ic('<path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z"/>')}<span class="num" id="sbSpeed"></span></span>
       <span class="q" id="sbQ" data-tip="Connection to Solana · frames a second"><span class="dot" id="sbNet"></span><span id="sbQual">…</span><span id="sbPing"></span><span class="sep">|</span><span id="sbFps">–</span>&nbsp;FPS</span>
       <span class="div hide-m"></span>
-      <button class="it hide-m" type="button" data-theme-picker data-tip="Theme">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>')}</button>
+      <a class="it hide-m" href="${inApp ? '#settings' : '/app#settings'}" data-settings data-tip="Settings">${ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')}</a>
     </div>`
   const mount = () => { document.body.appendChild(bar); document.body.classList.add('has-sbar') }
   document.body ? mount() : addEventListener('DOMContentLoaded', mount)
