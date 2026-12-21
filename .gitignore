@@ -11,3 +11,4 @@ tools/look-crop.mjs
 tools/look-snd.mjs
 tools/look-launch.mjs
 tools/look-nav.mjs
+tools/look-fees.mjs
