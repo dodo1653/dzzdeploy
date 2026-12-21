@@ -653,6 +653,18 @@ body.pc-on { overflow: hidden; }
 .fbfig span { font: 500 10.5px var(--ui); letter-spacing: .05em; text-transform: uppercase; color: var(--t3); }
 .fbfig b { font: 600 15px var(--head); color: var(--ink); }
 .fbfig small { font: 400 11px var(--ui); color: var(--t3); line-height: 1.35; }
+.mewrap { position: relative; }
+.me-top { cursor: pointer; }
+.me-top small.mm-con { color: var(--acc) !important; font-family: var(--ui) !important; font-weight: 500 !important; }
+.me-top.low small { color: var(--bad) !important; }
+.memenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 236px; padding: 6px; border-radius: 10px; border: 1px solid var(--line2); background: var(--pop); box-shadow: 0 18px 50px -16px rgba(0,0,0,.8); display: grid; gap: 2px; }
+.memenu[hidden] { display: none; }
+.memenu .mm-w { display: grid; gap: 2px; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.memenu .mm-k { font: 500 10.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
+.memenu code { font: 500 12.5px var(--mono); color: var(--ink); } .memenu .mm-w b { font: 500 12px var(--mono); color: var(--t2); }
+.memenu button, .memenu a { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: 7px; font: 500 12.5px var(--ui); color: var(--t2); cursor: pointer; }
+.memenu button:hover, .memenu a:hover { background: var(--s2); color: var(--ink); }
+.memenu .mm-out { color: var(--bad); }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -689,8 +701,14 @@ body.pc-on { overflow: hidden; }
       <h1 id="viewTitle">Launch</h1>
       <span class="crumb"><i class="live" id="live"></i><span class="st" id="state">idle</span></span>
       <div class="right">
-        <button class="pill" id="wallet"><i></i><span>Connect wallet</span></button>
-        <a class="me me-top" href="#account" id="meCard"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a>
+        <button class="pill" id="wallet" hidden><i></i><span>Connect wallet</span></button>
+        <div class="mewrap"><a class="me me-top" href="#account" id="meCard" title="Your wallet"><span class="av" id="meAv"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg></span><div><b id="meName">Sign in</b><small id="meSub">Discord, X or wallet</small></div></a><div class="memenu" id="meMenu" hidden>
+          <div class="mm-w"><span class="mm-k">Connected wallet</span><code id="mmAddr">–</code><b id="mmBal"></b></div>
+          <button type="button" data-mm="copy"><svg class="ic sm"><use href="/assets/icons.svg#copy"/></svg>Copy address</button>
+          <button type="button" data-mm="change"><svg class="ic sm"><use href="/assets/icons.svg#wallet"/></svg>Change wallet</button>
+          <a href="#account" data-mm="acct"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg>Account</a>
+          <button type="button" data-mm="out" class="mm-out"><svg class="ic sm"><use href="/assets/icons.svg#out"/></svg>Sign out</button>
+        </div></div>
       </div>
     </header>
 
@@ -2503,9 +2521,27 @@ summary(); stats()
   // under the name: the connected wallet's address (else the account's first wallet), short
   let meP = null
   function meSub() {
-    const w = (typeof sol === 'string' && sol) || meP?.wallets?.[0] || ''
-    $('meSub').textContent = meP ? (w ? w.slice(0, 4) + '…' + w.slice(-4) : 'no wallet linked') : 'Discord, X or wallet'
+    const w = typeof sol === 'string' && sol ? sol : '', b = typeof bal === 'number' ? bal : null
+    const el = $('meSub'); el.classList.toggle('mm-con', !w)
+    el.innerHTML = w ? `${esc(w.slice(0, 4))}…${esc(w.slice(-4))}${b != null ? ` · ${b.toFixed(3)} SOL` : ''}` : 'Connect wallet'
+    $('meCard').classList.toggle('low', !!$('wallet')?.classList.contains('low'))
+    if (w) { $('mmAddr').textContent = w.slice(0, 6) + '…' + w.slice(-6); $('mmBal').textContent = b != null ? b.toFixed(4) + ' SOL' : '' }
   }
+  // the card is the wallet button: not connected, it connects; connected, it opens a small menu
+  $('meCard').addEventListener('click', (e) => {
+    e.preventDefault()
+    if (!(typeof sol === 'string' && sol)) { $('wallet').click(); setTimeout(meSub, 1200); return }
+    $('meMenu').hidden = !$('meMenu').hidden
+  })
+  addEventListener('click', (e) => { if (!e.target.closest('.mewrap')) $('meMenu').hidden = true })
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') $('meMenu').hidden = true })
+  $('meMenu').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mm]'); if (!b) return; const k = b.dataset.mm
+    $('meMenu').hidden = true
+    if (k === 'copy') { try { await navigator.clipboard.writeText(sol); toast('Address copied') } catch { toast('Copying is blocked here', true) } }
+    if (k === 'change') { try { const p = window.phantom?.solana || window.solana; await p?.disconnect?.() } catch {} $('wallet').click(); setTimeout(meSub, 1500) }
+    if (k === 'out') { DzzAuth.signOut(); location.replace('/login') }
+  })
   setInterval(() => { if (meP) meSub() }, 2000)
   // the coins of every wallet on the account, for My coins
   async function accountCoins(p) {
