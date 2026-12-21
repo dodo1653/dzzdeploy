@@ -330,7 +330,8 @@
     }
     const asBase = mine.filter((x) => x.baseToken?.address?.toLowerCase() === token.toLowerCase())
     const pair = best(asBase.length ? asBase : mine)
-    if (!pair) return p.family === 'sol' || p.chain === 'solana' ? { chain: 'solana', net: 'solana', token: A, pair: null, pairs: [], unknown: true } : null
+    // not on DexScreener (a brand-new pump.fun or Meteora DBC coin): Jupiter knows most Solana coins within seconds
+    if (!pair) { if (!(p.family === 'sol' || p.chain === 'solana')) return null; let jt = null; try { jt = await jupToken(A) } catch {} return { chain: 'solana', net: 'solana', token: A, pair: null, pairs: [], jup: jt, unknown: !jt } }
     return { chain: pair.chainId, net: netOf(pair.chainId), token: pair.baseToken?.address?.toLowerCase() === token.toLowerCase() ? pair.baseToken.address : token, pair, pairs: mine }
   }
   async function pair(chain, addr) { const j = await ds(`latest/dex/pairs/${chain}/${encodeURIComponent(addr)}`, 3000); return j?.pairs?.[0] || j?.pair || null }
@@ -358,6 +359,27 @@
     }
     return out.sort((x, y) => x.t - y.t || x.blk - y.blk)
   }
+  // Jupiter's public data (Solana, CORS open, no key): token facts (launchpad, icon, holders, 24 h stats), candles for every
+  // timeframe from 1 s (no 5 s: built from 1 s), price in USD or SOL ("native"), and the latest trades
+  const JIV = { 1: '1_SECOND', 15: '15_SECOND', 60: '1_MINUTE', 300: '5_MINUTE', 900: '15_MINUTE', 3600: '1_HOUR', 14400: '4_HOUR', 86400: '1_DAY' }
+  async function jupToken(mint, ttl = 10000) {
+    const j = await getJson('https://lite-api.jup.ag/tokens/v2/search?query=' + encodeURIComponent(mint), ttl)
+    return (Array.isArray(j) ? j : []).find((t) => t?.id === mint) || null
+  }
+  async function jupCandles(mint, sec, cur = 'usd', { to = Date.now() + 60000, n = 1000 } = {}) {
+    const iv = JIV[sec]; if (!iv) return []
+    const j = await getJson(`https://datapi.jup.ag/v2/charts/${encodeURIComponent(mint)}?interval=${iv}&to=${Math.round(to)}&candles=${n}&type=price&quote=${cur === 'usd' ? 'usd' : 'native'}`, 1000)
+    return (j?.candles || []).map((x) => ({ time: +x.time, open: +x.open, high: +x.high, low: +x.low, close: +x.close, volume: +x.volume || 0 })).filter((b) => b.time && b.close > 0).sort((a, b) => a.time - b.time)
+      .filter((b, i, a) => i === 0 || a[i - 1].time !== b.time)
+  }
+  async function jupTrades(mint) {
+    const j = await getJson(`https://datapi.jup.ag/v1/txs/${encodeURIComponent(mint)}?limit=100`, 1500)
+    return (j?.txs || []).map((x) => { const amt = +x.amount || 0, vn = +x.nativeVolume || 0
+      return { t: Date.parse(x.timestamp), id: x.txHash + ':' + (x.actionId || ''), sig: x.txHash, buy: x.type === 'buy', pu: +x.usdPrice || null, pn: amt > 0 && vn > 0 ? vn / amt : null, vu: +x.usdVolume || 0, vn, wallet: x.traderAddress || '', amount: amt, blk: +x.actionId || 0 } })
+      .filter((t) => t.t && t.sig).sort((x, y) => x.t - y.t || x.blk - y.blk)
+  }
+  // 1 s candles -> 5 s (Jupiter has no 5 s)
+  const regroup = (bars, sec) => { const out = []; for (const b of bars) { const k = Math.floor(b.time / sec) * sec, l = out[out.length - 1]; if (l && l.time === k) { l.high = Math.max(l.high, b.high); l.low = Math.min(l.low, b.low); l.close = b.close; l.volume += b.volume || 0 } else out.push({ ...b, time: k, volume: b.volume || 0 }) } return out }
 
 
   // ---------------------------------------------------------------- one coin's market data, as a TradingView-style datafeed
@@ -365,25 +387,47 @@
   const sameBar = (a, b) => a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && (a.volume || 0) === (b.volume || 0)
   function feed(o = {}) {
     const chain0 = o.chain || 'solana'
-    const st = { chain: chain0, token: o.token, net: netOf(chain0), pool: null, pair: null, supply: o.supply || 0, qsym: 'SOL', qIsSol: chain0 === 'solana', stable: false, quoteUsd: 0, born: null, pxAt: 0, lastTrade: 0, trades: [], cover: null, gtOnce: false, gtTried: false }
-    const ticks = new Map(), hist = {}, histFail = {}, subs = new Map(), fns = new Set(), gtMap = new Map(), due = { res: 0, gtr: 0, px: 0, hist: {} }, busy = {}
+    // jup: Solana coins take candles, figures and trades from Jupiter ('pending' until its token lookup answers, 'none' when it
+    // does not know the coin: then GeckoTerminal, and the page's chain backfill for pump.fun coins)
+    const st = { chain: chain0, token: o.token, net: netOf(chain0), pool: null, pair: null, supply: o.supply || 0, qsym: 'SOL', qIsSol: chain0 === 'solana', stable: false, quoteUsd: 0, born: null, pxAt: 0, lastTrade: 0, trades: [], cover: null, gtOnce: false, gtTried: false,
+      jt: null, jup: chain0 === 'solana' ? 'pending' : 'off', tradesSrc: chain0 === 'solana' ? 'Jupiter' : 'GeckoTerminal' }
+    const ticks = new Map(), hist = {}, histFail = {}, subs = new Map(), fns = new Set(), gtMap = new Map(), due = { res: 0, gtr: 0, px: 0, hist: {}, jt: 0, jtx: 0 }, busy = {}
     let timer = 0, noGt = 0, fellBack = false, resTries = 0, emitT = 0, poll = null, gCount = 0
     const fire = (w) => { for (const f of fns) { try { f(w) } catch {} } }
     function usePair(p) {
       if (!p) return
       st.pair = p; st.chain = p.chainId || st.chain; st.net = netOf(st.chain); st.pool ||= p.pairAddress; st.born ||= p.pairCreatedAt || null
       const q = p.quoteToken || {}, pu = +p.priceUsd, pn = +p.priceNative
+      if (st.jup === 'ok') return   // Jupiter's figures and SOL quote win on Solana
       st.qIsSol = q.address === WSOL; st.stable = STABLE.test(q.symbol || '')
       st.qsym = st.qIsSol ? 'SOL' : String(q.symbol || '').replace(/^W(ETH|BNB|AVAX|MATIC|POL|S|TRX|HYPE|APE|BERA|SOL|FTM|CRO)$/i, (m, x) => x) || 'quote'
       if (pu > 0 && pn > 0) st.quoteUsd = pu / pn
       if (!o.supply && pu > 0) { const mc = +p.marketCap || +p.fdv; if (mc > 0) st.supply = mc / pu }
     }
     usePair(o.pair)
+    function useJt(t) {
+      if (!t) return
+      st.jt = t; st.jup = 'ok'; st.born ||= Date.parse(t.createdAt || '') || null
+      st.qIsSol = true; st.qsym = 'SOL'; st.stable = false; st.quoteUsd = 0   // Jupiter's "native" quote is SOL
+      if (!o.supply && t.usdPrice > 0 && t.mcap > 0) st.supply = t.mcap / t.usdPrice
+      if (o.poll) st.pxAt = Date.now()
+    }
+    if (o.jup) useJt(o.jup)
+    const jupOn = () => st.chain === 'solana' && st.jup === 'ok'
     const qUsd = () => (st.qIsSol && o.usd?.()) || st.quoteUsd || 0
+    // the bars kept for a timeframe: 5 s comes from Jupiter's 1 s
+    const derived = {}
+    function histOf(sec, cur) {
+      if (sec !== 5 || !jupOn()) return hist[sec + '|' + cur]
+      const H1 = hist['1|' + cur]; if (!H1) return null
+      const d = derived[cur]; if (d && d.at === H1.at) return d
+      return (derived[cur] = { bars: regroup(H1.bars, 5), at: H1.at })
+    }
+    const realSec = (sec) => (sec === 5 && jupOn() ? 1 : sec)
     // a trade's price per token in USD or in the quote coin (k 'p' the price, 'p0' the price before it, 'v' its size)
     const tpx = (t, cur, k = 'p') => { const u = t[k + 'u'], n = t[k + 'n'], qu = qUsd(); return cur === 'usd' ? (u ?? (n != null && qu ? n * qu : null)) : (n ?? (u != null && qu ? u / qu : null)) }
     function build(sec, unit, cur) {
-      const cov = st.cover, H = sec >= 60 && !cov?.complete ? hist[sec + '|' + cur] : null
+      const cov = st.cover, H = (sec >= 60 || jupOn()) && !cov?.complete ? histOf(sec, cur) : null
       const kc = cov ? Math.floor(cov.from / 1000 / sec) * sec : Infinity
       const out = H ? H.bars.filter((b) => b.time < kc).map((b) => ({ ...b })) : []
       const hLast = out.length ? out[out.length - 1].time : -Infinity, hAt = H && !cov ? H.at / 1000 - 5 : 0
@@ -424,7 +468,43 @@
       if (!fellBack) { fellBack = true; try { const b = (await pools(st.net, st.token))[0]; if (b?.address && b.address !== st.pool) { st.pool = b.address; due.gtr = 0; due.hist = {}; return } } catch {} }
       noGt = Date.now()
     }
+    // Jupiter candles: the whole history first (up to 1000 bars), then only the newest 60, merged over the end
+    function loadJup(sec, cur) {
+      sec = realSec(sec); const k = sec + '|' + cur; if (busy['h' + k]) return busy['h' + k]
+      return (busy['h' + k] = (async () => {
+        try {
+          const H = hist[k], fresh = await jupCandles(st.token, sec, cur, { n: H ? 60 : 1000 })
+          if (H && fresh.length) { const t0 = fresh[0].time; hist[k] = { bars: [...H.bars.filter((b) => b.time < t0), ...fresh].slice(-3000), at: Date.now() } }
+          else if (!H) hist[k] = { bars: fresh, at: Date.now() }
+          else H.at = Date.now()
+          delete histFail[k]
+        } catch { if (!hist[k]) histFail[k] = true; due.hist[k] = Date.now() + 8000 }
+        finally { busy['h' + k] = null; emit() }
+      })())
+    }
+    function loadJt() {
+      if (busy.jt) return busy.jt
+      return (busy.jt = (async () => {
+        try { const t = await jupToken(st.token, 5000); if (t) { const was = st.jup; useJt(t); fire('pair'); if (was !== 'ok') emit() } else if (st.jup === 'pending') { st.jup = 'none'; fire('pair'); emit() } }
+        catch { if (st.jup === 'pending') { st.jup = 'none'; fire('pair') } }
+        finally { busy.jt = null }
+      })())
+    }
+    function loadJupTrades() {
+      if (busy.jtx) return busy.jtx
+      return (busy.jtx = (async () => {
+        try {
+          const list = await jupTrades(st.token)
+          for (const t of list) gtMap.set(t.id, t)
+          st.trades = [...gtMap.values()].sort((a, b) => b.t - a.t || b.blk - a.blk).slice(0, 400)
+          if (gtMap.size > 1200) { gtMap.clear(); for (const t of st.trades) gtMap.set(t.id, t) }
+          if (st.trades[0]) st.lastTrade = Math.max(st.lastTrade, st.trades[0].t)
+          st.gtOnce = true; st.tradesSrc = 'Jupiter'; fire('trades')
+        } catch {} finally { st.gtTried = true; busy.jtx = null }
+      })())
+    }
     function loadHist(sec, cur) {
+      if (jupOn()) return loadJup(sec, cur)
       const k = sec + '|' + cur; if (busy['h' + k]) return busy['h' + k]
       due.hist[k] = Date.now() + 45000
       return (busy['h' + k] = (async () => {
@@ -445,7 +525,7 @@
           st.trades = [...gtMap.values()].sort((a, b) => b.t - a.t || b.blk - a.blk).slice(0, 400)
           if (gtMap.size > 1200) { gtMap.clear(); for (const t of st.trades) gtMap.set(t.id, t) }
           if (o.poll && st.trades[0]) st.lastTrade = Math.max(st.lastTrade, st.trades[0].t)
-          st.gtOnce = true; fire('trades')
+          st.gtOnce = true; st.tradesSrc = 'GeckoTerminal'; fire('trades')
         } catch (e) { if (e?.status === 404) await lost(); else due.gtr = Date.now() + 20000 }
         finally { st.gtTried = true; busy.gtr = null; emit() }
       })())
@@ -460,6 +540,20 @@
     }
     function tick() {
       const now = Date.now(), slow = document.hidden ? 3 : 1
+      // Solana: Jupiter first. Its token facts every 15 s; the open timeframe's newest candles every 3 s (view only) or 15 s
+      // (the page streams this coin's trades), its trades every 5 s (view only); nothing while the tab is hidden
+      if (st.chain === 'solana') {
+        if (!busy.jt && now >= due.jt) { due.jt = now + (st.jup === 'none' ? 30000 : o.poll ? 5000 : 15000) * slow; loadJt() }
+        if (st.jup === 'pending') return
+        if (jupOn()) {
+          if (!st.pair && !busy.res && now >= due.res && resTries < 6) { resTries++; due.res = now + 60000; busy.res = locate().finally(() => (busy.res = null)) }   // the DexScreener link, when listed
+          if (document.hidden || st.cover?.complete) return
+          const every = o.refresh?.() ?? (o.poll ? 3000 : 15000)
+          for (const s of subs.values()) { const k = realSec(s.sec) + '|' + s.cur; if (!busy['h' + k] && now >= (due.hist[k] || 0)) { due.hist[k] = now + every; loadJup(s.sec, s.cur) } }
+          if (o.poll && !busy.jtx && now >= due.jtx) { due.jtx = now + 5000; loadJupTrades() }
+          return
+        }
+      }
       if (!st.pool && !busy.res && now >= due.res) { resTries++; due.res = now + (resTries < 20 ? 30000 : 120000); busy.res = locate().finally(() => (busy.res = null)) }
       if (o.poll && st.pair && !busy.px && now >= due.px) { due.px = now + 5000 * slow; busy.px = pricePoll().finally(() => (busy.px = null)) }
       if (!st.pool) return
@@ -471,6 +565,8 @@
     // before the first bars: the first lookup, then GeckoTerminal for this timeframe (12 s at most; later data resets the chart)
     async function ensure(sec, cur) {
       const tmo = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 12000))])
+      if (st.chain === 'solana' && st.jup === 'pending') await tmo(loadJt())
+      if (jupOn()) { if (st.cover?.complete) return; const k = realSec(sec) + '|' + cur; if (!hist[k] && !histFail[k]) await tmo(loadJup(sec, cur)); return }
       if (!st.pool && busy.res) await tmo(busy.res)
       if (!st.pool || noGt || st.cover?.complete) return
       if (sec >= 60) { const k = sec + '|' + cur; if (!hist[k] && !histFail[k]) await tmo(loadHist(sec, cur)) }
@@ -488,8 +584,8 @@
       onReady(cb) { setTimeout(() => cb({ supported_resolutions: SUPPORTED, supports_marks: false, supports_timescale_marks: false, supports_time: true, exchanges: [], symbols_types: [{ name: 'crypto', value: 'crypto' }] }), 0) },
       searchSymbols(q, ex, type, cb) { cb([]) },
       resolveSymbol(name, ok, bad) {
-        const [u, c] = String(name || 'mc:usd').split(':'), unit = u === 'price' ? 'price' : 'mc', cur = c === 'native' ? 'native' : 'usd', p = st.pair, sym = p?.baseToken?.symbol || ''
-        const px = +p?.priceUsd || 0, scale = Math.min(1e18, 10 ** Math.max(2, (px > 0 && unit === 'price' ? Math.ceil(-Math.log10(px)) : 0) + 4))
+        const [u, c] = String(name || 'mc:usd').split(':'), unit = u === 'price' ? 'price' : 'mc', cur = c === 'native' ? 'native' : 'usd', p = st.pair, sym = p?.baseToken?.symbol || st.jt?.symbol || ''
+        const px = +p?.priceUsd || st.jt?.usdPrice || 0, scale = Math.min(1e18, 10 ** Math.max(2, (px > 0 && unit === 'price' ? Math.ceil(-Math.log10(px)) : 0) + 4))
         setTimeout(() => ok({ name: (sym ? sym + ' ' : '') + (unit === 'mc' ? 'MC' : 'Price'), ticker: String(name), full_name: String(name), description: (p?.baseToken?.name || sym || st.token) + (unit === 'mc' ? ' market cap' : ' price') + ' in ' + (cur === 'usd' ? 'USD' : st.qsym),
           type: 'crypto', session: '24x7', timezone: 'Etc/UTC', exchange: p?.dexId || '', listed_exchange: p?.dexId || '', format: 'price', minmov: 1, pricescale: scale,
           has_intraday: true, has_seconds: true, seconds_multipliers: ['1', '5', '15'], intraday_multipliers: ['1', '5', '15', '60', '240'], has_daily: true, daily_multipliers: ['1'], has_empty_bars: false,
@@ -508,5 +604,5 @@
     return api
   }
 
-  window.DzzChart = { load, create, feed, fmt, RES, secOf, resOf, data: { resolve, parse, pair, pools, ohlcv, trades, explorer, netOf, chainName, gt, ds }, UP, DN }
+  window.DzzChart = { load, create, feed, fmt, RES, secOf, resOf, data: { resolve, parse, pair, pools, ohlcv, trades, jupToken, jupCandles, jupTrades, explorer, netOf, chainName, gt, ds }, UP, DN }
 })()

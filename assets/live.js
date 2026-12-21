@@ -291,7 +291,7 @@
     if (S?.mint === mint && !S.view) { if (o.launch) Object.assign(S, { launch: true, createSig: o.createSig || S.createSig }); place(); return true }
     stopLoop(); dismissed.delete(mint)
     S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
-    startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, pump: true, supply: 1e9 })
+    startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 3000) })
     streamOn(S); keysOn()
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
@@ -308,7 +308,7 @@
     if (S?.view && S.mint === mint) { place(); return true }
     stopLoop(); dismissed.delete(mint)
     S = fresh({ mint, view: true, chain: r.chain })
-    startFeed(S, { chain: r.chain, token: mint, pair: r.pair, poll: true })
+    startFeed(S, { chain: r.chain, token: mint, pair: r.pair, jup: r.jup || null, poll: true })
     build(); place(); persist()
     loopT = setInterval(loop, 1000); loop()
     return true
@@ -320,10 +320,14 @@
     let r = null; try { r = await D.resolve(p) } catch {}
     if (!r) { if (p.family === 'sol' && isMint(p.address)) return open(p.address); window.dzzToast?.('No coin found at that address', true); return false }
     if (r.chain === 'solana' && isMint(r.token)) {
-      // dzz trades pump.fun curve coins from your wallets: those get the full screen (a coin nobody lists yet too: it is new)
-      if (!r.pair || r.pair.dexId === 'pumpfun') return open(r.token, { res: r.pair ? r : null })
+      // dzz trades pump.fun curve coins from your wallets: those get the full screen. Jupiter names the launchpad of a coin
+      // DexScreener does not list yet: pump.fun -> full screen, Meteora DBC and the rest -> view only
+      const lp = r.jup?.launchpad || ''
+      if (r.pair?.dexId === 'pumpfun' || (!r.pair && lp === 'pump.fun' && !r.jup?.graduatedPool)) return open(r.token, { res: r.pair ? r : null, jup: r.jup })
+      if (!r.pair && lp && lp !== 'pump.fun') return openView(r)
       let c = null; try { c = window.PumpLaunch?.curveState ? await Promise.race([PumpLaunch.curveState(r.token), new Promise((ok) => setTimeout(() => ok(null), 5000))]) : null } catch {}
-      if (c) return open(r.token, { res: r })
+      if (c) return open(r.token, { res: r.pair ? r : null, jup: r.jup })
+      // nobody lists it and it has no pump.fun curve: show what there is (Jupiter / the chain), view only
     }
     return openView(r)
   }
@@ -333,17 +337,31 @@
     const f = (s.ch.feed = DzzChart.feed({ ...o, usd }))
     f.on((what) => {
       if (S !== s) return
-      if (what === 'pair') { const p = f.state.pair; if (p) { s.name ||= (p.baseToken?.name || '').trim(); s.sym ||= (p.baseToken?.symbol || '').trim(); s.image ||= p.info?.imageUrl || ''; s.dex = p }
+      if (what === 'pair') { names(s, f.state)
         if (s.ch.tfAuto && !s.view) { const t = pickTf(s); if (t !== s.ch.tf) { s.ch.tf = t; attach() } }
         if (f.state.stable && s.ch.cur === 'native') { s.ch.cur = 'usd'; attach(true) }
         paintTools(); s.dirty.head = s.dirty.chart = true; if (!s.view) persist() }
       else if (what === 'trades' && s.view) paintRows(true)
       else if (what === 'bars') s.dirty.chart = true
     })
-    if (f.state.pair) { const p = f.state.pair; s.name ||= (p.baseToken?.name || '').trim(); s.sym ||= (p.baseToken?.symbol || '').trim(); s.image ||= p.info?.imageUrl || ''; s.dex = p }
+    names(s, f.state)
     if (f.state.stable) s.ch.cur = 'usd'
     s.ch.tf = pickTf(s)
     f.start()
+  }
+  // name, ticker and picture: Jupiter's (Solana), else DexScreener's
+  function names(s, st) {
+    const p = st.pair, j = st.jt
+    s.name ||= (j?.name || p?.baseToken?.name || '').trim(); s.sym ||= (j?.symbol || p?.baseToken?.symbol || '').trim()
+    // Jupiter's icon first (it has fresh coins), DexScreener's next; a launch's own picture stays
+    if (j?.icon && (!s.image || s.imgFrom === 'ds')) { s.image = j.icon; s.imgFrom = 'jup' } else if (!s.image && p?.info?.imageUrl) { s.image = p.info.imageUrl; s.imgFrom = 'ds' }
+    if (p) s.dex = p
+  }
+  // the coin's picture, never a broken one: its image, then the site's /api/caimg, then its initial
+  function picHtml(s) {
+    const ini = esc((s.sym || s.name || '?')[0]?.toUpperCase() || '?'), alt = s.chain === 'solana' && /^https?:/.test(location.protocol) ? '/api/caimg?ca=' + encodeURIComponent(s.mint) : ''
+    const first = s.image || alt; if (!first) return ini
+    return `<img src="${esc(first)}" alt="" data-alt="${esc(first === alt ? '' : alt)}" data-ini="${ini}" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}else{this.replaceWith(this.dataset.ini)}">`
   }
   // a coin younger than 10 minutes opens on 1s, others on the timeframe picked last (1m at first)
   function pickTf(s) { const st = s.ch.feed?.state, saved = +lsGet(CHK, {}).tf, born = st?.born || (s.launch ? s.at : null), young = born ? Date.now() - born < 600e3 : !st?.pair; return young ? 1 : TFS.includes(saved) ? saved : 60 }
@@ -475,7 +493,7 @@
     const pc = t.pnl == null ? '' : t.pnl > 1e-9 ? 'lvc-up' : t.pnl < -1e-9 ? 'lvc-dn' : ''
     const ago = S.lastTrade ? Math.max(0, Math.round((Date.now() - S.lastTrade) / 1000)) : null
     const sym = S.sym ? '$' + S.sym : short(S.mint)
-    const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${S.image ? `<img src="${esc(S.image)}" alt="">` : esc((S.sym || S.name || '?')[0]?.toUpperCase() || '?')}</span>
+    const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${picHtml(S)}</span>
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(S.name || sym)}</strong>${S.sym ? "<span>" + esc(sym) + "</span>" : ""}</div>
           <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button><a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a><a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
       <div class="lv-st">
@@ -638,7 +656,7 @@
     const st = c.feed?.state || {}
     const kt = [S.sym, c.unit, c.tf, c.cur, st.qsym].join('|')
     if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : st.qsym || 'SOL'}`) }
-    c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
+    c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : st.jup === 'ok' ? 'Jupiter' + (!S.view && streamUp() ? ' + dzz stream' : '') : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
     if (S.view) return
     // your trades and your average buy / sell lines
     const marks = []
@@ -693,17 +711,24 @@
   // ---------------------------------------------------------------- view only: the top and the trades
   const usdF = (v) => (v == null || !isFinite(v) || !window.DzzChart ? '–' : (v < 0 ? '-$' : '$') + (Math.abs(v) < 1000 ? Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 2) : DzzChart.fmt(Math.abs(v))))
   function headView() {
-    const s = S, c = s.ch, st = c.feed?.state || {}, p = st.pair || {}, D = window.DzzChart?.data, ex = D?.explorer(s.chain) || {}, F = window.DzzChart?.fmt || String
-    const mc = +p.marketCap || +p.fdv || null, pu = +p.priceUsd, pn = +p.priceNative, chg = p.priceChange?.h24, sym = s.sym ? '$' + s.sym : short(s.mint)
+    const s = S, c = s.ch, st = c.feed?.state || {}, p = st.pair || {}, j = st.jt, D = window.DzzChart?.data, ex = D?.explorer(s.chain) || {}, F = window.DzzChart?.fmt || String
+    // Solana: Jupiter's figures (they cover coins DexScreener has not listed yet); other chains: DexScreener's
+    const j24 = j?.stats24h, qu = c.feed?.usd() || 0
+    const mc = j ? j.mcap ?? null : +p.marketCap || +p.fdv || null, fdv = j ? j.fdv : +p.fdv, pu = j ? j.usdPrice : +p.priceUsd, pn = j ? (qu && j.usdPrice ? j.usdPrice / qu : +p.priceNative) : +p.priceNative
+    const chg = j ? j24?.priceChange : p.priceChange?.h24, liq = j ? j.liquidity : p.liquidity?.usd, vol = j ? (j24 ? (j24.buyVolume || 0) + (j24.sellVolume || 0) : null) : p.volume?.h24
+    const ntx = j ? (j24 ? (j24.numBuys || 0) + (j24.numSells || 0) : 0) : p.txns?.h24 ? p.txns.h24.buys + p.txns.h24.sells : 0, holders = j?.holderCount
+    const venue = j?.launchpad === 'met-dbc' ? (j.graduatedPool ? 'Meteora' : 'Meteora DBC') : j?.launchpad === 'pump.fun' ? (j.graduatedPool ? 'PumpSwap' : 'pump.fun') : p.dexId ? dexName(p) : j?.launchpad || ''
+    const sym = s.sym ? '$' + s.sym : short(s.mint)
     const dsu = p.url || `https://dexscreener.com/${s.chain}/${s.mint}`
-    const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${s.image ? `<img src="${esc(s.image)}" alt="">` : esc((s.sym || s.name || '?')[0]?.toUpperCase() || '?')}</span>
-        <div class="lv-nm"><div class="lvc-t"><strong>${esc(s.name || sym)}</strong>${s.sym ? '<span>' + esc(sym) + '</span>' : ''}<span class="lv-badge">${esc(D?.chainName(s.chain) || s.chain)}${p.dexId ? ' · ' + esc(dexName(p)) : ''}</span></div>
+    const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${picHtml(s)}</span>
+        <div class="lv-nm"><div class="lvc-t"><strong>${esc(s.name || sym)}</strong>${s.sym ? '<span>' + esc(sym) + '</span>' : ''}<span class="lv-badge">${esc(D?.chainName(s.chain) || s.chain)}${venue ? ' · ' + esc(venue) : ''}</span></div>
           <div class="lv-ca">${esc(short(s.mint))}<button type="button" data-act="copy">Copy</button><a href="${esc(dsu)}" target="_blank" rel="noopener">DexScreener ↗</a>${ex.token && ex.name !== 'DexScreener' ? `<a href="${esc(ex.token(s.mint))}" target="_blank" rel="noopener">${esc(ex.name)} ↗</a>` : ''}</div></div></div>
       <div class="lv-st">
-        <div><span class="lvc-lb">Market cap</span><b>${usdF(mc)}</b><small>${p.fdv && p.marketCap && Math.abs(p.fdv - p.marketCap) > p.fdv * 0.01 ? 'FDV ' + usdF(+p.fdv) : '&nbsp;'}</small></div>
+        <div><span class="lvc-lb">Market cap</span><b>${usdF(mc)}</b><small>${fdv && mc && Math.abs(fdv - mc) > fdv * 0.01 ? 'FDV ' + usdF(+fdv) : '&nbsp;'}</small></div>
         <div><span class="lvc-lb">Price</span><b>${pu > 0 ? '$' + esc(F(pu)) : '–'}</b><small>${pn > 0 && !st.stable ? esc(F(pn)) + ' ' + esc(st.qsym) : '&nbsp;'}</small></div>
-        <div><span class="lvc-lb">Liquidity</span><b>${usdF(p.liquidity?.usd)}</b><small>&nbsp;</small></div>
-        <div><span class="lvc-lb">24h volume</span><b>${usdF(p.volume?.h24)}</b><small>${p.txns?.h24 ? (p.txns.h24.buys + p.txns.h24.sells).toLocaleString() + ' trades' : '&nbsp;'}</small></div>
+        <div><span class="lvc-lb">Liquidity</span><b>${usdF(liq)}</b><small>&nbsp;</small></div>
+        ${holders != null ? `<div><span class="lvc-lb">Holders</span><b>${Number(holders).toLocaleString()}</b><small>&nbsp;</small></div>` : ''}
+        <div><span class="lvc-lb">24h volume</span><b>${usdF(vol)}</b><small>${ntx ? ntx.toLocaleString() + ' trades' : '&nbsp;'}</small></div>
         <div><span class="lvc-lb">24h change</span><b class="${chg > 0 ? 'lvc-up' : chg < 0 ? 'lvc-dn' : ''}">${chg == null ? '–' : (chg > 0 ? '+' : '') + (+chg).toFixed(2) + '%'}</b><small>&nbsp;</small></div>
       </div>
       <button type="button" class="lv-x" data-act="close" title="Close the live view">×</button>`
@@ -720,7 +745,7 @@
       const who = t.wallet ? (ex.addr ? `<a class="lvc-who" href="${esc(ex.addr(t.wallet))}" target="_blank" rel="noopener" title="${esc(t.wallet)}">${esc(t.wallet.slice(0, 4) + '…' + t.wallet.slice(-4))}</a>` : `<span class="lvc-who" title="${esc(t.wallet)}">${esc(short(t.wallet))}</span>`) : '<span class="lvc-who">–</span>'
       return `<div class="lv-r ${t.buy ? 'lvc-buy' : 'lvc-sell'} lvc-out"><span>${clock(t.t)}</span><span class="lvc-sd ${t.buy ? 'lvc-up' : 'lvc-dn'}">${t.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${usdF(t.vu)}</span></span><span class="lvc-mc">${t.pu && st.supply ? usdF(t.pu * st.supply) : '–'}</span>${who}${ex.tx && t.sig ? `<a href="${esc(ex.tx(t.sig))}" target="_blank" rel="noopener" title="Open the transaction">↗</a>` : '<span></span>'}</div>`
     }
-    const html = L.slice(0, 200).map(row).join('') + `<div class="lv-end">${st.gtTried ? (L.length ? 'Recent trades from GeckoTerminal (last 24 h)' : 'No trades in the last 24 h') : 'Loading trades…'}</div>`
+    const html = L.slice(0, 200).map(row).join('') + `<div class="lv-end">${st.gtTried ? (L.length ? 'Recent trades from ' + (st.tradesSrc || 'GeckoTerminal') : st.jup === 'ok' ? 'No trades yet' : 'No trades in the last 24 h') : 'Loading trades…'}</div>`
     if (box._h !== html) { box.innerHTML = html; box._h = html }
   }
 
@@ -729,7 +754,8 @@
     const s = S; if (!s) return
     if (s.view) { if (!document.hidden) requestAnimationFrame(() => { if (S !== s) return; s.dirty.head = true; paintHead(); draw() }); return }
     const now = Date.now(), slow = document.hidden ? 3 : 1
-    if (!s.bf && s.polls) { s.bf = 'run'; backfill(s) }
+    // the chain backfill only when Jupiter has nothing on this coin
+    if (!s.bf && s.polls && s.ch.feed?.state.jup === 'none') { s.bf = 'run'; backfill(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
     if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
