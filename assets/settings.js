@@ -114,6 +114,7 @@
     if (capturing) {
       e.preventDefault(); e.stopPropagation(); const K = keys(), b = capturing; capturing = null
       if (e.key === 'Escape') { b.classList.remove('wait'); b.textContent = K[b.dataset.key] ? keyName(K[b.dataset.key]) : 'Set key'; return }
+      if (/^(Digit|Numpad)[123]$/.test(e.code)) { b.classList.remove('wait'); b.textContent = K[b.dataset.key] ? keyName(K[b.dataset.key]) : 'Set key'; window.dzzToast?.('Keys 1, 2 and 3 open the Quick launch slots: pick another key', true); return }
       if (e.key === 'Backspace') delete K[b.dataset.key]
       else { for (const a of Object.keys(K)) if (K[a] === e.code && a !== 'pct') delete K[a]; K[b.dataset.key] = e.code }
       setKeys(K); if (typeof paint === 'function') paint(); return
@@ -122,9 +123,16 @@
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return
     if (document.getElementById('dzzSet') && !document.getElementById('dzzSet').hidden) return
     const K = keys(), a = Object.keys(K).find((x) => x !== 'pct' && K[x] === e.code); if (!a) return
+    if (/^(Digit|Numpad)[123]$/.test(K[a])) return   // an old binding on a Quick launch key: Quick launch wins
     const T = window.DzzTasks; if (!T) return; e.preventDefault()
-    if (a === 'dump') T.dumpAll(false); else if (a === 'dev100') T.devSell(100); else if (a === 'devPct') T.devSell(+K.pct || 50); else if (a === 'buyToggle') T.pauseBuy(); else if (a === 'buyStop') T.stopBuy()
-    window.dzzToast?.(KEY_ACTIONS.find((x) => x[0] === a)[1])
+    const label = KEY_ACTIONS.find((x) => x[0] === a)[1], pct = a === 'dev100' ? 100 : +K.pct || 50
+    // no Tasks runner on a coin: Dump / Dev sell go to the coin open on the Live screen (DzzTasks.onKeyFallback, set by live.js)
+    if (!T.running() && (a === 'dump' || a === 'dev100' || a === 'devPct')) {
+      if (typeof T.onKeyFallback === 'function' && T.onKeyFallback(a === 'dump' ? 'dump' : 'dev', pct) !== false) return void window.dzzToast?.(label + '…')
+      return void window.dzzToast?.('No coin is running tasks or open on the Live screen', true)
+    }
+    if (a === 'dump') T.dumpAll(false); else if (a === 'dev100' || a === 'devPct') T.devSell(pct); else if (a === 'buyToggle') T.pauseBuy(); else if (a === 'buyStop') T.stopBuy()
+    window.dzzToast?.(label + '…')
   }, true)
   const SECTIONS = [['look', 'Appearance', 'Theme, font, and how the app looks'], ['work', 'Workspace', 'How the app is laid out'], ['bell', 'Notifications', 'Toasts and sounds'], ['keys', 'Keybinds', 'Keys for fast actions while a coin is live'], ['net', 'Network', 'How dzz talks to Solana'], ['user', 'Account', 'Your profile and sign-in']]
   let cur = 'look', built = false
@@ -155,7 +163,7 @@
       const K = keys(), cap = (a) => `<button type="button" class="ds-key${K[a] ? '' : ' none'}" data-key="${a}">${K[a] ? esc(keyName(K[a])) : 'Set key'}</button>`
       return `<div class="ds-sec" data-words="keybinds hotkeys shortcuts"><h3>Launch</h3>${KEY_ACTIONS.map(([a, t, sub]) => row(t, sub, cap(a), 'key hotkey ' + t.toLowerCase())).join('')}
         ${row('Dev sell share', 'What "Dev sell %" sells', `<span class="ds-pct"><input class="ds-in" id="dsKeyPct" type="number" min="1" max="100" value="${K.pct || 50}"> %</span>`, 'percent')}</div>
-        <p class="ds-note">Click a key button, then press the key. Backspace clears it, Esc cancels. Keys do nothing while you type in a field. Quick launch slots use 1, 2 and 3.</p>`
+        <p class="ds-note">Click a key button, then press the key. Backspace clears it, Esc cancels. Keys do nothing while you type in a field. 1, 2 and 3 are the Quick launch slots and can't be bound here.</p>`
     }
     if (id === 'user') return `<div class="ds-sec"><h3>Profile</h3>${row('Edit profile', 'Name, picture and banner', '<button type="button" class="ds-btn" id="dsProf">Edit</button>', 'name picture banner avatar')}${row('Account page', 'Sign-in accounts, wallets, leaderboard', '<a class="ds-btn" href="#account" id="dsAcct">Open</a>', 'wallets discord')}</div>
         <div class="ds-sec"><h3>Session</h3>${row('Sign out', 'Signs this browser out of dzz', '<button type="button" class="ds-btn bad" id="dsOut">Sign out</button>', 'logout')}</div>`

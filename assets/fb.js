@@ -38,10 +38,19 @@
 
   async function balances() {
     const ws = wallets(); if (!ws.length) return
-    try {
-      const j = await (await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [ws.map((w) => w.publicKey), { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }] }) })).json()
-      ws.forEach((w, i) => (bals[w.publicKey] = (j.result?.value?.[i]?.lamports || 0) / 1e9)); draw()
-    } catch {}
+    // the site's gateway first (100 accounts a call), else the RPC from Settings / publicnode (10 a call there)
+    const urls = window.PumpLaunch?.readUrls?.() || [/^https?:$/.test(location.protocol) ? location.origin + '/api/h/rpc' : null, RPC].filter(Boolean)
+    for (const u of urls) {
+      try {
+        const n = /publicnode/.test(u) ? 10 : 100, got = {}
+        for (let i = 0; i < ws.length; i += n) {
+          const part = ws.slice(i, i + n), j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [part.map((w) => w.publicKey), { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }] }) })).json()
+          if (!j.result?.value) throw new Error(j.error?.message || 'no result')
+          part.forEach((w, k) => (got[w.publicKey] = (j.result.value[k]?.lamports || 0) / 1e9))
+        }
+        Object.assign(bals, got); draw(); return
+      } catch {}
+    }
   }
   function draw() {
     const ws = wallets(), need = (window.PumpLaunch?.WALLET_COST || 4.2e6) / 1e9
@@ -151,7 +160,7 @@
     for (let i = 0; i < rest.length; i++) {
       if (mode === 'spread' && i) await sleep((lo + Math.random() * (hi - lo)) * 1000)
       say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1 + (mode === 'blocks' ? 1 : 0)} of ${rest.length + (mode === 'blocks' ? 1 : 0)}: sending…`)
-      try { await PumpLaunch.buyBundle({ mint, wallets: rest[i], slippage: 15 }); ok++ } catch (e) { bad++; say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${String(e.message || e).slice(0, 140)}`); await sleep(1500) }
+      try { const r = await PumpLaunch.buyBundle({ mint, wallets: rest[i], slippage: 15, planned: true }); const bad = (r.results || []).filter((x) => !x.ok).length; ok++; if (bad) say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${bad} wallet${bad > 1 ? 's' : ''} of ${rest[i].length} did not land`) } catch (e) { bad++; say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${String(e.message || e).slice(0, 140)}`); await sleep(1500) }
     }
     say(`Your wallets' buys after the launch: ${ok} landed${bad ? `, ${bad} did not` : ''}. Keep this tab open while they run.`)
     balances()

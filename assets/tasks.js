@@ -31,8 +31,8 @@
   const usd = () => window.dzzSolUsd || (typeof solUsd === 'number' && solUsd) || 0
 
   // ---------------------------------------------------------------- the card
-  const st = document.createElement('style')
-  st.textContent = `
+  const stEl = document.createElement('style')
+  stEl.textContent = `
 /* Tasks card: the same type, rows, switches and fields as Settings */
 #tkCard { font-family: var(--ui); }
 .tk-card { display: grid; gap: 20px; }
@@ -79,7 +79,7 @@
 .tk-note { font: 400 12px/16px var(--ui); color: var(--t3); }
 .view[data-view="launch"] .lx-main { padding-bottom: 48px !important; }
 @media (max-width: 640px) { .tk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }`
-  document.head.appendChild(st)
+  document.head.appendChild(stEl)
   function cardHtml() {
     const c = cfg()
     const sw = (k) => `<label class="tk-sw" title="On / off"><input type="checkbox" data-t="${k}.on"${c[k].on ? ' checked' : ''}><i></i></label>`
@@ -157,29 +157,40 @@
   function paint() { if (!card) return; const keepLog = $('tkLog')?.innerHTML || ''; card.innerHTML = cardHtml(); $('tkLog').innerHTML = keepLog; live(); buyLive(); ctoLive() }
 
   // ---------------------------------------------------------------- the runner
-  let R = null   // { mint, c, dev, wallets, ownIn, ownOut, lastOutside, t0, timer, done: {}, busy }
+  // a timer that keeps its pace in a background tab: a tiny worker posts the ticks (Chrome slows page timers to 1/s when the tab is
+  // hidden, and to about once a minute after 5 minutes). The page's own interval runs too, as a fallback; fn dedupes close calls.
+  function every(ms, fn) {
+    let last = 0, w = null
+    const run = () => { const now = Date.now(); if (now - last < ms * 0.6) return; last = now; try { fn() } catch {} }
+    try { w = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`], { type: 'text/javascript' }))); w.onmessage = run; w.onerror = () => { try { w.terminate() } catch {} w = null } } catch { w = null }
+    const t = setInterval(run, ms)
+    return { stop() { clearInterval(t); try { w?.terminate() } catch {} } }
+  }
+  let R = null   // { mint, sym, c, dev, wallets, base, ownIn, ownOut, outside, lastOutside, t0, done: {}, lock: { buy, sell }, buy, snipe }
   const log = (t, sigs) => { const el = $('tkLog'); if (!el) return; el.insertAdjacentHTML('afterbegin', `<div><b>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b> ${esc(t)}${(sigs || []).slice(0, 2).map((s) => ` <a href="https://solscan.io/tx/${esc(s)}" target="_blank" rel="noopener">tx ↗</a>`).join('')}</div>`) }
+  const tipNote = (r) => (r?.tip ? ` · tip ${(r.tip / 1e9).toFixed(6)} SOL${r.tipSource ? ' (' + r.tipSource + ')' : ''}` : '')
   function live(state) {
     const on = !!R; if (!$('tkLive')) return
     $('tkLive').hidden = !on; $('tkDump').hidden = !on
     if (on && state) $('tkTxt').innerHTML = `Watching <b>$${esc(R.sym || '')}</b> · MC <b>${state.mcSol != null ? (usd() ? '$' + ((state.mcSol * usd()) / 1000).toFixed(1) + 'K' : state.mcSol.toFixed(1) + ' SOL') : '–'}</b> · outside buys <b>${Math.max(0, R.outside).toFixed(3)} SOL</b>`
   }
   const any = (c) => c.dev.on || c.dump.on || c.counter.on || c.stopBuy.on || c.buy.on || c.snipe.on
+  // manual: a coin that is already live (or a CTO coin): what is already in its curve is not "outside", only what comes after
   function start({ mint, sym, devSecret, wallets, ownIn, manual }) {
     const c = cfg(); if (!any(c)) { if (manual) log('Turn on at least one task first'); return }
     stop()
     const buyers = c.buy.on ? groupSecrets(c.buy.group) : [], snipers = c.snipe.on ? groupSecrets(c.snipe.group) : []
     if (c.snipe.on && !snipers.length) log(c.snipe.group ? `The group ${c.snipe.group} has no wallets with keys in this browser` : 'Sniper: pick a group of wallets')
     if (c.buy.on && !buyers.length) log(c.buy.group ? `The group ${c.buy.group} has no wallets with keys in this browser` : 'Buy task: pick a group of wallets')
-    // every wallet the tasks may sell from: the launch wallets plus the Buy task's (once each)
+    // every wallet the tasks may sell from: the launch wallets plus the Sniper's and the Buy task's (once each)
     const all = [...(wallets || [])]; for (const k of [...snipers, ...buyers]) if (!all.some((x) => kpAddr(x) === kpAddr(k))) all.push(k)
-    R = { mint, sym, c, dev: devSecret || null, wallets: all, ownIn: ownIn || 0, ownOut: 0, outside: 0, lastOutside: 0, t0: Date.now(), done: {}, busy: false,
+    R = { mint, sym, c, dev: devSecret || null, wallets: all, base: manual ? null : 0, ownIn: ownIn || 0, ownOut: 0, outside: 0, lastOutside: 0, t0: Date.now(), done: {}, lock: { buy: false, sell: false }, fails: {},
       buy: c.buy.on && buyers.length ? { list: buyers, i: 0, n: 0, spent: 0, nextAt: Date.now() + 400, paused: false, done: false } : null,
       snipe: c.snipe.on && snipers.length ? { list: snipers, at: Date.now() + Math.max(0, +c.snipe.delayMs || 0), tries: 0, done: false } : null }
-    log(`Tasks running on $${sym || mint.slice(0, 4)}${c.dev.on && !devSecret ? ' · the dev wallet is Phantom, so it will not be sold by itself' : ''}`)
-    R.timer = setInterval(tick, 1000); tick(); live(); buyLive()
+    log(`Tasks running on $${sym || mint.slice(0, 4)}${c.dev.on && !devSecret ? ' · the dev wallet is Phantom, so it will not be sold by itself' : ''}${manual ? ' · outside buys count from now' : ''}`)
+    R.timer = every(1000, tick); tick(); live(); buyLive()
   }
-  function stop(why) { if (!R) return; clearInterval(R.timer); log('Tasks stopped' + (why ? ': ' + why : '')); R = null; live(); buyLive() }
+  function stop(why) { if (!R) return; R.timer?.stop(); log('Tasks stopped' + (why ? ': ' + why : '')); R = null; live(); buyLive() }
   // the Buy task's line while it runs: progress, spent, Pause / Resume / Stop
   function buyLive() {
     const el = $('tkBuy'); if (!el) return; const B = R?.buy; el.hidden = !B; if (!B) return
@@ -192,6 +203,16 @@
   }
   // ---------------------------------------------------------------- CTO: watch a dev wallet for its next pump.fun coin
   const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
+  // pump.fun's create and create_v2 instruction tags (pump-sdk 4.1.0 IDL); the mint is the first account of both
+  const CREATE_TAGS = ['181ec828051c0777', 'd6904cec5f8b31b4']
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  const hex8 = (s) => { let n = 0n; for (const ch of String(s || '')) { const i = B58.indexOf(ch); if (i < 0) return ''; n = n * 58n + BigInt(i) } let h = n.toString(16); if (h.length % 2) h = '0' + h; let z = ''; for (const ch of String(s)) { if (ch !== '1') break; z += '00' } return (z + h).slice(0, 16) }
+  // a pump.fun create in this transaction (top level or inside another program), and the mint it made
+  function createdMint(tx) {
+    const ixs = [...(tx?.transaction?.message?.instructions || []), ...(tx?.meta?.innerInstructions || []).flatMap((x) => x.instructions || [])]
+    for (const i of ixs) if (i.programId === PUMP && Array.isArray(i.accounts) && i.accounts.length && CREATE_TAGS.includes(hex8(i.data))) return i.accounts[0]
+    return null
+  }
   const rpcCall = async (method, params) => {
     for (const u of ['/api/h/rpc', (typeof st !== 'undefined' && st?.settings?.rpc) || '', 'https://solana-rpc.publicnode.com'].filter(Boolean)) {
       try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); const j = await r.json(); if (j.result !== undefined) return j.result } catch {}
@@ -207,42 +228,42 @@
   async function watch(dev) {
     unwatch(); const c = cfg(); if (!any(c)) return log('Turn on at least one task first (a Sniper fires the moment the coin is created)')
     let seen = new Set(); try { (await rpcCall('getSignaturesForAddress', [dev, { limit: 20 }])).forEach((x) => seen.add(x.signature)) } catch (e) { return log('CTO: ' + e.message) }
-    W = { dev, until: Date.now() + 3600e3, seen, busy: false }
+    W = { dev, until: Date.now() + 3600e3, seen, busy: false, tries: {} }
     log(`CTO: watching ${dev.slice(0, 4)}…${dev.slice(-4)} for an hour`); ctoLive()
-    W.timer = setInterval(async () => {
+    W.timer = every(1500, async () => {
       if (!W || W.busy) return; if (Date.now() > W.until) return unwatch('the hour is up')
       W.busy = true
       try {
         const sigs = (await rpcCall('getSignaturesForAddress', [W.dev, { limit: 10 }])).filter((x) => !W.seen.has(x.signature) && !x.err)
         for (const x of sigs.reverse()) {
+          // version 1: pump.fun sends its creates as v1 transactions now; an unreadable one is tried again (up to 5 times), not skipped
+          const tx = await rpcCall('getTransaction', [x.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]).catch(() => null)
+          if (!tx) { W.tries[x.signature] = (W.tries[x.signature] || 0) + 1; if (W.tries[x.signature] >= 5) W.seen.add(x.signature); continue }
           W.seen.add(x.signature)
-          const tx = await rpcCall('getTransaction', [x.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null)
-          const logs = tx?.meta?.logMessages || []; if (!logs.some((l) => /Instruction: Create/.test(l))) continue
-          const ix = (tx.transaction?.message?.instructions || []).find((i) => i.programId === PUMP && Array.isArray(i.accounts))
-          const mint = ix?.accounts?.[0]; if (!mint) continue
+          const mint = createdMint(tx); if (!mint) continue
           log(`CTO: ${W.dev.slice(0, 4)}…${W.dev.slice(-4)} created ${mint.slice(0, 4)}…${mint.slice(-4)}: tasks start`)
           unwatch(); start({ mint, sym: '', devSecret: null, wallets: [], ownIn: 0, manual: true }); return
         }
       } catch {}
       if (W) { W.busy = false; ctoLive() }
-    }, 1500)
+    })
   }
-  function unwatch(why) { if (!W) return; clearInterval(W.timer); if (why) log('CTO watch ended: ' + why); W = null; ctoLive() }
-  // the sniper: every wallet of its group in one Jito bundle (packed into up to 5 transactions), retried if it fails
+  function unwatch(why) { if (!W) return; W.timer?.stop(); if (why) log('CTO watch ended: ' + why); W = null; ctoLive() }
+  // the sniper: every wallet of its group at once (Jito bundles of up to 5 transactions), retried if nothing landed
   async function snipeStep() {
     const S = R.snipe, c = R.c.snipe, lo = Math.max(0, +c.each || 0), hi = +c.max > lo ? +c.max : lo
     const wallets = S.list.map((secret) => ({ secret, sol: Math.round((lo + Math.random() * (hi - lo)) * 1e4) / 1e4 })).filter((w) => w.sol >= 0.001)
-    R.busy = true; S.tries++
+    S.tries++
     try {
-      const r = await PumpLaunch.buyBundle({ mint: R.mint, wallets, ...sp() }), sol = wallets.reduce((a, w) => a + w.sol, 0)
-      if (R) { R.ownIn += sol; S.done = true }
-      log(`Sniper: ${wallets.length} wallet${wallets.length === 1 ? '' : 's'} bought ${sol.toFixed(4)} SOL together`, r.sigs)
+      const r = await PumpLaunch.buyBundle({ mint: R.mint, wallets, ...sp(), task: true })
+      const ok = (r.results || []).filter((x) => x.ok), sol = ok.reduce((a, x) => a + (x.sol || 0), 0)
+      if (R) S.done = true
+      log(`Sniper: ${ok.length} of ${wallets.length} wallet${wallets.length === 1 ? '' : 's'} bought ${sol.toFixed(4)} SOL${tipNote(r)}`, r.sigs)
     } catch (e) {
       const more = S.tries <= (Math.max(0, +c.retries | 0))
       log(`Sniper try ${S.tries} failed: ${String(e.message || e).slice(0, 100)}${more ? ' · trying again' : ''}`)
       if (more) S.at = Date.now() + 600; else S.done = true
     }
-    if (R) R.busy = false
   }
   // sell the dev wallet now (keybinds): pct of what it holds
   async function devSell(pct = 100) {
@@ -258,79 +279,122 @@
     const lo = Math.max(0, +c.each || 0), hi = +c.max > lo ? +c.max : lo
     let sol = Math.round(Math.min(lo + Math.random() * (hi - lo), c.budget - B.spent) * 1e4) / 1e4; if (sol < 0.001) { B.done = true; log('Buy task finished: budget reached'); return buyLive() }
     const secret = B.list[B.i % B.list.length]; B.i++; B.n++
-    R.busy = true
     try {
-      const r = await PumpLaunch.buyBundle({ mint: R.mint, wallets: [{ secret, sol }], ...sp() })
-      if (R) { R.ownIn += sol; B.spent += sol }
-      log(`Buy ${B.n}: ${sol} SOL from ${kpAddr(secret).slice(0, 4)}…${kpAddr(secret).slice(-4)}`, r.sigs)
+      const r = await PumpLaunch.buyBundle({ mint: R.mint, wallets: [{ secret, sol }], ...sp(), task: true })
+      if (R) B.spent += sol
+      log(`Buy ${B.n}: ${sol} SOL from ${kpAddr(secret).slice(0, 4)}…${kpAddr(secret).slice(-4)}${tipNote(r)}`, r.sigs)
     } catch (e) { log(`Buy ${B.n} failed: ${String(e.message || e).slice(0, 110)}`) }
-    if (R) { R.busy = false; const g0 = Math.max(0, +c.gapMin || 0), g1 = Math.max(g0, +c.gapMax || g0); B.nextAt = Date.now() + (g0 + Math.random() * (g1 - g0)) * 1000; buyLive() }
+    if (R && R.buy === B) { const g0 = Math.max(0, +c.gapMin || 0), g1 = Math.max(g0, +c.gapMax || g0); B.nextAt = Date.now() + (g0 + Math.random() * (g1 - g0)) * 1000; buyLive() }
   }
-  async function sell(list, what) {
-    if (!list.length) return
-    R.busy = true
-    try {
-      const r = await PumpLaunch.sellBundle({ mint: R.mint, wallets: list, ...sp(), slippage: Math.max(30, sp().slippage) })
-      const sol = r.sold.reduce((a, x) => a + x.sol, 0); if (R) R.ownOut += sol
-      log(`${what}: sold from ${r.sold.length} wallet${r.sold.length === 1 ? '' : 's'}, about ${sol.toFixed(4)} SOL`, r.sigs)
-    } catch (e) { log(`${what} failed: ${String(e.message || e).slice(0, 120)}`) }
-    if (R) R.busy = false
+  // a sell from your wallets, tried up to `tries` times: each try re-reads what they hold and re-quotes the curve, and only the
+  // wallets that still hold some go again. -> true when every wallet that held some has sold (or none held any)
+  async function sell(list, what, tries = 3) {
+    if (!list.length || !R) return !list.length
+    const mint = R.mint
+    let left = list, last = ''
+    for (let t = 1; t <= tries && left.length; t++) {
+      try {
+        const r = await PumpLaunch.sellBundle({ mint, wallets: left, ...sp(), slippage: Math.max(30, sp().slippage) })
+        const sold = r.sold || [], sol = sold.reduce((a, x) => a + (x.sol || 0), 0), bad = (r.results || []).filter((x) => !x.ok)
+        if (sold.length || !r.results?.length) log(`${what}: ${r.results?.length ? `sold from ${sold.length} wallet${sold.length === 1 ? '' : 's'}, about ${sol.toFixed(4)} SOL` : 'nothing left to sell'}${tipNote(r)}`, r.sigs)
+        if (!bad.length) return true
+        const badSet = new Set(bad.map((x) => x.address)); left = left.filter((x) => badSet.has(kpAddr(x.secret))); last = bad[0].error
+      } catch (e) { last = String(e.message || e) }
+      if (!R || R.mint !== mint) return false
+      if (t < tries) { log(`${what}: try ${t} did not land (${last.slice(0, 90)}) · trying again`); await sleep(1200) }
+    }
+    log(`${what} FAILED after ${tries} tries: ${last.slice(0, 120)}. Tasks keep running; press Dump all to try again`)
+    window.dzzToast?.(`${what} failed after ${tries} tries`, true)
+    return false
   }
   const launchWallets = () => [...(R.dev ? [R.dev] : []), ...R.wallets]
+  // the tick reads the coin, then starts what is due. Buys and sells each have their own lock, so a buy that is still landing never
+  // holds back a Dump or a Dev sell.
+  let ticking = false
   async function tick() {
-    if (!R || R.busy) return
-    let s; try { s = await PumpLaunch.curveState(R.mint) } catch { return }
+    if (!R || ticking) return
+    ticking = true
+    let s; try { s = await PumpLaunch.curveState(R.mint) } catch { ticking = false; return }
+    ticking = false
     if (!R || !s) return
     if (s.complete) return stop('the coin left its curve')
-    // outside = SOL in the curve your wallets did not put there (fees taken off your buys, your sells added back)
-    R.outside = s.realSol - R.ownIn * 0.988 + R.ownOut
+    if (s.sol === false) return stop('this coin is paired with a token, not SOL: tasks work on SOL-paired pump.fun coins only')
+    if (R.base == null) R.base = s.realSol   // a coin already live: its curve so far is the starting line
+    // outside = SOL in the curve your wallets did not put there, since the tasks started (fees taken off your buys, sells added back)
+    R.outside = s.realSol - R.base - R.ownIn * 0.988 + R.ownOut
     live(s)
-    const c = R.c, mcK = s.mcSol != null && usd() ? (s.mcSol * usd()) / 1000 : null
+    const c = R.c, mcK = s.mcSol != null && usd() ? (s.mcSol * usd()) / 1000 : null, L = R.lock, run = (k, f) => { L[k] = true; Promise.resolve().then(f).catch(() => {}).finally(() => { if (R) R.lock[k] = false }) }
     if (c.stopBuy.on && !R.done.stopBuy && R.outside >= c.stopBuy.sol) { R.done.stopBuy = true; log(`Outside buys reached ${c.stopBuy.sol} SOL: buys still to come are dropped`) }
-    if (R.snipe && !R.snipe.done && Date.now() >= R.snipe.at) await snipeStep()
-    if (!R) return
-    if (R.buy && !R.buy.done && !R.buy.paused && Date.now() >= R.buy.nextAt) await buyStep(s)
-    if (!R) return
-    if (c.dump.on && !R.done.dump && R.outside >= c.dump.sol) { R.done.dump = true; await sell(launchWallets().map((secret) => ({ secret, pct: 100 })), 'Dump'); return stop('dumped') }
-    if (c.dev.on && !R.done.dev && R.dev) {
-      const due = c.dev.when === 'time' ? Date.now() - R.t0 >= c.dev.secs * 1000 : mcK != null && mcK >= c.dev.mcK
-      if (due) { R.done.dev = true; await sell([{ secret: R.dev, pct: c.dev.pct }], 'Dev sell') }
+    // sells first: Dump, then the dev wallet, then counter-sells (one sell at a time)
+    if (!L.sell) {
+      if (c.dump.on && !R.done.dump && R.outside >= c.dump.sol) {
+        const mine = R
+        run('sell', async () => { const ok = await sell(launchWallets().map((secret) => ({ secret, pct: 100 })), 'Dump'); if (R !== mine) return; if (ok) { R.done.dump = true; stop('dumped') } else R.done.dump = 'failed' })
+      } else if (c.dev.on && !R.done.dev && R.dev && (c.dev.when === 'time' ? Date.now() - R.t0 >= c.dev.secs * 1000 : mcK != null && mcK >= c.dev.mcK)) {
+        run('sell', async () => { const ok = await sell([{ secret: R.dev, pct: c.dev.pct }], 'Dev sell'); if (R) R.done.dev = ok ? true : 'failed' })
+      } else if (c.counter.on) {
+        const d = R.outside - R.lastOutside
+        if (d > 0 && d >= c.counter.min && (mcK == null || mcK >= c.counter.fromK) && s.mcSol) {
+          R.lastOutside = R.outside
+          const valueSol = (d * c.counter.pct) / 100, perToken = s.mcSol / 1e15   // SOL per raw unit (1B supply, 6 decimals)
+          run('sell', async () => {
+            if (!R) return
+            const ws = launchWallets(), held = await PumpLaunch.holdings(R.mint, ws.map((x) => kpAddr(x)))
+            const order = ws.map((secret) => ({ secret, have: held[kpAddr(secret)] || 0n })).filter((x) => x.have > 0n).sort((a, b) => (b.have > a.have ? 1 : -1))
+            let left = BigInt(Math.floor(valueSol / perToken)); const list = []
+            for (const x of order) { if (left <= 0n) break; const t = x.have < left ? x.have : left; list.push({ secret: x.secret, tokens: t.toString() }); left -= t }
+            if (list.length) await sell(list, `Counter-sell of ${d.toFixed(3)} SOL bought`, 2)
+          })
+        } else if (d < 0) R.lastOutside = R.outside
+      }
     }
-    if (c.counter.on) {
-      const d = R.outside - R.lastOutside
-      if (d > 0 && d >= c.counter.min && (mcK == null || mcK >= c.counter.fromK) && s.mcSol) {
-        R.lastOutside = R.outside
-        const valueSol = (d * c.counter.pct) / 100, perToken = s.mcSol / 1e15   // SOL per raw unit (1B supply, 6 decimals)
-        const held = await PumpLaunch.holdings(R.mint, launchWallets().map((x) => kpAddr(x)))
-        const order = launchWallets().map((secret) => ({ secret, have: held[kpAddr(secret)] || 0n })).filter((x) => x.have > 0n).sort((a, b) => (b.have > a.have ? 1 : -1))
-        let left = BigInt(Math.floor(valueSol / perToken)); const list = []
-        for (const x of order) { if (left <= 0n) break; const t = x.have < left ? x.have : left; list.push({ secret: x.secret, tokens: t.toString() }); left -= t }
-        if (list.length) await sell(list, `Counter-sell of ${d.toFixed(3)} SOL bought`)
-      } else if (d < 0) R.lastOutside = R.outside
+    if (!L.buy) {
+      if (R.snipe && !R.snipe.done && Date.now() >= R.snipe.at) run('buy', snipeStep)
+      else if (R.buy && !R.buy.done && !R.buy.paused && Date.now() >= R.buy.nextAt) run('buy', () => buyStep(s))
     }
   }
   // the address of a 64-byte secret (its last 32 bytes are the public key)
   const A58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-  function kpAddr(secret) { if (secret._a) return secret._a; const b = secret.slice(32, 64); let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let s = ''; while (n > 0n) { s = A58[Number(n % 58n)] + s; n /= 58n } for (const x of b) { if (x) break; s = '1' + s } try { Object.defineProperty(secret, '_a', { value: s }) } catch {} return s }
+  function kpAddr(secret) { if (secret._a) return secret._a; const b = Array.from(secret).slice(32, 64); let n = 0n; for (const x of b) n = n * 256n + BigInt(x); let s = ''; while (n > 0n) { s = A58[Number(n % 58n)] + s; n /= 58n } for (const x of b) { if (x) break; s = '1' + s } try { Object.defineProperty(secret, '_a', { value: s }) } catch {} return s }
   async function dumpAll(ask = true) {
     if (!R) return window.dzzToast?.('No tasks are running on a coin')
     if (ask && !(await (window.dzzAsk?.('Dump everything?', 'Every launch wallet sells all of this coin now.', 'Dump all') ?? Promise.resolve(confirm('Dump everything?'))))) return
     await sell(launchWallets().map((secret) => ({ secret, pct: 100 })), 'Dump all')
   }
 
-  // ---------------------------------------------------------------- hooking the launch: start the tasks when the coin is live
+  // ---------------------------------------------------------------- hooking the launch and the kit's trades
+  // Every buy / sell on the running coin that goes through the kit (the tasks, the launch modes, the Live screen) is counted here,
+  // once, from what actually landed: that is what keeps "outside" right.
   function hook() {
     const P = window.PumpLaunch; if (!P || P._tasksHooked) return; P._tasksHooked = true
     const sym = () => ($('sym')?.value || '').trim().replace(/^\$+/, '')
-    const wrap = (name, ownOf) => { const f = P[name]; if (!f) return; P[name] = async (o, note) => { const r = await f(o, note); try { if (r?.mint) start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: (window.DzzFB?.picked?.() || []).map((x) => x.w.secretKey), ownIn: ownOf(o) }) } catch {} return r } }
+    const solPair = (o) => !o.quoteCoin && (!o.pair || o.pair === 'SOL')
+    const wrap = (name, ownOf) => { const f = P[name]; if (!f) return; P[name] = async (o, note) => { const r = await f(o, note); try { if (r?.mint) { if (!solPair(o)) { if (any(cfg())) log('Tasks did not start: this launch is paired with a token, and tasks work on SOL-paired pump.fun coins only') } else start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: (window.DzzFB?.picked?.() || []).map((x) => x.w.secretKey), ownIn: ownOf(o) }) } } catch {} return r } }
     wrap('launch', (o) => +o.buy || 0)
     wrap('launchFirstBlock', (o) => (+o.buy || 0) + (o.wallets || []).reduce((a, w) => a + (+w.sol || 0), 0))
-    const bb = P.buyBundle; if (bb) P.buyBundle = async (o, note) => { if (R && R.mint === o.mint && R.done.stopBuy) throw new Error('stopped: outside buys reached the Stop buying mark'); const r = await bb(o, note); if (R && R.mint === o.mint) R.ownIn += (o.wallets || []).reduce((a, w) => a + (+w.sol || 0), 0); return r }
+    const bb = P.buyBundle
+    if (bb) P.buyBundle = async (o, note) => {
+      // buys planned at launch (Blocks / Spread) and the tasks' own buys stop at the Stop buying mark; a click on the Live screen doesn't
+      if (R && R.mint === o.mint && R.done.stopBuy && (o.planned || o.task)) throw new Error('stopped: outside buys reached the Stop buying mark')
+      try { const r = await bb(o, note); if (R && R.mint === o.mint) R.ownIn += (r.results || []).filter((x) => x.ok).reduce((a, x) => a + (+x.sol || 0), 0); return r }
+      catch (e) { if (R && R.mint === o.mint && e.results) R.ownIn += e.results.filter((x) => x.ok).reduce((a, x) => a + (+x.sol || 0), 0); throw e }
+    }
+    const sb = P.sellBundle
+    // sells: the curve gives up the gross amount (what the wallet gets back plus pump.fun's ~1.25 %)
+    if (sb) P.sellBundle = async (o, note) => { const r = await sb(o, note); if (R && R.mint === o.mint) R.ownOut += (r.sold || []).reduce((a, x) => a + (+x.sol || 0), 0) / 0.9875; return r }
   }
   addEventListener('DOMContentLoaded', () => { hook(); setTimeout(mount, 50) })
   addEventListener('hashchange', () => { if (location.hash.startsWith('#launch')) { mount(); paint() } })
   // a different draft picked: its own task settings
   addEventListener('storage', (e) => { if (e.key === 'dzz-launch-active') paint() })
   document.addEventListener('click', (e) => { if (e.target.closest('#lxList [data-id], #lxNew, #lxPlus')) setTimeout(paint, 50) })
-  window.DzzTasks = { start, stop, running: () => (R ? { mint: R.mint, outside: R.outside, buy: R.buy && { n: R.buy.n, spent: R.buy.spent, paused: R.buy.paused, done: R.buy.done } } : null), pauseBuy: () => { if (R?.buy && !R.buy.done) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() } }, devSell, speed: () => sp(), watch, unwatch, stopBuy: () => { if (R?.buy) { R.buy.done = true; buyLive() } }, dumpAll: (ask = true) => dumpAll(ask) }
+  window.DzzTasks = {
+    start, stop, running: () => (R ? { mint: R.mint, outside: R.outside, buy: R.buy && { n: R.buy.n, spent: R.buy.spent, paused: R.buy.paused, done: R.buy.done } } : null),
+    pauseBuy: () => { if (R?.buy && !R.buy.done) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() } },
+    devSell, speed: () => sp(), watch, unwatch, stopBuy: () => { if (R?.buy) { R.buy.done = true; buyLive() } }, dumpAll: (ask = true) => dumpAll(ask),
+    // trades on the running coin that did NOT go through PumpLaunch.buyBundle / sellBundle (those are counted already): SOL in / out
+    noteOwn: ({ buySol = 0, sellSol = 0, mint } = {}) => { if (!R || (mint && mint !== R.mint)) return false; R.ownIn += Math.max(0, +buySol || 0); R.ownOut += Math.max(0, +sellSol || 0) / 0.9875; return true },
+    // keybinds when no runner is on a coin: (action: 'dump' | 'dev', pct) => handled? The Live screen sets it.
+    onKeyFallback: null,
+  }
 })()
