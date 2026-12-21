@@ -6,15 +6,19 @@
 //   Counter-sell        each outside buy sells P % of its value back from your wallets, largest holder first (from $X market
 //                        cap, buys from Y SOL up)
 //   Stop buying at      once outside buyers have put X SOL in, Blocks / Spread buys still to come are dropped
+//   Buy task            the wallets of a group buy one after another: an amount each (or a random one in a range), a wait
+//                        between buys (random in a range), N rounds through the list, a budget cap, stop at a market cap or
+//                        at X SOL outside; Pause / Resume / Stop while it runs
+// Tasks start by themselves when a launch from this page goes live, or on any live pump.fun coin: paste its address, Start.
 // The coin is read every second (PumpLaunch.curveState); "outside" = SOL in the curve that your own wallets did not put there.
 // Sells go out as Jito bundles signed in this page (PumpLaunch.sellBundle). Settings live with the draft (localStorage dzz-tasks).
 ;(() => {
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-  const KEY = 'dzz-tasks', DEF = { dev: { on: false, when: 'time', secs: 30, mcK: 20, pct: 100 }, dump: { on: false, sol: 5 }, counter: { on: false, pct: 50, fromK: 0, min: 0.1 }, stopBuy: { on: false, sol: 3 } }
+  const KEY = 'dzz-tasks', DEF = { dev: { on: false, when: 'time', secs: 30, mcK: 20, pct: 100 }, dump: { on: false, sol: 5 }, counter: { on: false, pct: 50, fromK: 0, min: 0.1 }, stopBuy: { on: false, sol: 3 }, buy: { on: false, group: '', each: 0.1, max: 0, gapMin: 2, gapMax: 5, rounds: 1, budget: 1, stopK: 0, stopOut: 0 } }
   const all = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') } catch { return {} } }
   const draftId = () => { try { return localStorage.getItem('dzz-launch-active') || '_' } catch { return '_' } }
-  const cfg = () => { const a = all()[draftId()] || {}; return JSON.parse(JSON.stringify({ ...DEF, ...a, dev: { ...DEF.dev, ...a.dev }, dump: { ...DEF.dump, ...a.dump }, counter: { ...DEF.counter, ...a.counter }, stopBuy: { ...DEF.stopBuy, ...a.stopBuy } })) }
+  const cfg = () => { const a = all()[draftId()] || {}; return JSON.parse(JSON.stringify({ ...DEF, ...a, dev: { ...DEF.dev, ...a.dev }, dump: { ...DEF.dump, ...a.dump }, counter: { ...DEF.counter, ...a.counter }, buy: { ...DEF.buy, ...a.buy }, stopBuy: { ...DEF.stopBuy, ...a.stopBuy } })) }
   const setCfg = (c) => { const a = all(); a[draftId()] = c; try { localStorage.setItem(KEY, JSON.stringify(a)) } catch {} }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const usd = () => window.dzzSolUsd || (typeof solUsd === 'number' && solUsd) || 0
@@ -35,22 +39,50 @@
 .tk-live .sp { flex: 1; }
 .tk-log { max-height: 130px; overflow: auto; font: 400 12px/18px var(--mono); color: var(--t3); }
 .tk-log div b { color: var(--t2); font-weight: 500; } .tk-log a { color: var(--t3); }
-.tk-note { font: 400 12px/16px var(--ui); color: var(--t3); }`
+.tk-note { font: 400 12px/16px var(--ui); color: var(--t3); }
+.tk-r.tall { grid-template-columns: 22px minmax(0, 1fr); align-items: start; } .tk-r.tall > .tk-sw { margin-top: 1px; }
+.tk-grid { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; margin-top: 6px; }
+.tk-grid label { display: grid; gap: 4px; font: 500 11.5px var(--ui); color: var(--t3); }
+.tk-grid select, .tk-grid input { width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); color: var(--ink); font: 500 12.5px var(--mono); box-sizing: border-box; }
+.tk-grid select { font-family: var(--ui); }
+.tk-grid .pair { display: flex; align-items: center; gap: 6px; } .tk-grid .pair i { font-style: normal; color: var(--t4, #575d60); font-size: 11px; }
+.tk-buy .btn[hidden] { display: none !important; }
+.view[data-view="launch"] .lx-main { padding-bottom: 48px !important; }
+.tk-r .opts .u { color: var(--t4, #575d60); }
+.tk-buy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); font: 500 12.5px var(--ui); color: var(--t2); }
+.tk-buy b { font-family: var(--mono); font-weight: 500; color: var(--ink); } .tk-buy .sp { flex: 1; }
+.tk-buy .bar { flex-basis: 100%; height: 3px; border-radius: 3px; background: #1f2024; overflow: hidden; } .tk-buy .bar i { display: block; height: 100%; background: var(--acc); transition: width .6s ease; }
+.tk-run { display: flex; gap: 6px; align-items: center; } .tk-run input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); color: var(--ink); font: 500 12px var(--mono); }`
   document.head.appendChild(st)
   function cardHtml() {
     const c = cfg()
     const ck = (k) => `<label class="tk-sw"><input type="checkbox" data-t="${k}.on"${c[k].on ? ' checked' : ''}></label>`
-    const num = (k, f, v, w = 64) => `<input type="number" step="any" min="0" data-t="${k}.${f}" value="${v}" style="width:${w}px">`
+    const num = (k, f, v, w = 64) => `<input type="number" step="any" min="0" data-t="${k}.${f}" value="${v}"${w ? ` style="width:${w}px"` : ''}>`
     return `<div class="card-h"><h3>Tasks</h3><span class="sub">run from the moment the coin is live, while this tab is open</span><span class="end"><button class="btn sm" id="tkDump" type="button" hidden>Dump all</button></span></div>
       <div class="tk-card">
         <div class="tk-live" id="tkLive" hidden><i></i><span id="tkTxt"></span><span class="sp"></span><button class="btn sm ghost" id="tkStop" type="button">Stop tasks</button></div>
+        <div class="tk-buy" id="tkBuy" hidden></div>
+        <div class="tk-run" id="tkRun"><input id="tkCa" placeholder="Run these tasks on a coin that is already live: paste its address" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkGo" type="button">Start</button></div>
         <div class="tk-r${c.dev.on ? ' on' : ''}">${ck('dev')}<div><b>Sell the dev wallet</b><small>a dzz wallet only: Phantom can't sign by itself</small></div><div class="opts"><select data-t="dev.when"><option value="time"${c.dev.when === 'time' ? ' selected' : ''}>after</option><option value="mc"${c.dev.when === 'mc' ? ' selected' : ''}>at MC</option></select>${c.dev.when === 'time' ? num('dev', 'secs', c.dev.secs, 56) + 's' : '$' + num('dev', 'mcK', c.dev.mcK, 56) + 'K'} · sell ${num('dev', 'pct', c.dev.pct, 60)}%</div></div>
         <div class="tk-r${c.dump.on ? ' on' : ''}">${ck('dump')}<div><b>Dump everything</b><small>once outside buyers put this much in, every launch wallet sells all</small></div><div class="opts">at ${num('dump', 'sol', c.dump.sol)} SOL</div></div>
         <div class="tk-r${c.counter.on ? ' on' : ''}">${ck('counter')}<div><b>Counter-sell</b><small>each outside buy sells this share of its value back, largest holder first</small></div><div class="opts">${num('counter', 'pct', c.counter.pct, 58)}% · from $${num('counter', 'fromK', c.counter.fromK, 52)}K · buys ≥ ${num('counter', 'min', c.counter.min, 56)} SOL</div></div>
         <div class="tk-r${c.stopBuy.on ? ' on' : ''}">${ck('stopBuy')}<div><b>Stop buying</b><small>Blocks / Spread buys still to come are dropped</small></div><div class="opts">at ${num('stopBuy', 'sol', c.stopBuy.sol)} SOL outside</div></div>
+        <div class="tk-r tall${c.buy.on ? ' on' : ''}">${ck('buy')}<div><b>Buy task</b><small>the wallets of a group buy one after another, from the moment the coin is live</small></div>
+          <div class="tk-grid">
+            <label>Wallets<select data-t="buy.group">${groupOpts(c.buy.group)}</select></label>
+            <label>SOL a buy<span class="pair">${num('buy', 'each', c.buy.each, 0)}<i>to</i>${num('buy', 'max', c.buy.max || '', 0)}</span></label>
+            <label>Wait between, s<span class="pair">${num('buy', 'gapMin', c.buy.gapMin, 0)}<i>to</i>${num('buy', 'gapMax', c.buy.gapMax, 0)}</span></label>
+            <label>Rounds<span class="pair">${num('buy', 'rounds', c.buy.rounds, 0)}</span></label>
+            <label>Budget, SOL<span class="pair">${num('buy', 'budget', c.buy.budget, 0)}</span></label>
+            <label>Stop at MC, $K<span class="pair">${num('buy', 'stopK', c.buy.stopK || '', 0)}</span></label>
+            <label>Stop at outside, SOL<span class="pair">${num('buy', 'stopOut', c.buy.stopOut || '', 0)}</span></label>
+          </div></div>
         <div class="tk-log" id="tkLog"></div>
       </div>`
   }
+  // the wallet groups (Wallets page) for the Buy task, and their keys
+  const groupOpts = (cur) => { const g = window.DzzWalletGroups?.groups() || []; return `<option value="">pick a group</option>` + g.map((x) => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)} · ${window.DzzWalletGroups.inGroup(x).length}</option>`).join('') }
+  const groupSecrets = (g) => { if (!g) return []; const want = new Set(window.DzzWalletGroups?.inGroup(g) || []); return ((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => want.has(w.publicKey) && w.secretKey && !w.archived).map((w) => w.secretKey) }
   let card = null
   function mount() {
     const work = $('lxWork'); if (!work || $('tkCard')) return
@@ -59,9 +91,15 @@
     card.addEventListener('change', (e) => {
       const k = e.target.dataset.t; if (!k) return; const [a, b] = k.split('.'), c = cfg()
       c[a][b] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'SELECT' ? e.target.value : Math.max(0, +e.target.value || 0)
+      if (a === 'buy' && b === 'gapMax' && c.buy.gapMax < c.buy.gapMin) c.buy.gapMax = c.buy.gapMin
       setCfg(c); if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') paint()
     })
-    card.addEventListener('click', (e) => { if (e.target.id === 'tkStop') stop('stopped by you'); if (e.target.id === 'tkDump') dumpAll() })
+    card.addEventListener('click', (e) => {
+      if (e.target.id === 'tkStop') stop('stopped by you'); if (e.target.id === 'tkDump') dumpAll()
+      if (e.target.id === 'tkPause' && R?.buy) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() }
+      if (e.target.id === 'tkBuyStop' && R?.buy) { R.buy.done = true; log('Buy task stopped by you'); buyLive() }
+      if (e.target.id === 'tkGo') { const ca = ($('tkCa').value || '').trim(); if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ca)) return log('Paste a coin address first'); start({ mint: ca, sym: '', devSecret: null, wallets: [], ownIn: 0, manual: true }) }
+    })
   }
   function paint() { if (!card) return; const keepLog = $('tkLog')?.innerHTML || ''; card.innerHTML = cardHtml(); $('tkLog').innerHTML = keepLog; live() }
 
@@ -73,14 +111,46 @@
     $('tkLive').hidden = !on; $('tkDump').hidden = !on
     if (on && state) $('tkTxt').innerHTML = `Watching <b>$${esc(R.sym || '')}</b> · MC <b>${state.mcSol != null ? (usd() ? '$' + ((state.mcSol * usd()) / 1000).toFixed(1) + 'K' : state.mcSol.toFixed(1) + ' SOL') : '–'}</b> · outside buys <b>${Math.max(0, R.outside).toFixed(3)} SOL</b>`
   }
-  const any = (c) => c.dev.on || c.dump.on || c.counter.on || c.stopBuy.on
-  function start({ mint, sym, devSecret, wallets, ownIn }) {
-    const c = cfg(); if (!any(c)) return
-    stop(); R = { mint, sym, c, dev: devSecret || null, wallets: wallets || [], ownIn: ownIn || 0, ownOut: 0, outside: 0, lastOutside: 0, t0: Date.now(), done: {}, busy: false }
+  const any = (c) => c.dev.on || c.dump.on || c.counter.on || c.stopBuy.on || c.buy.on
+  function start({ mint, sym, devSecret, wallets, ownIn, manual }) {
+    const c = cfg(); if (!any(c)) { if (manual) log('Turn on at least one task first'); return }
+    stop()
+    const buyers = c.buy.on ? groupSecrets(c.buy.group) : []
+    if (c.buy.on && !buyers.length) log(c.buy.group ? `The group ${c.buy.group} has no wallets with keys in this browser` : 'Buy task: pick a group of wallets')
+    // every wallet the tasks may sell from: the launch wallets plus the Buy task's (once each)
+    const all = [...(wallets || [])]; for (const k of buyers) if (!all.some((x) => kpAddr(x) === kpAddr(k))) all.push(k)
+    R = { mint, sym, c, dev: devSecret || null, wallets: all, ownIn: ownIn || 0, ownOut: 0, outside: 0, lastOutside: 0, t0: Date.now(), done: {}, busy: false,
+      buy: c.buy.on && buyers.length ? { list: buyers, i: 0, n: 0, spent: 0, nextAt: Date.now() + 400, paused: false, done: false } : null }
     log(`Tasks running on $${sym || mint.slice(0, 4)}${c.dev.on && !devSecret ? ' · the dev wallet is Phantom, so it will not be sold by itself' : ''}`)
-    R.timer = setInterval(tick, 1000); tick(); live()
+    R.timer = setInterval(tick, 1000); tick(); live(); buyLive()
   }
-  function stop(why) { if (!R) return; clearInterval(R.timer); log('Tasks stopped' + (why ? ': ' + why : '')); R = null; live() }
+  function stop(why) { if (!R) return; clearInterval(R.timer); log('Tasks stopped' + (why ? ': ' + why : '')); R = null; live(); buyLive() }
+  // the Buy task's line while it runs: progress, spent, Pause / Resume / Stop
+  function buyLive() {
+    const el = $('tkBuy'); if (!el) return; const B = R?.buy; el.hidden = !B; if (!B) return
+    // built once, then only the text and the bar change, so a click on Pause is never lost to a redraw
+    if (!el.querySelector('#tkBuyTxt')) el.innerHTML = `<span id="tkBuyTxt"></span><span class="sp"></span><button class="btn sm ghost" id="tkPause" type="button">Pause</button><button class="btn sm ghost" id="tkBuyStop" type="button">Stop buying</button><span class="bar"><i id="tkBuyBar"></i></span>`
+    const c = R.c.buy, total = B.list.length * Math.max(1, c.rounds | 0), st = B.done ? 'finished' : B.paused ? 'paused' : 'buying'
+    $('tkBuyTxt').innerHTML = `Buy task ${st}: <b>${B.n}</b> of <b>${total}</b> buys · <b>${B.spent.toFixed(3)}</b> / ${c.budget} SOL`
+    $('tkBuyBar').style.width = Math.min(100, (B.n / total) * 100) + '%'
+    $('tkPause').textContent = B.paused ? 'Resume' : 'Pause'; $('tkPause').hidden = $('tkBuyStop').hidden = !!B.done
+  }
+  // one buy from the next wallet in the list, then a random wait
+  async function buyStep(s) {
+    const B = R.buy, c = R.c.buy, total = B.list.length * Math.max(1, c.rounds | 0), mcK = s.mcSol != null && usd() ? (s.mcSol * usd()) / 1000 : null
+    const why = B.n >= total ? 'every round done' : B.spent >= c.budget - 1e-9 ? 'budget reached' : c.stopK && mcK != null && mcK >= c.stopK ? `market cap reached $${c.stopK}K` : c.stopOut && R.outside >= c.stopOut ? `outside buys reached ${c.stopOut} SOL` : R.done.stopBuy ? 'Stop buying mark reached' : ''
+    if (why) { B.done = true; log('Buy task finished: ' + why); return buyLive() }
+    const lo = Math.max(0, +c.each || 0), hi = +c.max > lo ? +c.max : lo
+    let sol = Math.round(Math.min(lo + Math.random() * (hi - lo), c.budget - B.spent) * 1e4) / 1e4; if (sol < 0.001) { B.done = true; log('Buy task finished: budget reached'); return buyLive() }
+    const secret = B.list[B.i % B.list.length]; B.i++; B.n++
+    R.busy = true
+    try {
+      const r = await PumpLaunch.buyBundle({ mint: R.mint, wallets: [{ secret, sol }], slippage: 20 })
+      if (R) { R.ownIn += sol; B.spent += sol }
+      log(`Buy ${B.n}: ${sol} SOL from ${kpAddr(secret).slice(0, 4)}…${kpAddr(secret).slice(-4)}`, r.sigs)
+    } catch (e) { log(`Buy ${B.n} failed: ${String(e.message || e).slice(0, 110)}`) }
+    if (R) { R.busy = false; const g0 = Math.max(0, +c.gapMin || 0), g1 = Math.max(g0, +c.gapMax || g0); B.nextAt = Date.now() + (g0 + Math.random() * (g1 - g0)) * 1000; buyLive() }
+  }
   async function sell(list, what) {
     if (!list.length) return
     R.busy = true
@@ -102,6 +172,8 @@
     live(s)
     const c = R.c, mcK = s.mcSol != null && usd() ? (s.mcSol * usd()) / 1000 : null
     if (c.stopBuy.on && !R.done.stopBuy && R.outside >= c.stopBuy.sol) { R.done.stopBuy = true; log(`Outside buys reached ${c.stopBuy.sol} SOL: buys still to come are dropped`) }
+    if (R.buy && !R.buy.done && !R.buy.paused && Date.now() >= R.buy.nextAt) await buyStep(s)
+    if (!R) return
     if (c.dump.on && !R.done.dump && R.outside >= c.dump.sol) { R.done.dump = true; await sell(launchWallets().map((secret) => ({ secret, pct: 100 })), 'Dump'); return stop('dumped') }
     if (c.dev.on && !R.done.dev && R.dev) {
       const due = c.dev.when === 'time' ? Date.now() - R.t0 >= c.dev.secs * 1000 : mcK != null && mcK >= c.dev.mcK
@@ -143,5 +215,5 @@
   // a different draft picked: its own task settings
   addEventListener('storage', (e) => { if (e.key === 'dzz-launch-active') paint() })
   document.addEventListener('click', (e) => { if (e.target.closest('#lxList [data-id], #lxNew, #lxPlus')) setTimeout(paint, 50) })
-  window.DzzTasks = { start, stop, running: () => (R ? { mint: R.mint, outside: R.outside } : null) }
+  window.DzzTasks = { start, stop, running: () => (R ? { mint: R.mint, outside: R.outside, buy: R.buy && { n: R.buy.n, spent: R.buy.spent, paused: R.buy.paused, done: R.buy.done } } : null), pauseBuy: () => { if (R?.buy) { R.buy.paused = !R.buy.paused; buyLive() } }, stopBuy: () => { if (R?.buy) { R.buy.done = true; buyLive() } }, dumpAll: () => dumpAll() }
 })()
