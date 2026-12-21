@@ -17,10 +17,13 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
   border: 1px solid #1d1e22 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 24px 50px -36px rgba(0,0,0,.9) !important; }
 #feesTotal .ft > div { background: #0e0e0f !important; }
-/* pixel cards (pixels.js puts .dzz-pxcards on <html>): the card is the moving field itself, no fill, edge or shadow */
+/* pixel cards (pixels.js puts .dzz-pxcards on <html>): the card is the moving field itself, with only a faint see-through
+   tint and a whisper of an edge (user 2026-12-21: cards there but barely noticeable, the background is the focus) */
 html.dzz-pxcards :is(.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4, .lv, .lv-entry, .wl, .calday, .lbstats, .lbstats > div, .lx-plus),
 html.dzz-pxcards .view[data-view="dashboard"] :is(.phero, .figs, .card),
-html.dzz-pxcards #feesTotal .ft > div { background: transparent !important; border-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.dzz-pxcards #feesTotal .ft > div { background: rgba(14,14,16,.26) !important; border-color: rgba(255,255,255,.045) !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* nested panels inside a card stay clear, so only the outer card shows its faint tint */
+html.dzz-pxcards :is(.card, .figs, .phero, .acc-sec, .lv, .wl) :is(.card, .figs, .stats4, .calday, .lbstats, .lbstats > div) { background: transparent !important; border-color: transparent !important; }
 html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !important; }
 .card::before, .card::after { opacity: .35; }
 /* the dashboard fits down to the end of the PnL calendar (user 2026-12-21), on solid cards so the moving background

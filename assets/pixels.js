@@ -55,9 +55,10 @@
       const dx = x - px, dy = y - py, near = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / 170), s = seed[r * cols + c]
       const w = wgt ? wgt[r * cols + c] : 0
       if (w > 0.02) {
-        // a card's patch: most cells lit, quiet enough that text on top stays easy to read, a slow shimmer across it
-        if (s < 0.2 - w * 0.12) continue
-        const a = (0.022 + 0.05 * f + near * 0.03) * w * (0.75 + 0.25 * Math.sin(t * 1.3 + s * 40)) * k
+        // a card's patch: the same drifting field, just denser and a little brighter, so it keeps moving through the card;
+        // quiet enough that text on top stays easy to read
+        if (!(f > 0.5 - w * 0.16 - near * 0.2 && s > 0.3 - w * 0.12)) continue
+        const a = Math.min(0.12, (f - 0.3) * 0.16 + near * 0.06) * w * (0.6 + 0.4 * Math.sin(t * 2 + s * 40)) * k
         if (a <= 0.006) continue
         ctx.fillStyle = s > 0.993 ? `rgba(${acc},${a * 2.2})` : `rgba(${ink},${a})`
         ctx.fillRect(x + 1, y + 1, C - 3, C - 3); continue
