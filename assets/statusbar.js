@@ -39,8 +39,6 @@ body.has-sbar { padding-bottom: 30px; }
     <div class="mid">${TOKENS.map(([id, sym, col]) => `<span class="tk${sym === 'SOL' ? '' : ' hide-m'}" data-tip="${sym} / USD" style="color:${col}"><img id="sbI_${sym}" alt=""><span id="sbP_${sym}">…</span></span>`).join('')}</div>
     <div class="grp">
       <span class="it hide-m" id="sbSpeedW" hidden data-tip="Addresses a second on this device">${ic('<path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z"/>')}<span class="num" id="sbSpeed"></span></span>
-      <span class="q" id="sbQ" data-tip="Connection to Solana · frames a second"><span class="dot" id="sbNet"></span><span id="sbQual">…</span><span id="sbPing"></span><span class="sep">|</span><span id="sbFps">–</span>&nbsp;FPS</span>
-      <span class="div hide-m"></span>
       <a class="it hide-m" href="${inApp ? '#settings' : '/app#settings'}" data-settings data-tip="Settings">${ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')}</a>
     </div>`
   const mount = () => { document.body.appendChild(bar); document.body.classList.add('has-sbar') }
@@ -65,6 +63,7 @@ body.has-sbar { padding-bottom: 30px; }
     }
   }
   async function ping() {
+    if (!$('sbQ')) return   // the connection pill is gone (user 2026-12-21)
     const t = performance.now()
     try {
       await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"getHealth"}', cache: 'no-store' })
@@ -74,7 +73,7 @@ body.has-sbar { padding-bottom: 30px; }
   }
   // frames a second, counted on animation frames, shown once a second
   let fr = 0, f0 = performance.now()
-  const frame = (t) => { fr++; if (t - f0 >= 1000) { $('sbFps').textContent = Math.round(fr * 1000 / (t - f0)); fr = 0; f0 = t } requestAnimationFrame(frame) }
+  const frame = (t) => { if (!$('sbFps')) return; fr++; if (t - f0 >= 1000) { $('sbFps').textContent = Math.round(fr * 1000 / (t - f0)); fr = 0; f0 = t } requestAnimationFrame(frame) }
   requestAnimationFrame(frame)
   function account(p) {
     $('sbDot').className = 'dot' + (p ? ' ok' : ''); $('sbStatus').textContent = p ? p.name : 'Signed out'
