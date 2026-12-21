@@ -17,9 +17,19 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
   border: 1px solid #1d1e22 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 24px 50px -36px rgba(0,0,0,.9) !important; }
 #feesTotal .ft > div { background: #0e0e0f !important; }
+/* the dzz mark like BlockX's (user 2026-12-21): the Z mark in the accent, a wide-tracked squared uppercase wordmark,
+   the last letter in the accent; sized to sit level with the nav */
+.side .mark, .topbar .tmark { text-decoration: none; }
+.side .mark { padding: 6px 10px 20px !important; }
+.mark .logo, .tmark .logo { gap: 10px; }
+.mark .logo svg, .tmark .logo svg { width: 20px; height: 20px; fill: var(--acc); filter: drop-shadow(0 0 10px rgba(var(--acc-rgb), .28)); }
+.mark .logo b, .tmark .logo b { font: 700 15px/1 'Orbitron', var(--ui); letter-spacing: .3em; text-transform: uppercase; color: var(--ink); margin-right: -.3em; }
+.mark .logo b i, .tmark .logo b i { font-style: normal; color: var(--acc); }
 /* the sidebar lets the moving field show through (user 2026-12-21), and no backdrop blur anywhere over the field: a blur
    over a canvas that redraws 30 times a second is recomputed every frame (the sluggish scrolling) */
 .side { background: color-mix(in srgb, var(--bg) 42%, transparent) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* with the tabs along the top the nav bar stays nearly solid, so the page title scrolling under it doesn't show through */
+@media (min-width: 861px) { html[data-nav="top"] .shell > .side { background: color-mix(in srgb, var(--bg) 94%, transparent) !important; border-bottom: 1px solid var(--line); } }
 .topbar { background: color-mix(in srgb, var(--bg) 90%, transparent) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .lx-side { background: color-mix(in srgb, var(--bg) 30%, transparent); }
 /* pixel cards (pixels.js puts .dzz-pxcards on <html>): the card is the moving field itself, with only a faint see-through
@@ -111,6 +121,10 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
   document.head.appendChild(st)
 
   addEventListener('DOMContentLoaded', () => {
+    const navMode = () => { try { document.documentElement.dataset.nav = JSON.parse(localStorage.getItem('dzz-settings') || '{}').nav === 'top' ? 'top' : 'side' } catch {} }
+    navMode(); addEventListener('dzz-settings', navMode); addEventListener('storage', (e) => { if (e.key === 'dzz-settings') navMode() })
+    if (!document.querySelector('link[data-michroma]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.michroma = '1'; l.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap'; document.head.appendChild(l) }
+    document.querySelectorAll('.logo b').forEach((b) => { if (/^dzz$/i.test(b.textContent.trim())) b.innerHTML = 'DZ<i>Z</i>' })
     const SHORT = { pump: 'pump.fun', meteora: 'Meteora', float: 'Float', elysium: 'Elysium', etchy: 'Etchy' }
     document.querySelectorAll('#venue > button.vbtn').forEach((b) => { b.dataset.short = SHORT[b.dataset.v] || b.title || '' })
     const box = $('privBox'); if (!box) return
