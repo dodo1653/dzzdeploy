@@ -19,6 +19,7 @@
   const picked = new Map()                 // publicKey -> SOL (number)
 
   const wallets = () => { try { return (privGet()?.wallets || []).filter((w) => w.publicKey && w.secretKey && !w.archived && !w.bridge) } catch { return [] } }
+  const gtag = (w) => (w.group ? ` <span class="wgt">${esc(w.group)}</span>` : '')
   const on = () => mode !== 'dev' && typeof venue !== 'undefined' && venue === 'pump'
   const list = () => wallets().filter((w) => picked.has(w.publicKey)).map((w) => ({ w, sol: picked.get(w.publicKey) }))
   // the picked wallets split into the groups the mode sends them in
@@ -48,7 +49,7 @@
     $('fbList').innerHTML = ws.map((w, i) => {
       const p = picked.has(w.publicKey), b = bals[w.publicKey], sol = picked.get(w.publicKey) || 0, low = p && b != null && b < sol + need
       return `<label class="fbw${p ? ' on' : ''}${low ? ' low' : ''}"><input type="checkbox" data-k="${esc(w.publicKey)}"${p ? ' checked' : ''}>
-        <span class="fbn">${esc(w.name || 'Solana ' + (ws.length - i))}</span><code>${esc(w.publicKey.slice(0, 4))}…${esc(w.publicKey.slice(-4))}</code>
+        <span class="fbn">${esc(w.name || 'Solana ' + (ws.length - i))}${gtag(w)}</span><code>${esc(w.publicKey.slice(0, 4))}…${esc(w.publicKey.slice(-4))}</code>
         <span class="fbb">${b == null ? '…' : b.toFixed(3)} SOL</span>
         <input class="in mono fbs" data-s="${esc(w.publicKey)}" type="number" min="0" step="0.01" value="${p ? sol : ''}" placeholder="–"${p ? '' : ' disabled'}></label>`
     }).join('')
@@ -101,6 +102,11 @@
       const s = e.target.dataset.s; if (s) { picked.set(s, Math.max(0, +e.target.value || 0)); calc() }
     })
     $('fbAll').onclick = () => { for (const w of wallets()) picked.set(w.publicKey, 0); spread(); draw() }
+    // a whole group from Wallets in one pick
+    const gs = document.createElement('select'); gs.className = 'in'; gs.id = 'fbGroup'; gs.style.cssText = 'width:auto;height:30px;padding:3px 8px;font-size:12px'
+    const fillGroups = () => { const g = window.DzzWalletGroups?.groups() || []; gs.hidden = !g.length; gs.innerHTML = '<option value="">Pick a group…</option>' + g.map((x) => `<option>${esc(x)}</option>`).join('') }
+    gs.onchange = () => { if (!gs.value) return; picked.clear(); for (const a of window.DzzWalletGroups.inGroup(gs.value)) picked.set(a, 0); spread(); draw(); gs.value = '' }
+    $('fbAll').before(gs); fillGroups(); addEventListener('hashchange', fillGroups)
     $('fbNone').onclick = () => { picked.clear(); draw() }
     addEventListener('hashchange', () => { if (location.hash.startsWith('#launch') && on()) balances() })
   })
