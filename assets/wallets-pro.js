@@ -60,7 +60,7 @@
 .wsel input:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.2 8h7.6' fill='none' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); }
 @keyframes wtick { from { transform: scale(.78); } }
 /* the toolbar */
-.wp-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
+.wp-bar { position: relative; z-index: 30; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
 .wp-bar .sp { flex: 1; }
 .wp-q { display: flex; align-items: center; gap: 8px; height: 34px; width: min(300px, 100%); padding: 0 10px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0b; color: #676e70; transition: border-color .15s; }
 .wp-q:focus-within { border-color: #3a3c42; } .wp-q svg { width: 14px; height: 14px; flex: none; }
@@ -100,6 +100,7 @@
 .wp-float button:hover { background: #222326; } .wp-float button.dz { color: #e8908a; } .wp-float button.dz:hover { background: #2a1a1a; }
 .wp-float button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
 .wp-float .x { width: 32px; padding: 0; justify-content: center; color: #8a9093; }
+body.wp-fl #toast { bottom: 100px !important; }
 .wp-back { position: fixed; inset: 0; z-index: 92; display: grid; place-items: center; padding: 16px; background: rgba(4,5,8,.55); backdrop-filter: blur(3px); }
 .wp-back[hidden] { display: none; }
 .wp { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; border-radius: 12px; border: 1px solid var(--line2); background: var(--pop); box-shadow: 0 30px 80px -30px #000; }
@@ -223,6 +224,7 @@
     $('wpSortL').textContent = SORTS[view.s]
     const fl = $('wpFloat'), onPage = document.querySelector('.view[data-view="wallets"]')?.hidden === false
     fl.hidden = !(n && onPage)
+    document.body.classList.toggle('wp-fl', !fl.hidden)
     if (!fl.hidden) {
       $('wpN').textContent = n
       const tot = live2.reduce((v, a) => { const r = rowOf(a); return v + (r ? balOf(r) || 0 : 0) }, 0)
