@@ -27,6 +27,8 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .mark .logo b i, .tmark .logo b i { font-style: normal; color: var(--acc); }
 /* the Launch slots dock sits above the empty state: the empty state gives up its height so the page doesn't scroll */
 #qlBox ~ #lxEmpty { min-height: calc(100vh - 64px - 30px - 80px - 66px) !important; }
+/* no "Live view · paste a coin" box on the Launch page (user 2026-12-22): coins open from Trenches instead */
+.lv-entry { display: none !important; }
 /* no search bar in the Launches list (user 2026-12-21) */
 .lx-side .lx-q { display: none !important; }
 /* the sidebar lets the moving field show through (user 2026-12-21), and no backdrop blur anywhere over the field: a blur
