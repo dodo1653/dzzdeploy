@@ -22,3 +22,5 @@ research/
 tools/look-all.mjs
 tools/look-buy.mjs
 tools/look-dash.mjs
+tools/look-ql.mjs
+tools/look-sim.mjs

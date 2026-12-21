@@ -44,6 +44,9 @@
 #dzzSet { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: dsf .16s ease-out; font-family: var(--ui); }
 #dzzSet[hidden] { display: none; } @keyframes dsf { from { opacity: 0 } } @keyframes dsu { from { opacity: .5; transform: translateY(8px) } }
 #dzzSet .ds { width: min(1000px, 100%); height: min(680px, calc(100vh - 32px)); display: grid; grid-template-columns: 220px minmax(0, 1fr); border-radius: 14px; overflow: hidden; border: 1px solid #1f2024; background: #121212; box-shadow: 0 40px 110px -30px #000; animation: dsu .22s cubic-bezier(.2,.8,.2,1); }
+#dzzSet .ds-key { all: unset; cursor: pointer; min-width: 74px; height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid #34363b; background: #1a1b1e; box-shadow: inset 0 -2px 0 #0c0c0d; font: 600 12.5px var(--mono); color: #f0f5f5; text-align: center; transition: border-color .2s ease; }
+#dzzSet .ds-key.none { color: #676e70; font-family: var(--ui); font-weight: 500; } #dzzSet .ds-key.wait { border-color: var(--acc); color: var(--acc); }
+#dzzSet .ds-pct { display: inline-flex; align-items: center; gap: 6px; color: #676e70; } #dzzSet .ds-pct input { width: 70px; }
 #dzzSet .ds-nvs { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
 #dzzSet .ds-nv { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 10px; padding: 10px; border-radius: 10px; border: 1px solid #1f2024; background: #0e0e0e; transition: border-color .15s; }
 #dzzSet .ds-nv:hover { border-color: #34363b; } #dzzSet .ds-nv.on { border-color: #f0f5f5; }
@@ -96,10 +99,34 @@
     look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
     work: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
     bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    keys: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
     net: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>',
     user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.3 7-5.3s5.8 1.7 7 5.3"/>',
   }
-  const SECTIONS = [['look', 'Appearance', 'Theme, font, and how the app looks'], ['work', 'Workspace', 'How the app is laid out'], ['bell', 'Notifications', 'Toasts and sounds'], ['net', 'Network', 'How dzz talks to Solana'], ['user', 'Account', 'Your profile and sign-in']]
+  // ---------------------------------------------------------------- keybinds (BlockX-style): stored in dzz-keys, fired anywhere in the app
+  const KEY_ACTIONS = [['dump', 'Dump all', 'Every launch wallet sells all, now'], ['dev100', 'Dev sell 100%', 'The dev wallet sells everything'], ['devPct', 'Dev sell %', 'The dev wallet sells the share set below'], ['buyToggle', 'Buy task: start / pause', 'Pauses or resumes the running Buy task'], ['buyStop', 'Buy task: stop', 'Stops the Buy task for good']]
+  const KK = 'dzz-keys'
+  const keys = () => { try { return JSON.parse(localStorage.getItem(KK) || '{}') } catch { return {} } }
+  const setKeys = (k) => { try { localStorage.setItem(KK, JSON.stringify(k)) } catch {} }
+  const keyName = (k) => k.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '↑ ').replace('Backquote', '`').replace('Space', 'Space')
+  let capturing = null
+  addEventListener('keydown', (e) => {
+    if (capturing) {
+      e.preventDefault(); e.stopPropagation(); const K = keys(), b = capturing; capturing = null
+      if (e.key === 'Escape') { b.classList.remove('wait'); b.textContent = K[b.dataset.key] ? keyName(K[b.dataset.key]) : 'Set key'; return }
+      if (e.key === 'Backspace') delete K[b.dataset.key]
+      else { for (const a of Object.keys(K)) if (K[a] === e.code && a !== 'pct') delete K[a]; K[b.dataset.key] = e.code }
+      setKeys(K); if (typeof paint === 'function') paint(); return
+    }
+    const t = document.activeElement, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+    if (document.getElementById('dzzSet') && !document.getElementById('dzzSet').hidden) return
+    const K = keys(), a = Object.keys(K).find((x) => x !== 'pct' && K[x] === e.code); if (!a) return
+    const T = window.DzzTasks; if (!T) return; e.preventDefault()
+    if (a === 'dump') T.dumpAll(false); else if (a === 'dev100') T.devSell(100); else if (a === 'devPct') T.devSell(+K.pct || 50); else if (a === 'buyToggle') T.pauseBuy(); else if (a === 'buyStop') T.stopBuy()
+    window.dzzToast?.(KEY_ACTIONS.find((x) => x[0] === a)[1])
+  }, true)
+  const SECTIONS = [['look', 'Appearance', 'Theme, font, and how the app looks'], ['work', 'Workspace', 'How the app is laid out'], ['bell', 'Notifications', 'Toasts and sounds'], ['keys', 'Keybinds', 'Keys for fast actions while a coin is live'], ['net', 'Network', 'How dzz talks to Solana'], ['user', 'Account', 'Your profile and sign-in']]
   let cur = 'look', built = false
   const row = (title, sub, ctrl, words = '') => `<div class="ds-row" data-words="${esc((title + ' ' + sub + ' ' + words).toLowerCase())}"><div><b>${title}</b><small>${sub}</small></div>${ctrl}</div>`
   const sw = (k) => `<label class="ds-sw"><input type="checkbox" data-k="${k}"${S[k] ? ' checked' : ''}><i></i></label>`
@@ -123,6 +150,12 @@
       return `<div class="ds-sec"><h3>Solana</h3>${row('RPC', 'Where reads and simulations go', `<input class="ds-in" id="dsRpc" value="${esc(rpc)}" style="min-width:300px" spellcheck="false">`, 'rpc endpoint helius')}</div>
         <div class="ds-sec"><h3>Address finder</h3>${row('Threads', 'How many cores look for your address', `<input class="ds-in" id="dsThreads" type="number" min="1" value="${esc(th)}" style="min-width:90px;width:90px">`, 'threads cores grind')}</div>
         <div><button type="button" class="ds-btn acc" id="dsNetSave">Save</button><p class="ds-note" id="dsNetNote"></p></div>`
+    }
+    if (id === 'keys') {
+      const K = keys(), cap = (a) => `<button type="button" class="ds-key${K[a] ? '' : ' none'}" data-key="${a}">${K[a] ? esc(keyName(K[a])) : 'Set key'}</button>`
+      return `<div class="ds-sec" data-words="keybinds hotkeys shortcuts"><h3>Launch</h3>${KEY_ACTIONS.map(([a, t, sub]) => row(t, sub, cap(a), 'key hotkey ' + t.toLowerCase())).join('')}
+        ${row('Dev sell share', 'What "Dev sell %" sells', `<span class="ds-pct"><input class="ds-in" id="dsKeyPct" type="number" min="1" max="100" value="${K.pct || 50}"> %</span>`, 'percent')}</div>
+        <p class="ds-note">Click a key button, then press the key. Backspace clears it, Esc cancels. Keys do nothing while you type in a field. Quick launch slots use 1, 2 and 3.</p>`
     }
     if (id === 'user') return `<div class="ds-sec"><h3>Profile</h3>${row('Edit profile', 'Name, picture and banner', '<button type="button" class="ds-btn" id="dsProf">Edit</button>', 'name picture banner avatar')}${row('Account page', 'Sign-in accounts, wallets, leaderboard', '<a class="ds-btn" href="#account" id="dsAcct">Open</a>', 'wallets discord')}</div>
         <div class="ds-sec"><h3>Session</h3>${row('Sign out', 'Signs this browser out of dzz', '<button type="button" class="ds-btn bad" id="dsOut">Sign out</button>', 'logout')}</div>`
@@ -155,8 +188,10 @@
     $('dsB').addEventListener('change', (e) => {
       const k = e.target.dataset.k; if (k) { S[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; save(); apply(); window.dzzToast?.('Saved') }
       if (e.target.id === 'dsSnd') document.getElementById('snd')?.click()
+      if (e.target.id === 'dsKeyPct') { const K = keys(); K.pct = Math.min(100, Math.max(1, +e.target.value || 50)); setKeys(K) }
     })
     $('dsB').addEventListener('click', async (e) => {
+      const kb = e.target.closest('[data-key]'); if (kb) { capturing = kb; kb.classList.add('wait'); kb.textContent = 'Press a key…'; return }
       const th = e.target.closest('.ds-th[data-theme]'); if (th) { window.DZZTheme?.apply(th.dataset.theme); $('dsB').querySelectorAll('.ds-th').forEach((b) => b.classList.toggle('on', b === th)); return }
       const nv = e.target.closest('[data-nav]'); if (nv) { S.nav = nv.dataset.nav; save(); apply(); placeMe(); paint(); window.dzzToast?.(S.nav === 'top' ? 'Tabs along the top' : 'Tabs in the sidebar'); return }
       const p = e.target.closest('[data-pos]'); if (p) { S.toastPos = p.dataset.pos; save(); apply(); $('dsB').querySelectorAll('[data-pos]').forEach((b) => b.classList.toggle('on', b === p)); window.dzzToast?.('Notifications show here'); return }

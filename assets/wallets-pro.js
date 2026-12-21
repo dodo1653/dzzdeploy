@@ -9,7 +9,7 @@
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const toast = (t, e) => window.dzzToast?.(t, e)
-  const OPS_JS = '/assets/walletops.js?v=1'
+  const OPS_JS = '/assets/walletops.js?v=2'
   let opsLib = null
   const ops = () => (opsLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = OPS_JS; s.onload = () => ok(window.DzzOps); s.onerror = () => { opsLib = null; no(new Error('could not load the wallet tools')) }; document.head.appendChild(s) }))
   const rpc = () => (typeof st !== 'undefined' && st?.settings?.rpc) || undefined
@@ -437,12 +437,12 @@ body.wp-fl #toast { bottom: 100px !important; }
     const s = sheet('Collect from the selected wallets', `${from.length} wallet${from.length > 1 ? 's' : ''} · each pays its own small fee`, `
       <label class="wp-f">To<select class="in" id="wpTo"><option value="phantom">Your connected wallet (Phantom)</option>${tos.map((w) => `<option value="${w.publicKey}">${esc(named(w))} · ${short(w.publicKey)}</option>`).join('')}<option value="other">Another address…</option></select></label>
       <input class="in mono" id="wpAddr" placeholder="Solana address" hidden>
-      <div class="wp-row"><label class="wp-f">How much<span class="wp-seg" id="wpMode" data-v="all"><button data-v="all" class="on" type="button">Everything</button><button data-v="pct" type="button">A share</button><button data-v="sol" type="button">SOL each</button></span></label><label class="wp-f" id="wpValW" hidden>Amount<input class="in mono" id="wpVal" type="number" min="0" step="0.01" value="50"></label></div>
+      <div class="wp-row"><label class="wp-f">How much<span class="wp-seg" id="wpMode" data-v="all"><button data-v="all" class="on" type="button">Everything</button><button data-v="reserve" type="button">Max with reserve</button><button data-v="pct" type="button">A share</button><button data-v="sol" type="button">SOL each</button></span></label><label class="wp-f" id="wpValW" hidden>Amount<input class="in mono" id="wpVal" type="number" min="0" step="0.01" value="50"></label></div>
       <div class="wp-list" id="wpPrev">${from.map((w) => `<div class="wp-li" data-r="${w.publicKey}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><b>…</b></div>`).join('')}</div>`,
       `<button class="btn ghost" data-x2 type="button">Cancel</button><button class="btn acc" id="wpGo" type="button">Collect</button>`)
     segs(s); s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
     $('wpTo').onchange = () => ($('wpAddr').hidden = $('wpTo').value !== 'other')
-    $('wpMode').addEventListener('change', () => { const m = $('wpMode').dataset.v; $('wpValW').hidden = m === 'all'; $('wpVal').value = m === 'pct' ? 50 : 0.01 })
+    $('wpMode').addEventListener('change', () => { const m = $('wpMode').dataset.v; $('wpValW').hidden = m === 'all'; $('wpVal').value = m === 'pct' ? 50 : m === 'reserve' ? 0.002 : 0.01; const l = $('wpValW').querySelector('span, b, em'); if (l) l.textContent = m === 'reserve' ? 'SOL left in each' : m === 'pct' ? '% of each' : 'SOL from each' })
     ops().then((O) => O.balances(from.map((w) => w.publicKey), rpc())).then((b) => from.forEach((w) => { const el = back.querySelector(`[data-r="${w.publicKey}"] b`); if (el) el.textContent = (b[w.publicKey] || 0).toFixed(4) })).catch(() => {})
     $('wpGo').onclick = async () => {
       let to = $('wpTo').value
