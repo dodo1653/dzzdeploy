@@ -57,6 +57,10 @@ window.DzzPnl = (() => {
     const sw = src?.videoWidth || src?.naturalWidth || src?.width, sh = src?.videoHeight || src?.naturalHeight || src?.height; if (!sw || !sh) return
     const k = Math.max(w / sw, h / sh) * zoom, dw = sw * k, dh = sh * k; g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh)
   }
+  function contain(g, src, w, h) {
+    const sw = src?.videoWidth || src?.naturalWidth || src?.width, sh = src?.videoHeight || src?.naturalHeight || src?.height; if (!sw || !sh) return
+    const k = Math.min(w / sw, h / sh), dw = sw * k, dh = sh * k; g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  }
   function frameOf(now) {
     if (!bg) return null
     if (bg.kind === 'frames') { const t = (now - bg.t0) % (bg.dur * 1000); let f = bg.frames[0]; for (const x of bg.frames) if (x.t <= t) f = x; return f.img }
@@ -85,7 +89,10 @@ window.DzzPnl = (() => {
       else { g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 1; for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() } for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke() } }
     } else {
       const src = frameOf(now)
-      if (src) { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; cover(g, src, W, H, S.blur > 0 ? 1.06 : 1); g.filter = 'none' }
+      if (src && bg.fit === 'contain') {   // your own picture: all of it, never cropped; a soft blurred copy fills the edges
+        g.filter = 'blur(28px) brightness(.7)'; cover(g, src, W, H, 1.12); g.filter = 'none'
+        if (S.blur > 0) g.filter = `blur(${S.blur}px)`; contain(g, src, W, H); g.filter = 'none'
+      } else if (src) { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; cover(g, src, W, H, S.blur > 0 ? 1.06 : 1); g.filter = 'none' }
       g.fillStyle = `rgba(4,5,8,${S.dim})`; g.fillRect(0, 0, W, H)
       const l = g.createLinearGradient(0, 0, W * .75, 0); l.addColorStop(0, 'rgba(4,5,8,.62)'); l.addColorStop(1, 'rgba(4,5,8,0)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
       const b = g.createLinearGradient(0, H * .6, 0, H); b.addColorStop(0, 'rgba(4,5,8,0)'); b.addColorStop(1, 'rgba(4,5,8,.55)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
@@ -143,9 +150,20 @@ window.DzzPnl = (() => {
   async function fromBlob(blob) {
     const url = URL.createObjectURL(blob)
     if (blob.type.startsWith('video/')) {
-      const v = document.createElement('video'); v.src = url; v.muted = true; v.loop = true; v.playsInline = true
-      await new Promise((ok) => { v.onloadeddata = ok; v.onerror = ok }); v.play().catch(() => {})
-      return { kind: 'video', el: v, dur: v.duration || 6 }
+      // kept in the page (hidden) and playing from the start: a video off the page often never loads its first frame
+      const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.autoplay = true
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', '')
+      v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none'
+      ;(document.getElementById('pqVids') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'pqVids' }))).appendChild(v)
+      v.src = url
+      const ok = await new Promise((done) => {
+        const t = setTimeout(() => done(v.readyState >= 2), 8000)
+        v.oncanplay = () => { clearTimeout(t); done(true) }; v.onloadeddata = () => { clearTimeout(t); done(true) }; v.onerror = () => { clearTimeout(t); done(false) }
+        v.play().catch(() => {})
+      })
+      if (!ok || !v.videoWidth) { v.remove(); URL.revokeObjectURL(url); throw new Error('unplayable') }
+      v.play().catch(() => {})
+      return { kind: 'video', el: v, dur: isFinite(v.duration) && v.duration > 0 ? v.duration : 6 }
     }
     if (blob.type === 'image/gif' && 'ImageDecoder' in window) try {
       const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: 'image/gif' }); await dec.tracks.ready
@@ -153,24 +171,38 @@ window.DzzPnl = (() => {
       for (let i = 0; i < Math.min(n, 400); i++) { const { image } = await dec.decode({ frameIndex: i }); const d = Math.max(20, (image.duration || 100000) / 1000); frames.push({ img: await createImageBitmap(image), t, d }); t += d; image.close() }
       if (frames.length > 1) return { kind: 'frames', frames, dur: t / 1000, t0: performance.now() }
     } catch {}
-    return { kind: 'img', el: await loadImg(url) }
+    const im = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url })
+    if (!im || !im.naturalWidth) { URL.revokeObjectURL(url); throw new Error('unreadable') }
+    try { await im.decode() } catch {}
+    return { kind: 'img', el: im }
   }
   async function setBg(id) {
-    cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause()
+    cancelAnimationFrame(raf); if (bg?.el?.pause) { bg.el.pause(); if (bg.kind === 'video') bg.el.remove() }
     if (id === 'ink' || id === 'glow') bg = { kind: 'drawn', id }
-    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner } : { kind: 'drawn', id: 'ink' }
+    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner, fit: 'contain' } : { kind: 'drawn', id: 'ink' }
     else if (PHOTOS.some(([p]) => p === id)) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
-    else { const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('pit'); bg = await fromBlob(rec.blob) }
+    else {
+      const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('pit')
+      try { bg = await fromBlob(rec.blob); bg.fit = 'contain' } catch { toast('That file won’t open in this browser. Use a PNG, JPG, WebP or GIF, or an MP4 (H.264) or WebM.'); return setBg('pit') }
+    }
     S.bg = id; save(); drawBgs(); loop()
   }
   async function upload(file) {
     if (!file) return
-    if (!/^(image\/(png|jpe?g|webp|gif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP or GIF picture, or an MP4, WebM or MOV video.')
+    toast('Loading your background…')
+    // some files come with no type: go by the name
+    const ext = (file.name.split('.').pop() || '').toLowerCase(), TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
+    if (!file.type && TYPES[ext]) file = new File([file], file.name, { type: TYPES[ext] })
+    if (/heic|heif/i.test(file.type + ext)) return toast('HEIC photos don’t open in this browser. Export it as JPG or PNG first.')
+    if (!/^(image\/(png|jpe?g|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP, AVIF or GIF picture, or an MP4, WebM or MOV video.')
     if (file.size > 60e6) return toast('That file is over 60 MB.')
-    const id = 'u' + Date.now().toString(36), b = await fromBlob(file)
+    const id = 'u' + Date.now().toString(36)
+    let b; try { b = await fromBlob(file) } catch { return toast(file.type.startsWith('video/') ? 'That video won’t play in this browser (iPhone MOV is often HEVC). Use an MP4 (H.264) or WebM.' : 'That picture won’t open in this browser. Try a PNG or JPG.') }
     if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
-    const c = document.createElement('canvas'); c.width = 240; c.height = 135; cover(c.getContext('2d'), b.kind === 'frames' ? b.frames[0].img : b.el, 240, 135)
+    const c = document.createElement('canvas'); c.width = 240; c.height = 135; const cg = c.getContext('2d'), th = b.kind === 'frames' ? b.frames[0].img : b.el
+    cg.fillStyle = '#0a0b0e'; cg.fillRect(0, 0, 240, 135); cg.filter = 'blur(10px) brightness(.7)'; cover(cg, th, 240, 135, 1.12); cg.filter = 'none'; contain(cg, th, 240, 135)
     await idb('put', id, { id, at: Date.now(), blob: file, thumb: c.toDataURL('image/jpeg', .7), moving: b.kind !== 'img' })
+    if (b.kind === 'video') b.el.remove()
     await loadUploads(); for (const u of uploads.slice(6)) await idb('del', u.id).catch(() => {})
     await loadUploads(); setBg(id)
   }
@@ -180,7 +212,7 @@ window.DzzPnl = (() => {
       + tile('ink', '<span class="pq-plain ink"></span>', 'Ink') + tile('glow', '<span class="pq-plain glow"></span>', 'Glow')
       + (banner ? tile('banner', `<img src="${esc(banner.src)}" alt="">`, 'Your banner') : '')
       + uploads.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
-      + `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 60 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>`
+      + `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 60 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>`
     $('pqVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
   }
   function loop() {
@@ -203,7 +235,7 @@ window.DzzPnl = (() => {
     if (recording || !bg || !(bg.kind === 'video' || bg.kind === 'frames')) return
     const type = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t))
     if (!type) return toast('This browser can\'t record video. Try Chrome.')
-    const cv = $('pqCv'), secs = Math.min(15, Math.max(3, bg.dur || 6)), stream = cv.captureStream(0), track = stream.getVideoTracks()[0]
+    const cv = $('pqCv'), secs = Math.min(15, Math.max(3, isFinite(bg.dur) ? bg.dur : 6)), stream = cv.captureStream(0), track = stream.getVideoTracks()[0]
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [], btn = $('pqVideo')
     recording = true; cancelAnimationFrame(raf); btn.disabled = true
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
@@ -222,7 +254,7 @@ window.DzzPnl = (() => {
     if (built) return; built = true
     const el = document.createElement('div'); el.className = 'pq-back'; el.id = 'pqBack'; el.hidden = true
     el.innerHTML = `<div class="pq-sheet" role="dialog" aria-label="Share your PnL">
-      <div class="pq-head"><div><h3>Share your PnL</h3><p>From your dzz profile: fees collected minus launch costs, across every wallet on the account.</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="pq-head"><div><h3>Share your PnL</h3><p>Fees collected minus launch costs, every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pq-body">
         <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
         <div class="pq-side">
