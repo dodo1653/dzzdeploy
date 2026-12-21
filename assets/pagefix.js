@@ -16,10 +16,15 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .view[data-view="launch"] .lx { min-height: calc(100vh - 64px - 30px) !important; }
 /* the launch card (Launches page): the market column stays on one screen with Meteora and private launch on */
 #lcBody .mflow { row-gap: 12px !important; }
-#lcBody #venue { display: inline-flex !important; grid-template-columns: none !important; flex-wrap: nowrap !important; max-width: 100%; gap: 2px; }
-#lcBody #venue > button { padding: 0 10px; min-width: 0; flex: none; }
-#lcBody #venue > button:not(.on) { font-size: 0 !important; gap: 0 !important; width: 38px !important; min-width: 0 !important; max-width: 38px; padding: 0 !important; justify-content: center; overflow: hidden; }
-#lcBody #venue > button:not(.on) > :not(img) { display: none !important; }
+/* venues: five equal tiles, each with its logo and a short name (user: the logo-only mix looked off) */
+#lcBody #venue { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; width: 100%; padding: 0 !important; border: 0 !important; background: none !important; }
+#lcBody #venue > .thumb { display: none !important; }
+#lcBody #venue > button.vbtn { display: flex !important; align-items: center; justify-content: center; gap: 7px; height: 36px; min-width: 0; padding: 0 8px !important; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0b; color: #8a9093; font: 500 12.5px var(--ui) !important; white-space: nowrap; overflow: hidden; transition: border-color .3s ease, background-color .3s ease, color .3s ease; }
+#lcBody #venue > button.vbtn::after { content: attr(data-short) !important; overflow: hidden; text-overflow: ellipsis; }
+#lcBody #venue > button.vbtn .vlogo { width: 16px !important; height: 16px !important; flex: none; opacity: .8; filter: none; }
+#lcBody #venue > button.vbtn:hover { border-color: #34363b; color: #f0f5f5; }
+#lcBody #venue > button.vbtn.on { border-color: rgba(var(--acc-rgb), .6); background: rgba(var(--acc-rgb), .08); color: #f0f5f5; }
+#lcBody #venue > button.vbtn.on .vlogo { opacity: 1; }
 #lcBody .mflow > #venueRow { order: -2; }
 #lcBody .mflow > .fl:has(#mfee) { order: 1; flex: 1 1 calc(58% - 10px) !important; min-width: 0; }
 #lcBody .mflow > .fl:has(#msnipe) { order: 2; flex: 1 1 calc(42% - 10px) !important; min-width: 0; }
@@ -44,6 +49,8 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
   document.head.appendChild(st)
 
   addEventListener('DOMContentLoaded', () => {
+    const SHORT = { pump: 'pump.fun', meteora: 'Meteora', float: 'Float', elysium: 'Elysium', etchy: 'Etchy' }
+    document.querySelectorAll('#venue > button.vbtn').forEach((b) => { b.dataset.short = SHORT[b.dataset.v] || b.title || '' })
     const box = $('privBox'); if (!box) return
     const bar = document.createElement('div'); bar.className = 'pv-bar'; bar.hidden = true
     bar.innerHTML = '<span class="s" id="pvS"></span><button type="button" class="btn sm" id="pvOpen">Details</button>'
