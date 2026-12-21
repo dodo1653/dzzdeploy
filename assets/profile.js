@@ -89,6 +89,19 @@
 .pe-btn.danger { background: none; border-color: transparent; color: #c7716a; } .pe-btn.danger:hover { color: #ff8a7a; background: #1a1314; }
 .pe-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .pe-btn .brand { fill: currentColor; stroke: none; }
 .pe-btn img { width: 16px; height: 16px; border-radius: 50%; }
+.pe-pics { display: flex; gap: 14px; flex-wrap: wrap; padding: 12px; border-radius: 10px; border: 1px solid #1f2024; background: #0a0a0a; }
+.pe-pic { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; gap: 7px; width: 62px; }
+.pe-pic .im { position: relative; width: 56px; height: 56px; border-radius: 50%; background: #18191c; display: grid; place-items: center; box-shadow: 0 0 0 1px #26272b; transition: box-shadow .15s, transform .15s; }
+.pe-pic .im img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.pe-pic .ini { font: 600 20px var(--head); color: #9aa0a3; }
+.pe-pic:hover .im { box-shadow: 0 0 0 1px #4a4c52; transform: translateY(-1px); }
+.pe-pic.on .im { box-shadow: 0 0 0 2px #0a0a0a, 0 0 0 4px #f0f5f5; }
+.pe-pic .t { font: 500 11.5px var(--ui); color: #8a9093; } .pe-pic.on .t { color: #f0f5f5; }
+.pe-pic.up .im { background: transparent; box-shadow: none; border: 1.5px dashed #3a3c42; color: #9aa0a3; } .pe-pic.up:hover .im { border-color: #74787e; color: #fff; }
+.pe-pic.up svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pe-pic .bd { position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%; background: #0a0a0a; box-shadow: 0 0 0 2px #0a0a0a; display: grid; place-items: center; color: #fff; }
+.pe-pic .bd svg { width: 10px; height: 10px; fill: currentColor; }
+.pe-pic .ck { position: absolute; left: -3px; top: -3px; width: 18px; height: 18px; border-radius: 50%; background: #f0f5f5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4l2.6 2.6L12 5.4' fill='none' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; box-shadow: 0 0 0 2px #0a0a0a; }
 .pe-tip { margin-top: 8px; font: 400 12px/16px var(--ui); color: #4f5558; }
 /* the preview: the card as others see it */
 .pe-card { border-radius: 12px; overflow: hidden; border: 1px solid #1f2024; background: #141416; box-shadow: 0 24px 60px -30px #000; }
@@ -104,12 +117,14 @@
 .pe-f .pe-msg { margin-right: auto; font: 400 12.5px var(--ui); color: #676e70; } .pe-f .pe-msg.warn { color: #e8c07a; } .pe-f .pe-msg.err { color: #ff8a7a; }
 .pe-f .pe-btn { height: 36px; padding: 0 16px; font-size: 13px; }
 /* the crop step */
-.pe-crop { padding: 18px 22px 20px; display: grid; gap: 14px; }
-.pe-stage { position: relative; margin: 0 auto; width: 100%; max-width: 820px; aspect-ratio: 3 / 1; border-radius: 10px; overflow: hidden; background: #000; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #1f2024; }
-.pe-stage.av { max-width: 380px; aspect-ratio: 1; }
+.pe-crop { padding: 20px 22px 18px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pe-crop[hidden] { display: none; }
+.pe-stage { position: relative; flex: none; width: min(820px, 100%); height: auto; aspect-ratio: 3 / 1; border-radius: 10px; overflow: hidden; background: #000; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #1f2024; }
+.pe-stage.av { width: min(360px, 100%); aspect-ratio: 1 / 1; border-radius: 12px; background: #0a0a0a; }
 .pe-stage:active { cursor: grabbing; }
-.pe-stage canvas { width: 100%; height: 100%; display: block; }
-.pe-stage.av::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.6); pointer-events: none; }
+.pe-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pe-stage.av::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.62), inset 0 0 0 1.5px rgba(255,255,255,.55); pointer-events: none; }
+.pe-stage:not(.av)::after { content: ''; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); pointer-events: none; }
 .pe-zoom { display: flex; align-items: center; gap: 12px; justify-content: center; color: #676e70; }
 .pe-zoom input { width: min(320px, 60vw); -webkit-appearance: none; appearance: none; height: 3px; border-radius: 3px; background: #2a2b30; outline: 0; }
 .pe-zoom input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #f0f5f5; cursor: pointer; }
@@ -145,7 +160,7 @@
         <div class="pe-form">
           <div><div class="pe-l">Display name <small id="peCount"></small></div><input class="pe-in" id="peName" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Your name"></div>
           <div><div class="pe-l">Profile picture <small>any picture · shown round</small></div>
-            <div class="pe-media"><span class="pe-thumb" id="peAvT"></span><div class="pe-acts"><label class="pe-btn acc"><input type="file" id="peAvFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload</label><span id="peAvAcc" style="display:contents"></span><button class="pe-btn danger" id="peAvClear" type="button">Remove</button></div></div></div>
+            <div class="pe-pics" id="pePics"></div><input type="file" id="peAvFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden></div>
           <div><div class="pe-l">Banner <small>any picture · 3 : 1</small></div>
             <div class="pe-media"><span class="pe-thumb wide" id="peBnT"></span><div class="pe-acts"><label class="pe-btn acc"><input type="file" id="peBnFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload</label><button class="pe-btn danger" id="peBnClear" type="button">Remove</button></div></div>
             <div class="pe-tip">You place and zoom a picture before it is saved. Drop a file on the window to upload it.</div></div>
@@ -164,11 +179,17 @@
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) { e.stopPropagation(); crop ? endCrop() : close() } }, true)
     $('peName').oninput = () => { draft.name = $('peName').value; draw() }
     $('peName').onkeydown = (e) => { if (e.key === 'Enter') save() }
-    $('peAvClear').onclick = () => { draft.avatar = { clear: true }; draw() }
     $('peBnClear').onclick = () => { draft.banner = { clear: true }; draw() }
     $('peAvFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startCrop(f, 'avatar') }
     $('peBnFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startCrop(f, 'banner') }
-    $('peAvAcc').onclick = (e) => { const b = e.target.closest('button[data-url]'); if (b) { draft.avatar = { url: b.dataset.url }; draw() } }
+    $('pePics').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      if (b.dataset.up != null) return $('peAvFile').click()
+      if (b.dataset.url) draft.avatar = b.dataset.url === me?.avatar ? undefined : { url: b.dataset.url }
+      else if (b.dataset.own != null) { /* already the one in use */ }
+      else if (b.dataset.none != null) draft.avatar = me?.avatar ? { clear: true } : undefined
+      draw()
+    }
     // a file dropped on the window: a square-ish picture becomes the profile picture, a wide one the banner
     el.addEventListener('dragover', (e) => { if (!crop) e.preventDefault() })
     el.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || crop) return; const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); startCrop(f, i.naturalWidth / i.naturalHeight > 1.6 ? 'banner' : 'avatar') }; i.onerror = () => { URL.revokeObjectURL(u); startCrop(f, 'avatar') }; i.src = u })
@@ -178,13 +199,18 @@
     const n = draft.name, av = avSrc(), bn = bnVal(), init = esc((n.trim() || '?')[0].toUpperCase())
     $('peCount').textContent = `${n.trim().length} / 32`
     $('peCb').style.background = bannerCss(bn); $('peBnT').style.background = bannerCss(bn)
-    $('peCav').innerHTML = $('peAvT').innerHTML = av ? `<img src="${esc(av)}" alt="">` : init
+    $('peCav').innerHTML = av ? `<img src="${esc(av)}" alt="">` : init
     $('peCn').textContent = n.trim() || 'Your name'
     $('peCh').innerHTML = handles(me).map((x) => `<span>${ICON_SVG[x.p] || ''}${esc(x.h)}</span>`).join('')
     const w = me?.wallets?.length || 0; $('peCw').textContent = String(w); $('peCi').textContent = (me?.identities || []).map((i) => NAMES[i.provider] || i.provider).join(', ') || 'Wallet'
-    // your linked accounts' pictures, one click each
-    $('peAvAcc').innerHTML = (me?.identities || []).filter((i) => i.avatar && i.avatar !== av).map((i) => `<button type="button" class="pe-btn" data-url="${esc(i.avatar)}"><img src="${esc(i.avatar)}" alt="">Use ${esc(NAMES[i.provider] || i.provider)}</button>`).join('')
-    $('peAvClear').hidden = !av; $('peBnClear').hidden = !bn
+    // the picture tiles
+    const ids = (me?.identities || []).filter((i) => i.avatar), idAv = new Set(ids.map((i) => i.avatar))
+    const own = av && !idAv.has(av) ? av : '', tileImg = (src) => `<img src="${esc(src)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{className:'ini',textContent:'${init}'}))">`
+    $('pePics').innerHTML = `<button type="button" class="pe-pic up" data-up title="Upload any picture"><span class="im"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="t">Upload</span></button>`
+      + (own ? `<button type="button" class="pe-pic on" data-own title="Your picture"><span class="im">${tileImg(own)}<i class="ck"></i></span><span class="t">Yours</span></button>` : '')
+      + ids.map((i) => `<button type="button" class="pe-pic${av === i.avatar ? ' on' : ''}" data-url="${esc(i.avatar)}" title="Your ${esc(NAMES[i.provider] || i.provider)} picture"><span class="im">${tileImg(i.avatar)}<b class="bd">${ICON_SVG[i.provider] || ''}</b>${av === i.avatar ? '<i class="ck"></i>' : ''}</span><span class="t">${esc(NAMES[i.provider] || i.provider)}</span></button>`).join('')
+      + `<button type="button" class="pe-pic none${av ? '' : ' on'}" data-none title="No picture: your first letter"><span class="im"><b class="ini">${init}</b>${av ? '' : '<i class="ck"></i>'}</span><span class="t">Letter</span></button>`
+    $('peBnClear').hidden = !bn
     const dirty = changed(); msg(dirty ? 'Unsaved changes' : '', dirty ? 'warn' : ''); $('peSave').disabled = !dirty && !crop
   }
   const msg = (t, k = '') => { const m = $('peMsg'); m.textContent = t || ''; m.className = 'pe-msg' + (k ? ' ' + k : '') }
@@ -220,7 +246,7 @@
       const [W, H] = kind === 'avatar' ? [400, 400] : [1500, 500]
       crop = { kind, img, url, W, H, z: 1, x: 0, y: 0 }
       $('peMain').hidden = true; $('peCrop').hidden = false; $('peStage').className = 'pe-stage' + (kind === 'avatar' ? ' av' : '')
-      $('peT').textContent = kind === 'avatar' ? 'Place your picture' : 'Place your banner'; $('peSave').textContent = 'Apply'; $('peSave').disabled = false
+      $('peT').textContent = kind === 'avatar' ? 'Place your picture' : 'Place your banner'; $('peSub').textContent = 'Drag to move it, zoom with the slider or the mouse wheel. What is inside the frame is saved.'; $('peSave').textContent = 'Apply'; $('peSave').disabled = false
       $('peZoom').value = 1; msg('Drag to move · zoom to fit'); paintCrop()
     }
     img.onerror = () => { URL.revokeObjectURL(url); msg(/heic|heif/i.test(file.type + file.name) ? 'HEIC photos don’t open here: export it as JPG or PNG.' : 'That file is not a picture this browser can open.', 'err') }
@@ -255,7 +281,7 @@
   }
   function endCrop() {
     if (crop) URL.revokeObjectURL(crop.url); crop = null
-    $('peCrop').hidden = true; $('peMain').hidden = false; $('peT').textContent = 'Edit profile'; $('peSave').textContent = 'Save changes'; draw()
+    $('peCrop').hidden = true; $('peMain').hidden = false; $('peT').textContent = 'Edit profile'; $('peSub').textContent = 'How you show on dzz: the dashboard, the leaderboard, your PnL card'; $('peSave').textContent = 'Save changes'; draw()
   }
 
   // the old buttons open this window

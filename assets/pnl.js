@@ -12,7 +12,7 @@ window.DzzPnl = (() => {
     window.dzzToast ? window.dzzToast(t) : console.log(t)
   }
   const KEY = 'dzz.pnl.v4'
-  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
+  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0, fit: 'fill' }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   let period = S.period, dayKey = ''   // period on screen; a day clicked on the calendar is shown but never saved as the default
@@ -93,11 +93,12 @@ window.DzzPnl = (() => {
       else { g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 1; for (let x = 0; x <= W; x += 40) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() } for (let y = 0; y <= H; y += 40) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke() } }
     } else {
       const src = frameOf(now)
-      if (src && bg.fit === 'contain') {   // your own picture: all of it, never cropped; a soft blurred copy fills the edges
+      if (src && bg.own && S.fit === 'stretch') { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; g.drawImage(src, 0, 0, W, H); g.filter = 'none' }
+      else if (src && bg.own && S.fit === 'fit') {   // all of it, never cropped; a soft blurred copy fills the edges
         g.filter = 'blur(28px) brightness(.7)'; cover(g, src, W, H, 1.12); g.filter = 'none'
         if (S.blur > 0) g.filter = `blur(${S.blur}px)`; contain(g, src, W, H); g.filter = 'none'
       } else if (src) { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; cover(g, src, W, H, S.blur > 0 ? 1.06 : 1); g.filter = 'none' }
-      g.fillStyle = `rgba(4,5,8,${S.dim})`; g.fillRect(0, 0, W, H)
+      g.fillStyle = `rgba(4,5,8,${bg.own ? S.dim * .6 : S.dim})`; g.fillRect(0, 0, W, H)
       const l = g.createLinearGradient(0, 0, W * .75, 0); l.addColorStop(0, 'rgba(4,5,8,.62)'); l.addColorStop(1, 'rgba(4,5,8,0)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
       const b = g.createLinearGradient(0, H * .6, 0, H); b.addColorStop(0, 'rgba(4,5,8,0)'); b.addColorStop(1, 'rgba(4,5,8,.55)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
     }
@@ -183,11 +184,11 @@ window.DzzPnl = (() => {
   async function setBg(id) {
     cancelAnimationFrame(raf); if (bg?.el?.pause) { bg.el.pause(); if (bg.kind === 'video') bg.el.remove() }
     if (id === 'ink' || id === 'glow') bg = { kind: 'drawn', id }
-    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner, fit: 'contain' } : { kind: 'drawn', id: 'ink' }
+    else if (id === 'banner') bg = banner ? { kind: 'img', el: banner, own: true } : { kind: 'drawn', id: 'ink' }
     else if (PHOTOS.some(([p]) => p === id)) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
     else {
       const rec = session.find((x) => x.id === id) || await idb('get', id).catch(() => null); if (!rec) return setBg('pit')
-      try { bg = await fromBlob(rec.blob); bg.fit = 'contain' } catch { toast('That file won’t open in this browser. Use a PNG, JPG, WebP or GIF, or an MP4 (H.264) or WebM.'); return setBg('pit') }
+      try { bg = await fromBlob(rec.blob); bg.own = true } catch { toast('That file won’t open in this browser. Use a PNG, JPG, WebP or GIF, or an MP4 (H.264) or WebM.'); return setBg('pit') }
     }
     S.bg = id; save(); drawBgs(); loop()
   }
@@ -209,7 +210,7 @@ window.DzzPnl = (() => {
       // show it now, from what is already decoded
       cancelAnimationFrame(raf); if (bg?.el?.pause && bg.el !== b.el) { bg.el.pause(); if (bg.kind === 'video') bg.el.remove() }
       if (b.kind === 'video') { b.el.currentTime = 0; b.el.play().catch(() => {}) } else if (b.kind === 'frames') b.t0 = performance.now()
-      bg = { ...b, fit: 'contain' }; S.bg = id; save()
+      bg = { ...b, own: true }; S.bg = id; save()
       let kept = true
       try { await idb('put', id, rec); await loadUploads(); for (const u of uploads.slice(8)) await idb('del', u.id).catch(() => {}); await loadUploads() }
       catch (e) { kept = false; session.unshift(rec) }
@@ -217,16 +218,18 @@ window.DzzPnl = (() => {
       toast(kept ? 'Background set' : 'Background set for now: this browser would not keep a file that big')
     } catch (e) { busyUp(false); console.error('[dzz pnl] upload', e); toast('That upload failed: ' + String(e?.message || e).slice(0, 80)) }
   }
-  const busyUp = (on) => { const t = document.querySelector('#pqBgs .pq-up'); if (t) t.classList.toggle('busy', on) }
+  const busyUp = (on) => { busyNow = on; const t = document.querySelector('#pqBgs .pq-up'); if (t) t.classList.toggle('busy', on) }
+  let busyNow = false
   function drawBgs() {
     const tile = (id, inner, label, extra = '') => `<button type="button" class="pq-bg${S.bg === id ? ' on' : ''}" data-bg="${id}" title="${esc(label)}" aria-label="${esc(label)}">${inner}${extra}</button>`
     const mine = [...session, ...uploads]
-    $('pqBgs').innerHTML = `<label class="pq-bg pq-up" title="Any picture, GIF or video"><input type="file" accept="image/*,video/*,.heic,.heif,.tif,.tiff,.mov,.mkv,.avi,.wmv,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></label>`
+    $('pqBgs').innerHTML = `<button type="button" class="pq-bg pq-up" data-up title="Any picture, GIF or video"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></button>`
       + mine.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
       + PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
       + tile('ink', '<span class="pq-plain ink"></span>', 'Ink') + tile('glow', '<span class="pq-plain glow"></span>', 'Glow')
       + (banner ? tile('banner', `<img src="${esc(banner.src)}" alt="">`, 'Your banner') : '')
     $('pqVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
+    if (busyNow) document.querySelector('#pqBgs .pq-up')?.classList.add('busy')
   }
   function loop() {
     cancelAnimationFrame(raf)
@@ -282,6 +285,7 @@ window.DzzPnl = (() => {
 #pqBack .pq-chips button:hover { color: #d6d6d6; } #pqBack .pq-chips button.on { color: #0a0a0a; }
 #pqBack .pq-chips .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 6px; background: #f2f2f2; transition: left .25s cubic-bezier(.2,.8,.2,1), width .25s cubic-bezier(.2,.8,.2,1); }
 #pqBack .pq-side { display: grid; gap: 18px; }
+#pqBack .pq-fitrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; } #pqBack .pq-fitrow em { font: 400 12px Geist, system-ui; font-style: normal; color: #8a8a8a; }
 #pqBack .pq-f > span { display: block; margin-bottom: 8px; font: 500 10.5px Geist, system-ui; letter-spacing: .09em; text-transform: uppercase; color: #6a6a6a; }
 #pqBack .pq-bgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #pqBack .pq-bg { position: relative; padding: 0; border: 0; border-radius: 7px; overflow: hidden; aspect-ratio: 16 / 10; background: #151515; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.06); transition: box-shadow .15s, transform .15s; }
@@ -333,7 +337,9 @@ window.DzzPnl = (() => {
           </div>
         </div>
         <div class="pq-side">
-          <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
+          <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div>
+            <div class="pq-fitrow"><em>Your picture</em><div class="seg pq-chips" id="pqFit"><span class="thumb"></span><button data-v="fill">Fill</button><button data-v="fit">Fit</button><button data-v="stretch">Stretch</button></div></div>
+            <input type="file" id="pqFile" accept="image/*,video/*,.heic,.heif,.tif,.tiff,.mov,.mkv,.avi,.wmv,.m4v" hidden></div>
           <div class="pq-f"><span>Style</span>
             <div class="pq-dots"><label title="Text"><input type="color" id="pq_text"><i></i>Text</label><label title="Profit"><input type="color" id="pq_up"><i></i>Profit</label><label title="Loss"><input type="color" id="pq_down"><i></i>Loss</label></div>
             <label class="pq-sw">Bold figures<input type="checkbox" id="pq_bold"><i></i></label>
@@ -354,7 +360,7 @@ window.DzzPnl = (() => {
       s.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); on(b.dataset.v) }
       return place
     }
-    const places = [seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
+    const places = [seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() }), seg('pqFit', S.fit, (v) => { S.fit = v; save(); redraw() })]
     build.place = () => places.forEach((p) => p())
     const dot = (k) => { const i = $('pq_' + k); if (i?.nextElementSibling) i.nextElementSibling.style.background = i.value }
     for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; dot(k); i.oninput = () => { S[k] = i.value; dot(k); save(); redraw() } }
@@ -363,9 +369,10 @@ window.DzzPnl = (() => {
     $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) { $('pq_' + k).value = S[k]; $('pq_' + k).nextElementSibling.style.background = S[k] } for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
     $('pqBgs').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); session = session.filter((x) => x.id !== del.dataset.del); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
+      if (e.target.closest('[data-up]')) return $('pqFile').click()
       const b = e.target.closest('[data-bg]'); if (b) setBg(b.dataset.bg)
     })
-    $('pqBgs').addEventListener('change', (e) => { if (e.target.type === 'file') upload(e.target.files[0]) })
+    $('pqFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; upload(f) })
     const stage = el.querySelector('.pq-stage'), sheet = el.querySelector('.pq-sheet')
     sheet.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); sheet.addEventListener('dragleave', (e) => { if (!sheet.contains(e.relatedTarget)) stage.classList.remove('drop') })
     sheet.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
