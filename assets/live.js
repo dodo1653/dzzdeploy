@@ -18,6 +18,12 @@
 // background), then only the new transactions (getTransaction, up to 20 in one request); pump.fun's TradeEvent in each one gives
 // the side, SOL, tokens, trader and the market cap right after it. Through /api/h/rpc (the site's RPC gateway), or the RPC
 // in Settings when that is not reachable. Curve read every 6 s, holdings every 12 s, SOL balances every 15 s.
+// Meteora (Dynamic Bonding Curve, and after graduation its DAMM pool): the same full screen. Trades come from the POOL's signatures,
+// decoded from the DBC program's swap events (EvtSwap / EvtSwap2 / EvtSwap3, layouts from the SDK IDL; the trader is the swap
+// instruction's payer), Jupiter's datapi.jup.ag/v1/txs as the fallback; amounts are in the pair's own unit (SOL, USDC, WBTC ...);
+// buys / sells go through MeteoraLaunch (assets/meteora.js) as Jito bundles, Jupiter once the coin has graduated.
+// Live layout (BlockX's workspace): while a coin is on screen the Launch page shows only the live panel, sized to the window
+// (header + actions, chart | activity, wallets | tasks; inner panels scroll); "Back to setup" shows the launch workspace again.
 ;(() => {
   const $ = (id) => document.getElementById(id)
   const q = (id) => P?.querySelector('#' + id) || null   // inside the panel (it is built before it is placed)
@@ -42,10 +48,23 @@
   // ---------------------------------------------------------------- numbers
   const fSol = (v, d = 3) => (v == null || !isFinite(v) ? '–' : (Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(Math.abs(v) < 0.01 && v !== 0 ? 4 : d)))
   const fUsd = (v) => (v == null || !isFinite(v) ? '–' : (v < 0 ? '-' : '') + '$' + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e3 ? (Math.abs(v) / 1e3).toFixed(Math.abs(v) >= 1e5 ? 0 : 2) + 'K' : Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 2)))
-  const fMc = (sol) => (sol == null ? '–' : usd() ? fUsd(sol * usd()) : fSol(sol, 1) + ' SOL')
-  const fTok = (raw) => { const v = Number(raw) / 1e6; return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v ? v.toFixed(0) : '0' }
+  const fMc = (sol) => (sol == null ? '–' : qUsd() ? fUsd(sol * qUsd()) : (QSYM() === 'SOL' ? fSol(sol, 1) : fA(sol)) + ' ' + QSYM())
+  const fTok = (raw) => { const v = Number(raw) / 10 ** bdec(); return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v ? v.toFixed(0) : '0' }
   const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '')
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+  // the coin's venue: pump.fun (SOL, 6 decimals, 1e15 raw supply) or Meteora (any pair; supply, decimals and quote from its pool)
+  const met = () => S?.venue === 'met'
+  const sup = () => (met() && S.supplyRaw) || SUPPLY
+  const bdec = () => (met() && S.bdec != null ? S.bdec : 6)
+  const QSYM = () => (met() && S.qsym) || 'SOL'
+  const qUsd = () => (met() ? (S.qsol !== false ? usd() : S.qUsd || (S.perSol && usd() ? usd() / S.perSol : 0)) : usd())   // a token pair: Jupiter's price, else SOL/USD over the pool's own rate
+  // the pair's mark next to a figure: the Solana logo (as figures.js draws it), a token pair's own Jupiter icon, else its ticker after the number
+  const SOLM = '<img class="solm" src="/assets/venues/sol.svg" alt="" aria-hidden="true">'
+  const MK = () => (QSYM() === 'SOL' ? SOLM : S?.qicon ? `<img class="solm lvc-qi" src="${esc(S.qicon)}" alt="" aria-hidden="true">` : '')
+  const fA = (v, d) => (QSYM() !== 'SOL' && v != null && isFinite(v) && v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v, d))   // WBTC-size figures keep 3 significant digits
+  const amt = (v, d) => (MK() ? MK() + fA(v, d) : fA(v, d) + ' ' + esc(QSYM()))   // HTML
+  const amtT = (v, d) => fA(v, d) + ' ' + QSYM()                                     // plain text (toasts, titles)
+  const toSolQ = (v) => (v == null ? null : met() && S.qsol === false ? (S.perSol ? v / S.perSol : null) : v)
 
   // ---------------------------------------------------------------- base58
   const A58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -112,11 +131,64 @@
     }
     return out
   }
-  // the default trade source: new signatures on the mint, then their transactions. Tests replace DzzLive.source.poll.
+  // ---------------------------------------------------------------- Meteora DBC: swaps from the program's events
+  // The swap instruction (swap / swap2 / swap2WithTransferHook; accounts[9] = the payer = the trader) is followed by the program's
+  // event, emitted as a self-CPI (Anchor event tag, then the event's own 8-byte name). Layouts (SDK IDL, after the 8-byte name):
+  //   EvtSwap   pool 0, config 32, tradeDirection 64 (1 = buy), hasReferral 65, params 66, result { actualIn 82, out 90, nextSqrtPrice 98 }, amountIn 138, ts 146
+  //   EvtSwap2  ... swapMode 82, result2 { includedFeeIn 83, excludedFeeIn 91, left 99, out 107, nextSqrtPrice 115 }, quoteReserve 155, threshold 163, ts 171
+  //   EvtSwap3  ... swapMode 65, ref 66, feeOnBase 67, inclTfIn 68, exclTfIn 76, inclTfOut 84, exclTfOut 92, fees 100-124, nextSqrtPrice 124, quoteReserve 140, ts 148
+  // "in" is what left the trader's account (fees included), "out" what arrived: Bought / Sold are what the wallets really paid / got.
+  const DBC = 'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN'
+  const SWAP_IX = new Set(['f8c69e91e17587c8', '414b3f4ceb5b5b88', 'b75d992818e6c297']), EVT_TAG = 'e445a52e51cb9a1d'
+  const EVT = { '1b3c15d58aaabb93': 1, bd4233a826507599: 2, '863ba8785e3372e7': 2, bb77f80dafff403f: 3, '9c58bc31e392a55d': 3 }
+  const hex8 = (b, at = 0) => Array.from(b.subarray(at, at + 8), (x) => x.toString(16).padStart(2, '0')).join('')
+  function decodeDbc(b, v) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), u = (o) => Number(dv.getBigUint64(o, true)), u128 = (o) => Number(dv.getBigUint64(o, true)) + Number(dv.getBigUint64(o + 8, true)) * 2 ** 64
+    if (b.length < 66) return null
+    const pool = e58(b.subarray(0, 32)), buy = b[64] === 1
+    if (v === 1 && b.length >= 154) return { pool, buy, inn: u(138), out: u(90), sqrt: u128(98), qr: null }
+    if (v === 2 && b.length >= 179) return { pool, buy, inn: u(83), out: u(107), sqrt: u128(115), qr: u(155) }
+    if (v === 3 && b.length >= 156) return { pool, buy, inn: u(68), out: u(92), sqrt: u128(124), qr: u(140) }
+    return null
+  }
+  // c.coin = { pool, qmint, qdec, bdec, supplyRaw, qsol }
+  function parseMetTx(tx, s, mint, c) {
+    const out = [], meta = tx?.meta, k0 = c?.coin; if (!meta || !k0) return out
+    const msg = tx.transaction?.message || {}, keys = (msg.accountKeys || []).map((k) => (typeof k === 'string' ? k : k.pubkey))
+    const signer = keys[0] || '', t = (tx.blockTime || s.blockTime || Date.now() / 1000) * 1000, qd = 10 ** k0.qdec
+    const push = (e, user) => {
+      if (k0.pool && e.pool !== k0.pool) return
+      const p = (e.sqrt / 2 ** 64) ** 2, mc = p > 0 ? (p * k0.supplyRaw) / qd : null
+      out.push({ id: s.signature + ':' + out.length, sig: s.signature, slot: s.slot, t, signer, user: user || signer, buy: e.buy, sol: (e.buy ? e.inn : e.out) / qd, fee: 0, tok: e.buy ? e.out : e.inn, mc, realSol: e.qr != null ? e.qr / qd : null })
+    }
+    const inner = new Map((meta.innerInstructions || []).map((x) => [x.index, x.instructions || []])), seq = []
+    ;(msg.instructions || []).forEach((ix, i) => { seq.push(ix); for (const x of inner.get(i) || []) seq.push(x) })
+    // one swap emits the same trade in several layouts (EvtSwap, EvtSwap2, EvtSwap3): one trade per swap, the newest layout
+    let cur = null
+    const flush = () => { if (cur?.e) push(cur.e, cur.payer); cur = null }
+    for (const ix of seq) {
+      if (ix.programId !== DBC || !ix.data) continue
+      const b = d58(ix.data); if (b.length < 8) continue
+      const h = hex8(b)
+      if (SWAP_IX.has(h)) { flush(); cur = { payer: ix.accounts?.[9] || signer, e: null, v: 0 }; continue }
+      if (h === EVT_TAG && b.length > 16) { const v = EVT[hex8(b, 8)], e = v && decodeDbc(b.subarray(16), v); if (!e) continue; cur ||= { payer: null, e: null, v: 0 }; if (v > cur.v) { cur.e = e; cur.v = v } }
+    }
+    flush()
+    if (!out.length) { let best = null; for (const l of meta.logMessages || []) if (l.startsWith('Program data: ')) { const b = b64(l.slice(14)), v = b.length > 8 && EVT[hex8(b)], e = v && decodeDbc(b.subarray(8), v); if (e && (!best || v > best.v)) best = { e, v } } if (best) push(best.e, null) }
+    if (!out.length) {   // no DBC event (the graduated pool, a router): the signer's own token and quote change
+      const sum = (arr, m) => (arr || []).filter((z) => z.mint === m && z.owner === signer).reduce((a, z) => a + Number(z.uiTokenAmount?.amount || 0), 0)
+      const dTok = sum(meta.postTokenBalances, mint) - sum(meta.preTokenBalances, mint)
+      const dQ = k0.qsol ? ((meta.postBalances?.[0] ?? 0) - (meta.preBalances?.[0] ?? 0)) / 1e9 : (sum(meta.postTokenBalances, k0.qmint) - sum(meta.preTokenBalances, k0.qmint)) / qd
+      if (dTok) out.push({ id: s.signature + ':x', sig: s.signature, slot: s.slot, t, signer, user: signer, buy: dTok > 0, tok: Math.abs(dTok), sol: Math.abs(dQ), fee: 0, mc: null })
+    }
+    return out
+  }
+  // the default trade source: new signatures on the mint (a Meteora coin: on its pool), then their transactions. Tests replace DzzLive.source.poll.
   const source = {
     async poll(c) {
+      if (c.venue === 'met' && !c.addr) return { trades: [] }   // the pool is not known yet
       const opts = { limit: c.first ? 100 : 60, commitment: 'confirmed' }; if (c.until) opts.until = c.until
-      const sigs = (await rpc('getSignaturesForAddress', [c.mint, opts])) || []
+      const sigs = (await rpc('getSignaturesForAddress', [c.addr || c.mint, opts])) || []
       let launchSlot
       if (c.createSig) { const f = sigs.find((x) => x.signature === c.createSig); if (f) launchSlot = f.slot }
       if (c.first && sigs.length && sigs.length < opts.limit) launchSlot ??= sigs[sigs.length - 1].slot   // the whole history: the oldest is the create
@@ -126,7 +198,8 @@
       if (!want.length) return { trades: [], launchSlot }
       const txs = await rpcMany(want.map((x) => ['getTransaction', [x.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]]))
       const trades = []
-      want.forEach((x, i) => { if (txs[i]) trades.push(...parseTx(txs[i], x, c.mint)); else if ((x._try = (x._try || 0) + 1) < 4) c.retry.push(x) })
+      const parse = c.venue === 'met' ? parseMetTx : parseTx
+      want.forEach((x, i) => { if (txs[i]) trades.push(...parse(txs[i], x, c.mint, c)); else if ((x._try = (x._try || 0) + 1) < 4) c.retry.push(x) })
       return { trades, launchSlot }
     },
   }
@@ -164,6 +237,7 @@
 .lv { position: relative; } .lv-top { padding-right: 44px; } .lv-top > .lv-x { position: absolute; top: 10px; right: 10px; }
 .lv-bar2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid #1f2024; background: #0e0e0f; }
 .lv-bar2 .lvc-sp { flex: 1; } .lv-bar2 .lvc-mut { font: 400 12px var(--mono); color: #676e70; } .lv-bar2 .lvc-lb { margin-right: 2px; }
+.lv .solm { display: inline-block; width: .74em; height: .62em; vertical-align: baseline; margin-right: .3em; object-fit: contain; flex: none; } .lv .solm.lvc-qi { width: .8em; height: .8em; vertical-align: -.1em; border-radius: 50%; }
 .lv-dp { display: inline-flex; align-items: center; border: 1px solid #2a2c31; border-radius: 8px; overflow: hidden; } .lv-dp .lv-btn { border: 0; border-radius: 0; border-right: 1px solid #2a2c31; }
 .lv-dp input { width: 40px; height: 28px; border: 0; background: #0a0a0a; color: #f0f5f5; font: 500 12.5px var(--mono); text-align: right; padding: 0 2px; -moz-appearance: textfield; } .lv-dp input::-webkit-inner-spin-button { display: none; }
 .lv-dp i { font-style: normal; font: 500 12px var(--mono); color: #676e70; padding: 0 8px 0 3px; background: #0a0a0a; line-height: 28px; }
@@ -178,8 +252,30 @@
 .lv-btn.lvc-red { border-color: rgba(255,122,107,.55); background: rgba(255,122,107,.14); color: #ffd9d3; } .lv-btn.lvc-red:hover { background: rgba(255,122,107,.22); }
 .lv-btn.lvc-ghost { background: none; border-color: #1f2024; color: #c8ccce; }
 .lv-pct { display: inline-flex; border: 1px solid #1f2024; border-radius: 8px; overflow: hidden; } .lv-pct button { all: unset; cursor: pointer; padding: 0 8px; height: 28px; line-height: 28px; font: 500 12px var(--mono); color: #676e70; } .lv-pct button.lvc-on { background: #1f2024; color: #f0f5f5; }
-.lv-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); }
-.lv-l { min-width: 0; border-right: 1px solid #1f2024; }
+.lv-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); grid-template-areas: "c a" "w a"; grid-template-rows: auto 1fr; }
+.lv-g > .lv-cbox { grid-area: c; min-width: 0; border-right: 1px solid #1f2024; } .lv-g > .lv-w { grid-area: w; min-width: 0; border-right: 1px solid #1f2024; container-type: inline-size; }
+.lv-g > .lv-a { grid-area: a; } .lv-g > .lv-tk { grid-area: t; display: none; }
+.lv-tkb { padding: 0 14px 10px; font: 400 12.5px var(--ui); } .lv-tkb .lvc-none { color: #676e70; padding: 6px 0; }
+.lv.lvc-view .lv-g { grid-template-areas: "c a" "c a"; }
+/* the live layout: the whole window, no page scroll; inner panels scroll */
+.lx-main.lv-live, .view[data-view="launch"] .lx-main.lv-live { padding-bottom: 8px !important; }
+.lx-main.lv-live #lxWork > .lx-head, .lx-main.lv-live #lxWork > .lgrid, .lx-main.lv-live #lvEntryW, .lx-main.lv-live > #lxEmpty { display: none !important; }
+.main:has(.lx-main.lv-live) { padding-bottom: 0 !important; } .view[data-view="launch"]:has(.lx-main.lv-live) { padding-top: 0 !important; }
+.view[data-view="launch"]:has(.lx-main.lv-live) .lx { min-height: 0 !important; }
+.lv.lvc-live { display: flex; flex-direction: column; height: var(--lvh, calc(100vh - 118px)); margin-bottom: 0; overflow: hidden; }
+.lv.lvc-live .lv-top { padding: 8px 12px; padding-right: 44px; gap: 14px; } .lv.lvc-live .lv-top > .lv-x { top: 8px; }
+.lv.lvc-live .lv-pic { width: 36px; height: 36px; } .lv.lvc-live .lv-st { gap: 14px; } .lv.lvc-live .lv-oth { padding: 4px 10px; } .lv.lvc-live .lv-oth b { font-size: 16px !important; line-height: 20px; }
+.lv.lvc-live .lv-bar2 { padding: 6px 12px; } .lv.lvc-live .lv-al { margin: 8px 12px 0; padding: 8px 11px; }
+.lv.lvc-live .lv-g { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(320px, 360px); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas: "c a" "w t"; }
+.lv.lvc-live.lvc-view .lv-g { grid-template-areas: "c a" "c a"; }
+.lv.lvc-live .lv-g > * { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.lv.lvc-live .lv-g > .lv-tk { display: flex; border-top: 1px solid #1f2024; } .lv.lvc-live.lvc-view .lv-g > .lv-tk, .lv.lvc-live.lvc-view .lv-g > .lv-w { display: none; }
+.lv.lvc-live .lv-cv { flex: 1; height: auto; min-height: 140px; } .lv.lvc-live .lv-h { padding: 6px 12px 5px; min-height: 26px; }
+.lv.lvc-live .lv-rows { max-height: none; min-height: 0; flex: 1; } .lv.lvc-live .lv-w .lv-tw { flex: 1; min-height: 0; overflow: auto; }
+.lv.lvc-live .lv-tkb { flex: 1; min-height: 0; overflow: auto; } .lv.lvc-live .lv-more { padding: 6px 12px 8px; }
+.lv.lvc-live .lv-chh { flex-wrap: nowrap; gap: 4px; overflow: hidden; } .lv.lvc-live .lv-chh .lv-seg button { padding: 2px 5px; } .lv.lvc-live .lv-chh .lv-ib { width: 24px; }
+.lv-tkb.lvc-none { color: #676e70; padding-top: 2px; line-height: 18px; }
+.lv.lvc-live .lv-tb td { padding: 3px 6px; } .lv.lvc-live .lv-q { height: 22px; line-height: 22px; }
 .lv-h { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; min-height: 30px; }
 .lv-h .lvc-sp { flex: 1; } .lv-h .lvc-mut { font: 400 12px var(--mono); color: #676e70; }
 .lv-cbox { display: flex; flex-direction: column; background: #121212; }
@@ -197,8 +293,8 @@
 .lv-tb { width: 100%; border-collapse: collapse; font: 400 12.5px var(--mono); }
 .lv-tb th { text-align: left; padding: 6px 6px; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; border-bottom: 1px solid #1f2024; white-space: nowrap; }
 .lv-tw { overflow-x: auto; scrollbar-width: thin; }
-.lv-l { container-type: inline-size; }
 @container (max-width: 700px) { .lv-tb .lvc-hide-s { display: none; } }
+@container (max-width: 560px) { .lv-tb .lvc-hide-m { display: none; } }
 .lv-tb td { padding: 5px 6px; border-bottom: 1px solid #16171a; white-space: nowrap; color: #c8ccce; }
 .lv-tb tr.lvc-sec td { padding: 9px 8px 5px 14px; border-bottom: 0; font: 600 12px var(--ui); color: #f0f5f5; }
 .lv-tb tr.lvc-sec td .lv-btn { height: 24px; padding: 0 9px; font-size: 11.5px !important; margin-left: 8px; }
@@ -248,7 +344,7 @@
 .lv-t span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lv-t a { color: #8a9093; font: 400 12px var(--mono); text-decoration: none; } .lv-t a:hover { color: #f0f5f5; }
 .lv-t button { all: unset; cursor: pointer; color: #676e70; font: 400 16px/1 var(--ui); padding: 0 2px; } .lv-t button:hover { color: #f0f5f5; }
 .lv-t.lvc-bye { opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; }
-@media (max-width: 1180px) { .lv-g { grid-template-columns: 1fr; } .lv-l { border-right: 0; border-bottom: 1px solid #1f2024; } .lv-sep { display: none; } }
+@media (max-width: 1180px) { .lv-g, .lv.lvc-live .lv-g { grid-template-columns: 1fr; grid-template-areas: "c" "a" "w" "t"; grid-template-rows: none; } .lv.lvc-live { height: auto; } .lv-g > .lv-cbox, .lv-g > .lv-w { border-right: 0; border-bottom: 1px solid #1f2024; } .lv-sep { display: none; } }
 @media (max-width: 700px) { .lv-tb .lvc-hide-s { display: none; } .lv-st { gap: 12px; } }`
   document.head.appendChild(css)
 
@@ -271,28 +367,41 @@
   const ownOf = (tr) => S.own.get(tr.user) || S.own.get(tr.signer) || null
 
   const chSaved = () => { const c = lsGet(CHK, {}); return { unit: c.unit === 'price' ? 'price' : 'mc', cur: c.cur === 'native' ? 'native' : 'usd' } }
-  function fresh({ mint, sym = '', name = '', image = '', launch = false, createSig = '', launchSlot = null, dev = null, launchAddrs = [], extra = [], at = Date.now(), alertDone = false, groups = null, view = false, chain = 'solana' }) {
-    return { mint, sym, name, image, launch, createSig, launchSlot, dev, launchAddrs: new Set(launchAddrs), extra, at, alertDone, groups: groups || taskGroups(), view, chain, bf: null,
+  function fresh({ mint, sym = '', name = '', image = '', launch = false, createSig = '', launchSlot = null, dev = null, launchAddrs = [], extra = [], at = Date.now(), alertDone = false, groups = null, view = false, chain = 'solana', venue = 'pump', pool = '' }) {
+    return { mint, sym, name, image, launch, createSig, launchSlot, dev, launchAddrs: new Set(launchAddrs), extra, at, alertDone, groups: groups || taskGroups(), view, chain, bf: null, venue, pool, layout: 'live', sigSrc: new Map(),
       // the chart: timeframe (s), MC or price, USD or the quote coin; the coin's market data (DzzChart.feed) and the drawn chart
       ch: { tf: 60, tfAuto: true, ...chSaved(), feed: null, api: null, keyM: '', keyL: '', keyT: '' },
       own: new Map(), trades: new Map(), order: [], pts: [], curve: null, hold: {}, bal: {}, busy: new Set(), track: new Set(launchAddrs),
-      showAll: false, filter: 'all', src: { mint, first: true, createSig, until: null, retry: [] }, due: { feed: 0, curve: 0, hold: 0, bal: 0, own: 0 },
+      showAll: false, filter: 'all', src: { mint, first: true, createSig, until: null, retry: [], venue, addr: null, coin: null }, due: { feed: 0, curve: 0, hold: 0, bal: 0, own: 0 },
       inflight: {}, dirty: { head: true, chart: true, wal: true, act: true }, feedErr: 0, polls: 0, lastTrade: 0, alertShown: false, holdScanned: false }
   }
   function persist() {
     if (!S) return lsSet(SAVE, null)
     if (S.view) return lsSet(SAVE, { mint: S.mint, view: true, chain: S.chain, at: S.at })
-    lsSet(SAVE, { mint: S.mint, sym: S.sym, name: S.name, image: S.image && S.image.length < 2000 ? S.image : '', launch: S.launch, createSig: S.createSig, launchSlot: S.launchSlot, dev: S.dev ? { addr: S.dev.addr } : null, launchAddrs: [...S.launchAddrs], at: S.at, alertDone: S.alertDone, groups: S.groups })
+    lsSet(SAVE, { mint: S.mint, venue: S.venue, pool: S.pool || '', sym: S.sym, name: S.name, image: S.image && S.image.length < 2000 ? S.image : '', launch: S.launch, createSig: S.createSig, launchSlot: S.launchSlot, dev: S.dev ? { addr: S.dev.addr } : null, launchAddrs: [...S.launchAddrs], at: S.at, alertDone: S.alertDone, groups: S.groups })
   }
 
   // ---------------------------------------------------------------- open / close
+  const opening = new Set()
   function open(mint, o = {}) {
     mint = String(mint || '').trim(); if (!isMint(mint)) return false
     if (S?.mint === mint && !S.view) { if (o.launch) Object.assign(S, { launch: true, createSig: o.createSig || S.createSig }); place(); return true }
+    // which venue: given by the caller, known to the trade router, else asked (a coin dzz did not launch here)
+    if (!o.venue) {
+      const k = window.DzzTrade?.known?.(mint)
+      if (k?.venue) o = { ...o, venue: /^meteora/.test(k.venue) ? 'met' : 'pump' }
+      else if (window.DzzTrade && !/pump$/.test(mint)) {
+        if (opening.has(mint)) return true
+        opening.add(mint)
+        DzzTrade.venueOf(mint).then((v) => /^meteora/.test(v?.venue || '') ? 'met' : 'pump', () => 'pump').then((venue) => { opening.delete(mint); if (S?.mint === mint && !S.view) return; if (!dismissed.has(mint) || o.launch || o.force) open(mint, { ...o, venue }) })
+        return true
+      } else o = { ...o, venue: 'pump' }
+    }
     stopLoop(); dismissed.delete(mint)
     S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
-    startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 3000) })
-    streamOn(S); keysOn()
+    if (S.venue === 'met') startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, supply: o.jup?.totalSupply || o.res?.jup?.totalSupply || undefined, refresh: () => 3000 })
+    else { startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 3000) }); streamOn(S) }
+    keysOn()
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
     if (S.dev?.addr) { S.launchAddrs.add(S.dev.addr); S.track.add(S.dev.addr) }
@@ -300,6 +409,7 @@
     for (const a of roleAddrs()) S.track.add(a)
     build(); place(); persist(); meta()
     loopT = setInterval(loop, 1000); loop()
+    if (S.venue === 'met') curve(S)
     return true
   }
   // any other coin (another chain, or a Solana coin off pump.fun): view only, from public market data
@@ -318,15 +428,20 @@
     const D = window.DzzChart?.data, p = D?.parse(input)
     if (!p) { window.dzzToast?.('Paste a coin address or link first', true); return false }
     let r = null; try { r = await D.resolve(p) } catch {}
-    if (!r) { if (p.family === 'sol' && isMint(p.address)) return open(p.address); window.dzzToast?.('No coin found at that address', true); return false }
+    if (!r) { if (p.family === 'sol' && isMint(p.address)) return open(p.address, { force: true }); window.dzzToast?.('No coin found at that address', true); return false }
     if (r.chain === 'solana' && isMint(r.token)) {
       // dzz trades pump.fun curve coins from your wallets: those get the full screen. Jupiter names the launchpad of a coin
       // DexScreener does not list yet: pump.fun -> full screen, Meteora DBC and the rest -> view only
-      const lp = r.jup?.launchpad || ''
-      if (r.pair?.dexId === 'pumpfun' || (!r.pair && lp === 'pump.fun' && !r.jup?.graduatedPool)) return open(r.token, { res: r.pair ? r : null, jup: r.jup })
+      const lp = r.jup?.launchpad || '', force = true
+      if (lp === 'met-dbc') return open(r.token, { venue: 'met', res: r.pair ? r : null, jup: r.jup, force })
+      if (r.pair?.dexId === 'pumpfun' || (!r.pair && lp === 'pump.fun' && !r.jup?.graduatedPool)) return open(r.token, { venue: 'pump', res: r.pair ? r : null, jup: r.jup, force })
       if (!r.pair && lp && lp !== 'pump.fun') return openView(r)
+      const metOf = async () => { try { const v = window.DzzTrade ? await Promise.race([DzzTrade.venueOf(r.token), new Promise((ok) => setTimeout(() => ok(null), 15000))]) : null; return /^meteora/.test(v?.venue || '') } catch { return false } }
+      if (r.pair && /meteora/.test(r.pair.dexId || '') && (await metOf())) return open(r.token, { venue: 'met', res: r, jup: r.jup, force })
       let c = null; try { c = window.PumpLaunch?.curveState ? await Promise.race([PumpLaunch.curveState(r.token), new Promise((ok) => setTimeout(() => ok(null), 5000))]) : null } catch {}
-      if (c) return open(r.token, { res: r.pair ? r : null, jup: r.jup })
+      if (c) return open(r.token, { venue: 'pump', res: r.pair ? r : null, jup: r.jup, force })
+      // a Meteora DBC coin nobody lists yet (minutes old): its pool, through the trade router
+      if (!r.pair && (await metOf())) return open(r.token, { venue: 'met', jup: r.jup, force })
       // nobody lists it and it has no pump.fun curve: show what there is (Jupiter / the chain), view only
     }
     return openView(r)
@@ -395,7 +510,7 @@
     keysOff()
     dismissed.add(S.mint); stopLoop(); S = null; persist()
     if (P) { P.remove(); P = null }
-    document.querySelector('.lx-main')?.classList.remove('lv-solo'); entries()
+    document.querySelector('.lx-main')?.classList.remove('lv-solo', 'lv-live'); entries()
   }
   const stopLoop = () => { clearInterval(loopT); loopT = 0; try { S?.unstream?.() } catch {} if (S) S.unstream = null; if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
 
@@ -419,11 +534,12 @@
   function build() {
     if (P) P.remove()
     P = document.createElement('section'); P.className = 'lv' + (S.view ? ' lvc-view' : ''); P.id = 'lvPanel'
-    const bar2 = S.view ? `<div class="lv-bar2"><span id="lvStat"></span><span class="lvc-sp"></span><span class="lv-note">View only: dzz trades Solana coins</span></div><div id="lvAlert"></div>` : null
+    const lay = `<button type="button" class="lv-btn lvc-ghost" data-act="layout" id="lvLay">Back to setup</button>`
+    const bar2 = S.view ? `<div class="lv-bar2"><span id="lvStat"></span><span class="lvc-sp"></span><span class="lv-note">View only: dzz trades Solana coins</span>${lay}</div><div id="lvAlert"></div>` : null
     P.innerHTML = `<div class="lv-top" id="lvTop"></div>
       ${bar2 || `<div class="lv-bar2"><span id="lvStat"></span><span class="lv-sep2"></span><span class="lvc-lb">Dev</span><button type="button" class="lv-btn lvc-red" data-act="dev100">Dev sell 100%</button><span class="lv-dp"><button type="button" class="lv-btn" data-act="devpct">Dev sell</button><input id="lvDevPct" type="number" min="1" max="100" step="1" value="${cfg().devPct}"><i>%</i></span>
-        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button></div><div id="lvAlert"></div>`}
-      <div class="lv-g"><div class="lv-l">
+        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button><button type="button" class="lv-btn lvc-red" data-act="sellall">Sell all</button>${lay}</div><div id="lvAlert"></div>`}
+      <div class="lv-g">
           <div class="lv-cbox" id="lvCbox"><div class="lv-h lv-chh"><span class="lv-seg" id="lvTf">${TFS.map((t) => `<button type="button" data-tf="${t}">${tfLabel(t)}</button>`).join('')}</span>
             <span class="lv-seg" id="lvUnit"><button type="button" data-unit="mc">MCap</button><button type="button" data-unit="price">Price</button></span>
             <span class="lv-seg" id="lvCur"><button type="button" data-cur="usd">USD</button><button type="button" data-cur="native">SOL</button></span>
@@ -435,17 +551,24 @@
           <div class="lv-w"><div class="lv-h"><span class="lvc-lb">Wallets</span><span class="lvc-mut" id="lvWsum"></span><span class="lvc-sp"></span>
               <button type="button" class="lv-btn lvc-ghost" id="lvCfgB">Amounts</button><button type="button" class="lv-btn lvc-red" id="lvSellAll">Sell all</button></div>
             <div class="lv-cfg" id="lvCfg" hidden>Buy <input id="lvCfgBuy" spellcheck="false"> SOL · Sell <input id="lvCfgSell" spellcheck="false"> %</div>
-            <div class="lv-tw"><table class="lv-tb"><thead><tr><th>Wallet</th><th class="lvc-r">SOL</th><th class="lvc-r">Tokens</th><th class="lvc-r lvc-hide-s">%</th><th class="lvc-r">Value</th><th>Buy ◎</th><th>Sell %</th></tr></thead><tbody id="lvWb"></tbody></table></div>
+            <div class="lv-tw"><table class="lv-tb"><thead><tr><th>Wallet</th><th class="lvc-r">SOL</th><th class="lvc-r">Tokens</th><th class="lvc-r lvc-hide-s">%</th><th class="lvc-r">Value</th><th id="lvBuyH">Buy ${SOLM}</th><th>Sell %</th></tr></thead><tbody id="lvWb"></tbody></table></div>
             <div class="lv-more" id="lvMore"></div></div>
-        </div>
+          <div class="lv-tk"><div class="lv-h"><span class="lvc-lb">Tasks</span><span class="lvc-mut" id="lvTkN"></span><span class="lvc-sp"></span><button type="button" class="lv-btn lvc-ghost" data-act="setup">Set up tasks</button></div><div class="lv-tkb" id="lvTasks"></div><div class="lv-tkb lvc-none" id="lvTkNone" hidden>No task is running on this coin. Set up tasks opens the Tasks card; running tasks show here with Pause / Stop / Edit.</div></div>
         <div class="lv-a"><div class="lv-h"><span class="lvc-lb">Activity</span><span class="lv-seg" id="lvFilt"><button type="button" data-f="all" class="lvc-on">All</button><button type="button" data-f="own">Yours</button><button type="button" data-f="out">Outside</button></span><span class="lvc-sp"></span><span class="lvc-mut" id="lvAct"></span></div>
-          <div class="lv-ah"><span>Time</span><span>Side</span><span>${S.view ? 'Total $' : 'Total ◎'}</span><span>MC</span><span>Trader</span><span></span></div>
+          <div class="lv-ah"><span>Time</span><span>Side</span><span id="lvTotH">${S.view ? 'Total $' : 'Total ' + SOLM}</span><span>MC</span><span>Trader</span><span></span></div>
           <div class="lv-rows" id="lvRows"></div></div>
       </div>`
     P.addEventListener('click', onClick)
     P.addEventListener('change', onCfg)
+    mountTasks()
     paintTools(); mountChart()
     paintHead(true); paintRows(true); paintWallets(true)
+  }
+  // the running tasks (DzzTasks.mountStatus: one line per task with Pause / Stop / Edit), else a note
+  function mountTasks() {
+    const el = P?.querySelector('#lvTasks'); if (!el || S?.view) return
+    if (window.DzzTasks?.mountStatus) { try { DzzTasks.mountStatus(el); return } catch {} }
+    el.innerHTML = '<div class="lvc-none">No task is running on this coin. Set up tasks shows the Tasks card.</div>'
   }
   // in the launch workspace above the Tasks card; on its own at the top of the page when no draft is open (after a launch)
   function place() {
@@ -454,7 +577,21 @@
       if (work && !work.hidden) { const head = work.querySelector('.lx-head'); if (P.previousElementSibling !== head) head ? head.after(P) : work.prepend(P); main.classList.remove('lv-solo') }
       else { if (P.parentElement !== main || main.firstElementChild !== P) main.prepend(P); main.classList.add('lv-solo') }
     }
+    layout()
     entries()
+  }
+  // the live layout: the panel fills the window under the top bar, above the status bar (no page scroll)
+  function layout() {
+    const main = document.querySelector('.view[data-view="launch"] .lx-main'), on = !!(S && P && P.isConnected && S.layout !== 'setup')
+    main?.classList.toggle('lv-live', on); P?.classList.toggle('lvc-live', on)
+    const lb = P?.querySelector('#lvLay'); if (lb) { const work = $('lxWork'); lb.textContent = on ? (work && !work.hidden ? 'Back to setup' : 'Normal view') : 'Live layout' }
+    if (!on || !P) { P?.style.removeProperty('--lvh'); return }
+    requestAnimationFrame(() => {
+      if (!P || !P.isConnected) return
+      const top = P.getBoundingClientRect().top + scrollY, bar = document.querySelector('.sbar')?.offsetHeight || 30
+      P.style.setProperty('--lvh', Math.max(560, Math.floor(innerHeight - top - bar - 8)) + 'px')
+      if (scrollY > 0 && top < innerHeight) scrollTo({ top: 0 })
+    })
   }
   // "watch a live coin" boxes: in the workspace and on the empty page, hidden while a coin is on screen
   function entries() {
@@ -477,42 +614,50 @@
     }
     let held = 0; for (const a of Object.keys(S.hold)) if (S.own.has(a)) held += Number(S.hold[a] || 0n)
     const value = sellValue(held), pnl = held > 0 && !bTok ? null : sold + value - bought   // tokens with no buy seen here: the cost is unknown
-    return { bought, sold, held, value, pnl, pct: bought && pnl != null ? (pnl / bought) * 100 : 0, others: oIn - oOut, avgBuy: bTok ? (bought / bTok) * SUPPLY : null, avgSell: sTok ? (sold / sTok) * SUPPLY : null, traders: nOut.size }
+    return { bought, sold, held, value, pnl, pct: bought && pnl != null ? (pnl / bought) * 100 : 0, others: oIn - oOut, avgBuy: bTok ? (bought / bTok) * sup() : null, avgSell: sTok ? (sold / sTok) * sup() : null, traders: nOut.size }
   }
   // what tokens would sell for now on the curve (pump.fun constant product, about 1.25 % in fees)
   function sellValue(tok) {
     const c = S.curve; if (!tok || !c?.mcSol) return 0
+    if (met()) { const v = window.MeteoraLaunch?.sellValue?.(S.mint, tok); return v != null ? v : (c.mcSol * tok) / sup() * 0.98 }
     const vT = c.vT || (c.tokensLeft != null ? c.tokensLeft + V_OFFSET : SUPPLY), vS = c.vS || (c.mcSol * vT) / SUPPLY
     return ((vS * tok) / (vT + tok)) * 0.9875
   }
   function paintHead(force) {
     if (!S || !P || (!force && !S.dirty.head)) return; S.dirty.head = false
     if (S.view) return headView()
-    const t = totals(), c = S.curve, u = usd(), prog = c?.tokensLeft != null ? Math.max(0, Math.min(100, (1 - c.tokensLeft / CURVE_TOKENS) * 100)) : null
+    const t = totals(), c = S.curve, u = qUsd(), prog = met() ? (c?.progress ?? null) : c?.tokensLeft != null ? Math.max(0, Math.min(100, (1 - c.tokensLeft / CURVE_TOKENS) * 100)) : null
     const usdl = (v) => (u ? `<small>${fUsd(v * u)}</small>` : '<small>&nbsp;</small>')
     const pc = t.pnl == null ? '' : t.pnl > 1e-9 ? 'lvc-up' : t.pnl < -1e-9 ? 'lvc-dn' : ''
     const ago = S.lastTrade ? Math.max(0, Math.round((Date.now() - S.lastTrade) / 1000)) : null
     const sym = S.sym ? '$' + S.sym : short(S.mint)
     const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${picHtml(S)}</span>
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(S.name || sym)}</strong>${S.sym ? "<span>" + esc(sym) + "</span>" : ""}</div>
-          <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button><a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a><a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
+          <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button>${met() ? `<span class="lv-badge">Meteora${c?.migrated ? '' : ' DBC'}${QSYM() !== 'SOL' ? ' · ' + esc(QSYM()) : ''}</span><a href="https://jup.ag/tokens/${esc(S.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
       <div class="lv-st">
-        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${fSol(c.mcSol, 1)} SOL</small>` : '<small>&nbsp;</small>'}</div>
-        <div><span class="lvc-lb">Curve</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
-        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="SOL outside wallets put in: their buys minus their sells"><span class="lvc-lb">Others ◎</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fSol(Math.abs(t.others))}</b></div>
+        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${QSYM() === 'SOL' ? fSol(c.mcSol, 1) : fA(c.mcSol)} ${esc(QSYM())}</small>` : '<small>&nbsp;</small>'}</div>
+        <div><span class="lvc-lb">${met() && c?.migrated ? 'Graduated' : 'Curve'}</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
+        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(QSYM())} outside wallets put in: their buys minus their sells"><span class="lvc-lb">Others ${MK() || esc(QSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b></div>
         <span class="lv-sep"></span>
-        <div><span class="lvc-lb">Bought</span><b>◎${fSol(t.bought)}</b>${usdl(t.bought)}</div>
-        <div><span class="lvc-lb">Sold</span><b>◎${fSol(t.sold)}</b>${usdl(t.sold)}</div>
-        <div><span class="lvc-lb">Holding</span><b>◎${fSol(t.value)}</b><small>${((t.held / SUPPLY) * 100).toFixed(2)}% of supply</small></div>
-        ${t.pnl == null ? `<div title="Your wallets hold tokens bought before this view: their cost is not known here"><span class="lvc-lb">PnL</span><b>–</b><small>bought earlier</small></div>` : `<div><span class="lvc-lb">PnL</span><b class="${pc}">${sign(t.pnl)}◎${fSol(Math.abs(t.pnl))}</b><small class="${pc}">${t.bought ? sign(t.pct) + Math.abs(t.pct).toFixed(2) + '%' : ''}${u ? (t.bought ? ' · ' : '') + sign(t.pnl) + fUsd(Math.abs(t.pnl * u)) : ''}</small></div>`}
+        <div><span class="lvc-lb">Bought</span><b>${amt(t.bought)}</b>${usdl(t.bought)}</div>
+        <div><span class="lvc-lb">Sold</span><b>${amt(t.sold)}</b>${usdl(t.sold)}</div>
+        <div><span class="lvc-lb">Holding</span><b>${amt(t.value)}</b><small>${((t.held / sup()) * 100).toFixed(2)}% of supply</small></div>
+        ${t.pnl == null ? `<div title="Your wallets hold tokens bought before this view: their cost is not known here"><span class="lvc-lb">PnL</span><b>–</b><small>bought earlier</small></div>` : `<div><span class="lvc-lb">PnL</span><b class="${pc}">${sign(t.pnl)}${amt(Math.abs(t.pnl))}</b><small class="${pc}">${t.bought ? sign(t.pct) + Math.abs(t.pct).toFixed(2) + '%' : ''}${u ? (t.bought ? ' · ' : '') + sign(t.pnl) + fUsd(Math.abs(t.pnl * u)) : ''}</small></div>`}
       </div>
       <button type="button" class="lv-x" data-act="close" title="Close the live view">×</button>`
     if (top._h !== html) { top.innerHTML = html; top._h = html }   // only when a figure changed: a click on Copy is never lost to a redraw
     const lat = streamUp() ? window.DzzStream.latency() : null
-    const stat = `<span class="lv-live${c?.complete ? ' lvc-off' : ''}" title="${streamUp() ? 'Trades stream in from dzz stream' + (lat != null ? ' (' + lat + ' ms)' : '') : 'Trades read from the chain every 2 s'}"><i></i>${c?.complete ? 'Left its curve' : S.feedErr > 2 && !streamUp() ? 'Reconnecting…' : ago == null ? 'Live' : 'Live · last trade ' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ' ago'}${lat != null && !c?.complete ? ' · ' + lat + ' ms' : ''}</span>`
+    const off = c?.complete && !(met() && c.migrated), gone = met() ? (c?.migrated ? 'Graduated · trading on its Meteora pool' : 'Curve full · moving to its pool') : 'Left its curve'
+    const stat = `<span class="lv-live${off ? ' lvc-off' : ''}" title="${streamUp() ? 'Trades stream in from dzz stream' + (lat != null ? ' (' + lat + ' ms)' : '') : 'Trades read from the chain every 2 s'}"><i></i>${c?.complete && !(met() && c.migrated) ? gone : met() && c?.migrated && !S.lastTrade ? gone : S.feedErr > 2 && !streamUp() ? 'Reconnecting…' : ago == null ? 'Live' : 'Live · last trade ' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ' ago'}${lat != null && !c?.complete ? ' · ' + lat + ' ms' : ''}</span>`
     const se = q('lvStat'); if (se._h !== stat) { se.innerHTML = stat; se._h = stat }
     const sp = speed('buy'), d = S.dev?.addr && S.own.get(S.dev.addr), dh = d ? S.hold[d.addr] : null
-    P.querySelector('#lvSpeed').textContent = `${d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : ''}`
+    const fee = met() && c?.feeBps != null && !c.complete ? `fee ${(c.feeBps / 100).toFixed(c.feeBps % 100 ? 2 : 0)}%${c.feeBps >= 1000 ? ' (anti-snipe)' : ''}` : ''
+    P.querySelector('#lvSpeed').textContent = [d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : '', fee].filter(Boolean).join(' · ')
+    const setH = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h } }
+    setH(P.querySelector('#lvTotH'), 'Total ' + (MK() || esc(QSYM())))
+    setH(P.querySelector('#lvBuyH'), met() && S.qsol === false ? `Buy ${SOLM}<span style="text-transform:none">as ${esc(QSYM())}</span>` : 'Buy ' + SOLM)
+    const tk = P.querySelector('#lvTasks'), tkn = P.querySelector('#lvTkNone'); if (tk && tkn) { const none = !tk.textContent.trim(); if (tkn.hidden !== !none) { tkn.hidden = !none; tk.hidden = none } }
+    const tn = P.querySelector('#lvTkN'); if (tn) tn.textContent = window.DzzTasks?.running?.()?.mint === S.mint ? 'running' : ''
     P.querySelectorAll('[data-act="dev100"], [data-act="devpct"]').forEach((b) => (b.disabled = !d || (!d.secret && !tasksOn())))
   }
 
@@ -539,11 +684,14 @@
     const added = [], ticks = []
     for (const tr of list) {
       if (S.trades.has(tr.id)) continue
+      if (met()) { const src = tr.src || 'rpc', had = S.sigSrc.get(tr.sig); if (had && had !== src) continue; S.sigSrc.set(tr.sig, src) }   // the chain and Jupiter: each trade once
       const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null
       S.trades.set(tr.id, tr); added.push(tr)
       if (o) { S.track.add(o.addr); if (!old && S.hold[o.addr] != null) S.hold[o.addr] = BigInt(Math.max(0, Number(S.hold[o.addr]) + (tr.buy ? tr.tok : -tr.tok))); S.due.hold = Math.min(S.due.hold, Date.now() + 2500) }
       if (tr.mc0 == null && tr.vS && tr.vT) { const s0 = tr.buy ? tr.vS - tr.sol : tr.vS + tr.sol, t0 = tr.buy ? tr.vT + tr.tok : tr.vT - tr.tok; tr.mc0 = t0 > 0 && s0 > 0 ? (s0 * SUPPLY) / t0 : null }
-      if (tr.mc) { S.pts.push({ t: tr.t, mc: tr.mc, mc0: tr.mc0, slot: tr.slot }); ticks.push({ id: tr.id, t: tr.t, pn: tr.mc / 1e9, p0n: tr.mc0 != null ? tr.mc0 / 1e9 : null, vn: tr.sol, sig: tr.sig, o: tr.slot }) }
+      if (tr.mc) { S.pts.push({ t: tr.t, mc: tr.mc, mc0: tr.mc0, slot: tr.slot })
+        if (met()) { const ms = toSolQ(tr.mc), supT = sup() / 10 ** bdec(); if (ms) ticks.push({ id: tr.id, t: tr.t, pn: ms / supT, p0n: null, vn: toSolQ(tr.sol) || 0, sig: tr.sig, o: tr.slot }) }
+        else ticks.push({ id: tr.id, t: tr.t, pn: tr.mc / 1e9, p0n: tr.mc0 != null ? tr.mc0 / 1e9 : null, vn: tr.sol, sig: tr.sig, o: tr.slot }) }
       S.maxSol = Math.max(S.maxSol || 0, tr.sol)
     }
     if (ticks.length) S.ch.feed?.addTicks(ticks)
@@ -551,7 +699,7 @@
     added.sort((a, b) => a.slot - b.slot || a.t - b.t)
     const newest = added[added.length - 1]
     // the newest trade carries the curve right after it
-    if (!old && newest.mc && (!S.curveAt || newest.slot >= (S.curveSlot || 0))) { S.curve = { ...(S.curve || {}), mcSol: newest.mc, vS: newest.vS, vT: newest.vT, tokensLeft: newest.realTok ?? S.curve?.tokensLeft, realSol: newest.realSol ?? S.curve?.realSol }; S.curveSlot = newest.slot; S.curveAt = Date.now() }
+    if (!old && newest.mc && (!S.curveAt || newest.slot >= (S.curveSlot || 0))) { S.curve = { ...(S.curve || {}), mcSol: newest.mc, vS: newest.vS, vT: newest.vT, tokensLeft: newest.realTok ?? S.curve?.tokensLeft, realSol: newest.realSol ?? S.curve?.realSol }; if (met() && newest.realSol != null && S.threshold && !S.curve.migrated) S.curve.progress = Math.min(100, (newest.realSol / S.threshold) * 100); S.curveSlot = newest.slot; S.curveAt = Date.now() }
     S.lastTrade = Math.max(S.lastTrade, newest.t)
     const top = S.order[0]
     S.order = [...S.trades.values()].sort((a, b) => b.slot - a.slot || b.t - a.t || (a.id < b.id ? 1 : -1))
@@ -601,10 +749,10 @@
     for (const tr of tb.querySelectorAll('tr[data-a]')) {
       const a = tr.dataset.a, o = S.own.get(a), h = S.hold[a], v = h != null ? sellValue(Number(h)) : null; tot += v || 0
       const set = (c, t) => { const td = tr.querySelector(`[data-c="${c}"]`); if (td && td.textContent !== t) td.textContent = t }
-      set('sol', S.bal[a] != null ? fSol(S.bal[a]) : '–'); set('tok', h != null ? fTok(h) : '–'); set('pct', h != null ? ((Number(h) / SUPPLY) * 100).toFixed(2) + '%' : '–'); set('val', v != null ? (v ? '◎' + fSol(v) : '0') : '–')
+      set('sol', S.bal[a] != null ? fSol(S.bal[a]) : '–'); set('tok', h != null ? fTok(h) : '–'); set('pct', h != null ? ((Number(h) / sup()) * 100).toFixed(2) + '%' : '–'); const vh = v != null ? (v ? amt(v) : '0') : '–', vt = tr.querySelector('[data-c="val"]'); if (vt && vt._h !== vh) { vt.innerHTML = vh; vt._h = vh }
       tr.classList.toggle('lvc-busy', S.busy.has(a)); tr.title = o?.secret ? '' : o?.phantom ? 'Your Phantom wallet: trade it in Phantom' : 'No key for this wallet in this browser'
     }
-    P.querySelector('#lvWsum').textContent = rows.length ? `${rows.length} wallet${rows.length === 1 ? '' : 's'} · ◎${fSol(tot)}` : ''
+    const ws = rows.length ? `${rows.length} wallet${rows.length === 1 ? '' : 's'} · ${amt(tot)}` : '', we = P.querySelector('#lvWsum'); if (we._h !== ws) { we.innerHTML = ws; we._h = ws }
     P.querySelector('#lvMore').innerHTML = S.showAll ? `<button type="button" data-act="less">Show only wallets on this coin</button>` : rest ? `<button type="button" data-act="more">+ Show ${rest} more of your wallets to buy from</button>` : ''
   }
 
@@ -664,7 +812,8 @@
     const km = marks.map((m) => m.time + m.kind).join(',')
     if (km !== c.keyM) { c.keyM = km; c.api.setMarkers(marks) }
     const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9', qu = c.feed?.usd() || usd()
-    const cv = (mc) => (mc ? (c.unit === 'mc' ? mc : mc / 1e9) * (c.cur === 'usd' ? qu : 1) : null)   // MC in SOL for the whole 1e9 supply
+    const supT = met() ? sup() / 10 ** bdec() : 1e9
+    const cv = (mc) => { if (!mc) return null; const v = c.unit === 'mc' ? mc : mc / supT; if (met()) return c.cur === 'usd' ? (qUsd() ? v * qUsd() : null) : toSolQ(v); return v * (c.cur === 'usd' ? qu : 1) }   // pump.fun: MC in SOL for the whole 1e9 supply
     const lines = [{ price: cv(T.avgBuy), title: 'Avg buy', color: acc }, { price: cv(T.avgSell), title: 'Avg sell', color: DzzChart.DN }].filter((l) => l.price > 0)
     const kl = lines.map((l) => l.title + l.price.toPrecision(6)).join(',')
     if (kl !== c.keyL) { c.keyL = kl; c.api.setLines(lines) }
@@ -675,11 +824,12 @@
   // takes no batches); each transaction's pump.fun TradeEvent is a trade: the candles are exact from the first trade. Older than
   // that, GeckoTerminal's candles fill in. Tests replace DzzLive.source.history.
   source.history = async function (s, add) {
-    const cap = () => (batchOk ? 1500 : 300), opt = { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }
+    const isMet = s.venue === 'met', at = (isMet && s.src.addr) || s.mint, parse = isMet ? parseMetTx : parseTx
+    const cap = () => (isMet ? (batchOk ? 600 : 150) : batchOk ? 1500 : 300), opt = { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }
     let before, done = false, got = 0, oldest = null, gap = null   // gap: the newest transaction that could not be read
     while (got < cap() && S === s && !gap) {
       const opts = { limit: 1000, commitment: 'confirmed' }; if (before) opts.before = before
-      const sigs = (await rpc('getSignaturesForAddress', [s.mint, opts])) || []
+      const sigs = (await rpc('getSignaturesForAddress', [at, opts])) || []
       if (!sigs.length) { done = got > 0; break }
       before = sigs[sigs.length - 1].signature
       const have = new Set([...s.trades.values()].map((t) => t.sig))
@@ -687,7 +837,7 @@
       for (let i = 0; i < want.length && S === s; i += 100) {
         const part = want.slice(i, i + 100), txs = await rpcMany(part.map((x) => ['getTransaction', [x.signature, opt]]))
         if (txs.filter((t) => !t).length <= 10) for (let k = 0; k < part.length; k++) if (!txs[k]) { await new Promise((r) => setTimeout(r, 300)); try { txs[k] = await rpc('getTransaction', [part[k].signature, opt]) } catch {} }   // one more try each
-        const tr = []; part.forEach((x, k) => { if (txs[k]) tr.push(...parseTx(txs[k], x, s.mint)); else gap ||= x }); if (tr.length) add(tr)
+        const tr = []; part.forEach((x, k) => { if (txs[k]) tr.push(...parse(txs[k], x, s.mint, s.src)); else gap ||= x }); if (tr.length) add(tr)
         if (gap) break
       }
       got += take.length; oldest = take[take.length - 1]
@@ -702,7 +852,7 @@
     try {
       const r = await (window.DzzLive?.source || source).history(s, (tr) => { if (S === s) addTrades(tr, true) })
       if (S !== s || !r?.from) return
-      s.ch.feed?.setCover({ from: r.from, complete: r.complete })
+      if (s.venue !== 'met' || s.ch.feed?.state.jup === 'none') s.ch.feed?.setCover({ from: r.from, complete: r.complete })
       if (r.firstSlot != null && s.launchSlot == null) { s.launchSlot = r.firstSlot; persist() }
       paintRows(true)
     } catch {} finally { if (S === s) s.bf = 'done' }
@@ -755,7 +905,7 @@
     if (s.view) { if (!document.hidden) requestAnimationFrame(() => { if (S !== s) return; s.dirty.head = true; paintHead(); draw() }); return }
     const now = Date.now(), slow = document.hidden ? 3 : 1
     // the chain backfill only when Jupiter has nothing on this coin
-    if (!s.bf && s.polls && s.ch.feed?.state.jup === 'none') { s.bf = 'run'; backfill(s) }
+    if (!s.bf && s.polls && (s.venue === 'met' ? !!s.src.addr : s.ch.feed?.state.jup === 'none')) { s.bf = 'run'; backfill(s) }   // Meteora: always (your trades for PnL, everyone's for Others)
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
     if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
@@ -766,11 +916,48 @@
   }
   async function feed(s) {
     s.inflight.feed = true
-    try { const r = await (window.DzzLive?.source || source).poll(s.src); if (S !== s) return; s.polls++; s.feedErr = 0; if (r?.launchSlot != null && s.launchSlot == null) { s.launchSlot = r.launchSlot; persist() } if (r?.trades?.length) addTrades(r.trades); else if (s.polls === 1) paintRows(true) }
-    catch { if (S === s) { s.feedErr++; s.due.feed = Date.now() + Math.min(15000, 2000 * 2 ** s.feedErr); if (s.feedErr === 3) paintRows(true) } }
+    try { const r = await (window.DzzLive?.source || source).poll(s.src); if (S !== s) return; if (s.venue === 'met' && !s.src.addr) return; s.polls++; s.feedErr = 0; if (r?.launchSlot != null && s.launchSlot == null) { s.launchSlot = r.launchSlot; persist() } if (r?.trades?.length) addTrades(r.trades); else if (s.polls === 1) paintRows(true) }
+    catch { if (S === s) { s.feedErr++; s.due.feed = Date.now() + Math.min(15000, 2000 * 2 ** s.feedErr); if (s.feedErr === 3) paintRows(true); if (s.venue === 'met' && s.feedErr >= 2) jupFeed(s) } }
     finally { s.inflight.feed = false }
   }
+  // the Meteora engine: already loaded, through the trade router, else its script (one tag, the site's RPC gateway for reads)
+  let metLoad = null
+  function metLib() {
+    if (window.MeteoraLaunch?.curveState) return Promise.resolve(window.MeteoraLaunch)
+    if (window.DzzTrade?.loadMeteora) return DzzTrade.loadMeteora()
+    return (metLoad ||= new Promise((ok, no) => {
+      const fin = () => (window.MeteoraLaunch?.curveState ? ok(window.MeteoraLaunch) : (metLoad = null, no(new Error('the Meteora engine did not load'))))
+      const have = [...document.scripts].find((x) => x.src && x.src.includes('/assets/meteora.js')); if (have) { if (window.MeteoraLaunch) return fin(); have.addEventListener('load', fin); return }
+      globalThis.PUMP_LAUNCH_CONFIG = Object.assign(globalThis.PUMP_LAUNCH_CONFIG || {}, { rpc: location.origin + '/api/h/rpc' })
+      const t = document.createElement('script'); t.src = (typeof METEORA_JS === 'string' && METEORA_JS) || '/assets/meteora.js'; t.onload = fin; t.onerror = () => { metLoad = null; no(new Error('the Meteora engine did not load')) }; document.head.append(t)
+    }))
+  }
+  // Meteora's fallback trade feed: Jupiter's latest trades of the coin (amounts turned into the pair's unit)
+  async function jupFeed(s) {
+    if (s.jupBusy || !s.src.coin) return; s.jupBusy = true
+    try {
+      const j = await (await fetch('https://datapi.jup.ag/v1/txs/' + encodeURIComponent(s.mint) + '?limit=100')).json(); if (S !== s) return
+      const k = s.src.coin, bd = 10 ** k.bdec, qu = qUsd()
+      const list = (j?.txs || []).filter((x) => x.txHash && x.traderAddress).map((x) => ({ id: x.txHash + ':j', sig: x.txHash, slot: Math.floor(+x.actionId / 1e9) || 0, t: Date.parse(x.timestamp) || Date.now(), signer: x.traderAddress, user: x.traderAddress, buy: x.type === 'buy',
+        sol: k.qsol ? +x.nativeVolume || 0 : qu ? (+x.usdVolume || 0) / qu : 0, fee: 0, tok: Math.round((+x.amount || 0) * bd), mc: x.usdPrice && qu ? (+x.usdPrice * (k.supplyRaw / bd)) / qu : null, src: 'jup' }))
+      if (list.length) addTrades(list.reverse())
+    } catch {} finally { s.jupBusy = false }
+  }
+  async function metCurve(s) {
+    const M = await metLib().catch(() => null); if (!M?.curveState) return
+    const c = await M.curveState(s.mint, s.pool ? { pool: s.pool } : {}); if (S !== s || !c) return
+    Object.assign(s, { qsym: c.quoteSymbol, qsol: !!c.sol, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, perSol: c.perSol, threshold: c.thresholdQuote, pool: c.pool, dammPool: c.dammPool })
+    s.src.coin = { pool: c.migrated ? '' : c.pool, qmint: c.quoteMint, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, qsol: !!c.sol }
+    const addr = c.migrated && c.dammPool ? c.dammPool : c.pool; if (s.src.addr !== addr) { s.src.addr = addr; s.src.until = null; s.src.first = true; s.due.feed = 0 }
+    if (!c.sol && (!s.qUsdAt || Date.now() - s.qUsdAt > 60000)) { s.qUsdAt = Date.now(); if (/^(USDC|USDT)$/i.test(c.quoteSymbol)) s.qUsd ||= 1; fetch('https://lite-api.jup.ag/tokens/v2/search?query=' + c.quoteMint).then((r) => r.json()).then((j) => { const t = (j || []).find((x) => x.id === c.quoteMint); if (t?.usdPrice) s.qUsd = t.usdPrice; if (t?.icon) s.qicon = t.icon; s.dirty.head = s.dirty.chart = s.dirty.wal = true }).catch(() => {}) }
+    const keep = s.curveAt && Date.now() - s.curveAt < 2500
+    const nc = { mcSol: c.mcQuote, realSol: c.realQuote, complete: c.complete, migrated: c.migrated, progress: c.progress, feeBps: c.feeBps, tokensLeft: c.tokensLeft }
+    s.curve = keep ? { ...nc, ...s.curve, complete: c.complete, migrated: c.migrated, feeBps: c.feeBps } : nc
+    if (s.pool && !s.persisted) { s.persisted = true; persist() }
+    s.dirty.head = s.dirty.chart = s.dirty.wal = true
+  }
   async function curve(s) {
+    if (s.venue === 'met') { if (s.inflight.curve) return; s.inflight.curve = true; try { await metCurve(s) } catch {} finally { s.inflight.curve = false } return }
     if (!window.PumpLaunch?.curveState) return; s.inflight.curve = true
     try {
       const c = await PumpLaunch.curveState(s.mint); if (S !== s || !c) return
@@ -816,6 +1003,7 @@
     s.alertShown = true
     const users = [...new Set(hits.map((t) => t.user))], solIn = hits.reduce((a, t) => a + t.sol, 0), only0 = hits.every((t) => t.slot === s.launchSlot)
     s.snipers = { users, sol: solIn }
+    setTimeout(layout, 0)
     q('lvAlert').innerHTML = `<div class="lv-al"><span class="lvc-ic">!</span><div class="lvc-tx"><strong>Outside wallets in your first block${only0 ? '' : 's'}: <b>${users.length} · ${fSol(solIn)} SOL</b></strong><small>${users.slice(0, 4).map((u) => esc(u.slice(0, 4) + '…' + u.slice(-4))).join(', ')}${users.length > 4 ? ` and ${users.length - 4} more` : ''} bought ${only0 ? 'in block 0' : 'in the first two blocks'}, right behind your launch.</small></div>
       <div class="lvc-acts"><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button><span class="lv-pct" id="lvCsPct"><button type="button" data-p="50">50%</button><button type="button" data-p="100" class="lvc-on">100%</button><button type="button" data-p="200">200%</button></span><button type="button" class="lv-btn" data-act="counter">Counter-sell</button><button type="button" class="lv-x" data-act="dismiss" title="Dismiss">×</button></div></div>`
   }
@@ -837,19 +1025,21 @@
   // one buy or sell bundle; the toast goes Sending → sent (signature) → confirmed
   async function run(kind, list, label, addrs) {
     const s = S, Kind = kind === 'buy' ? 'Buy' : 'Sell'
-    if (!window.PumpLaunch?.[kind + 'Bundle']) return window.dzzToast?.('The launcher is still loading', true)
+    // pump.fun: PumpLaunch, exactly as before; Meteora: MeteoraLaunch (the DBC curve, Jupiter after graduation)
+    const E = s.venue === 'met' ? await metLib().catch(() => null) : window.PumpLaunch
+    if (!E?.[kind + 'Bundle']) return window.dzzToast?.('The launcher is still loading', true)
     addrs.forEach((a) => s.busy.add(a)); s.dirty.wal = true; paintWallets()
     const t = toast(`${label}: sending…`)
     try {
       const note = (k, sig) => { if (k === 'sent' && sig) t.set(`${Kind} sent`, { sig }) }
-      const r = await PumpLaunch[kind + 'Bundle']({ mint: s.mint, wallets: list, ...speed(kind) }, note)
+      const r = await E[kind + 'Bundle']({ mint: s.mint, wallets: list, ...speed(kind), ...(s.venue === 'met' && s.pool ? { pool: s.pool } : {}) }, note)
       // per-wallet results: [{ ok, sig, error, sol }] (the kit throws only when nothing landed)
       const res = Array.isArray(r?.results) ? r.results : null, ok = res ? res.filter((x) => x?.ok) : null, bad = res ? res.filter((x) => x && !x.ok) : []
       const sig = ok?.[0]?.sig || r?.sigs?.[0]
       const soldSol = kind === 'sell' ? (r?.sold || []).reduce((a, x) => a + (x.sol || 0), 0) : 0
       if (kind === 'sell' && !r?.sigs?.length && !ok?.length) t.set('Nothing to sell in ' + (addrs.length === 1 ? s.own.get(addrs[0])?.name || 'that wallet' : 'those wallets'), { kind: 'err' })
       else if (bad.length) t.set(`${Kind}: ${ok.length} of ${res.length} wallets landed${bad[0]?.error ? ' · ' + errText(bad[0].error) : ''}`, { sig, kind: ok.length ? 'ok' : 'err', ttl: 15000 })
-      else t.set(`${Kind} confirmed${res && res.length > 1 ? ` · ${res.length} wallets` : ''}${kind === 'sell' && soldSol ? ', ≈◎' + fSol(soldSol) : ''}`, { sig, kind: 'ok' })
+      else t.set(`${Kind} confirmed${res && res.length > 1 ? ` · ${res.length} wallets` : ''}${kind === 'sell' && soldSol ? ', ≈' + amtT(soldSol) : ''}`, { sig, kind: 'ok' })
       for (const a of addrs) s.track.add(a)
       if (S === s) { s.due.hold = Date.now() + 1200; s.due.bal = Date.now() + 1500; s.due.feed = 0 }
     } catch (e) {
@@ -861,7 +1051,14 @@
   function buy(addr, solAmt) {
     const o = S.own.get(addr); if (!o?.secret) return
     const have = S.bal[addr]
-    if (have != null && have < solAmt + 0.005) return toast(`Not enough SOL in ${o.name}: ◎${fSol(have)} (a buy of ${solAmt} needs about ${fSol(solAmt + 0.005)})`, { kind: 'err' })
+    // a Meteora coin paired with a token: the button's SOL becomes that much of the pair's token (the wallet pays in it)
+    if (met() && S.qsol === false) {
+      if (!S.perSol) return toast(`No SOL to ${QSYM()} rate yet: try again in a moment`, { kind: 'err' })
+      if (have != null && have < 0.004) return toast(`Not enough SOL in ${o.name} for the network fee: ${fSol(have)} SOL`, { kind: 'err' })
+      const qa = +(solAmt * S.perSol).toPrecision(6)
+      return run('buy', [{ secret: o.secret, sol: qa }], `Buy ${fA(qa, 6)} ${QSYM()} (≈${solAmt} SOL) from ${o.name}`, [addr])
+    }
+    if (have != null && have < solAmt + 0.005) return toast(`Not enough SOL in ${o.name}: ${fSol(have)} SOL (a buy of ${solAmt} needs about ${fSol(solAmt + 0.005)})`, { kind: 'err' })
     run('buy', [{ secret: o.secret, sol: solAmt }], `Buy ${solAmt} SOL from ${o.name}`, [addr])
   }
   function sell(addrs, pct, label) {
@@ -879,12 +1076,12 @@
   // sell back a share of what the snipers put in, from your launch wallets, largest holder first
   async function counterSell() {
     const s = S, pct = +(P.querySelector('#lvCsPct .lvc-on')?.dataset.p || 100), c = s.curve; if (!s.snipers || !c?.mcSol) return
-    const valueSol = (s.snipers.sol * pct) / 100, perRaw = c.mcSol / SUPPLY
+    const valueSol = (s.snipers.sol * pct) / 100, perRaw = c.mcSol / sup()
     const pool = [...new Set([...s.launchAddrs, ...s.track])].map((a) => s.own.get(a)).filter((o) => o?.secret && (s.hold[o.addr] || 0n) > 0n).sort((a, b) => (s.hold[b.addr] > s.hold[a.addr] ? 1 : -1))
     let left = BigInt(Math.floor(valueSol / perRaw)); const list = [], addrs = []
     for (const o of pool) { if (left <= 0n) break; const h = s.hold[o.addr], t = h < left ? h : left; list.push({ secret: o.secret, tokens: t.toString() }); addrs.push(o.addr); left -= t }
     if (!list.length) return toast('Nothing to sell: your launch wallets hold none of it', { kind: 'err' })
-    run('sell', list, `Counter-sell ≈◎${fSol(valueSol)} (${pct}% of the snipers' ${fSol(s.snipers.sol)})`, addrs)
+    run('sell', list, `Counter-sell ≈${amtT(valueSol)} (${pct}% of the snipers' ${amtT(s.snipers.sol)})`, addrs)
   }
   // Dump all: through the Tasks runner when it runs on this coin (it keeps its outside count right), else from here
   const tasksOn = () => !!S && window.DzzTasks?.running?.()?.mint === S.mint
@@ -913,7 +1110,7 @@
     const p = e.target.closest('#lvCsPct button'); if (p) { P.querySelectorAll('#lvCsPct button').forEach((x) => x.classList.toggle('lvc-on', x === p)); return }
     const ct = e.target.closest('#lvTf [data-tf], #lvUnit [data-unit], #lvCur [data-cur]'); if (ct) return setChart({ tf: +ct.dataset.tf || 0, unit: ct.dataset.unit, cur: ct.dataset.cur })
     const cb = e.target.closest('[data-chart]'); if (cb) return chartAct(cb.dataset.chart)
-    if (e.target.id === 'lvSellAll') return sellAll()
+    if (e.target.id === 'lvSellAll' || b?.dataset.act === 'sellall') return sellAll()
     if (e.target.id === 'lvCfgB') { const c = cfg(), box = q('lvCfg'); box.hidden = !box.hidden; q('lvCfgBuy').value = c.buys.join(' '); q('lvCfgSell').value = c.sells.join(' '); return }
     if (!b) return
     const a = b.closest('tr[data-a]')?.dataset.a, act = b.dataset.act
@@ -927,7 +1124,9 @@
     else if (act === 'dev100') devSell(100)
     else if (act === 'devpct') devSell(q('lvDevPct').value)
     else if (act === 'counter') counterSell()
-    else if (act === 'dismiss') { s.alertDone = true; persist(); q('lvAlert').innerHTML = '' }
+    else if (act === 'dismiss') { s.alertDone = true; persist(); q('lvAlert').innerHTML = ''; layout() }
+    else if (act === 'layout') { s.layout = s.layout === 'setup' ? 'live' : 'setup'; layout(); s.dirty.chart = true; setTimeout(() => dispatchEvent(new Event('resize')), 60) }
+    else if (act === 'setup') { s.layout = 'setup'; layout(); setTimeout(() => $('tkCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80) }
   }
   function onCfg(e) {
     if (e.target.id === 'lvDevPct') { const v = Math.max(1, Math.min(100, Math.round(+e.target.value || 50))); e.target.value = v; lsSet(CFGK, { ...lsGet(CFGK, {}), devPct: v }); return }
@@ -939,24 +1138,37 @@
   }
 
   // ---------------------------------------------------------------- opening by itself
-  function hook() {
-    const P_ = window.PumpLaunch; if (!P_ || P_._liveHooked) return; P_._liveHooked = true
-    const symNow = () => ($('sym')?.value || '').trim().replace(/^\$+/, ''), nameNow = () => ($('name')?.value || '').trim()
-    const wrap = (name) => { const f = P_[name]; if (!f) return; P_[name] = async (o, note) => {
+  const symNow = () => ($('sym')?.value || '').trim().replace(/^\$+/, ''), nameNow = () => ($('name')?.value || '').trim()
+  // wrap an engine's launch functions: once the coin is live, open it here (venue 'pump' or 'met')
+  function wrapLaunch(obj, name, venue) {
+    const f = obj?.[name]; if (!f || f._live) return
+    const g = async (o, note) => {
       const grp = taskGroups()   // read before the launch: the draft goes to Launched once it is live
       const r = await f(o, note)
       try {
         if (r?.mint) {
           const devAddr = o?.signerSecret ? kpAddr(o.signerSecret) : (o?.owner || (typeof sol === 'string' ? sol : '')) + ''
-          const picked = (window.DzzFB?.picked?.() || []).map((x) => x.w).filter((w) => w?.publicKey)
+          let picked = (window.DzzFB?.picked?.() || []).map((x) => x.w).filter((w) => w?.publicKey)
+          if (!picked.length && Array.isArray(o?.wallets)) picked = o.wallets.filter((w) => w?.secret).map((w, i) => { const a = kpAddr(w.secret); return { publicKey: a, name: (privGetSafe().find((x) => x.publicKey === a)?.name) || 'Bundle ' + (i + 1), secretKey: w.secret } })
           const img = typeof r.image === 'string' && r.image.length < 2000 ? r.image : ''
-          open(r.mint, { groups: grp, sym: symNow(), name: nameNow(), image: img, launch: true, createSig: r.signature || '', dev: devAddr ? { addr: devAddr, secret: o?.signerSecret || null } : null, launchAddrs: picked.map((w) => w.publicKey), extra: picked.map((w) => ({ addr: w.publicKey, name: w.name || short(w.publicKey), secret: w.secretKey || null })) })
-          setTimeout(() => P?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+          open(r.mint, { venue, pool: r.pool || '', groups: grp, sym: symNow(), name: nameNow(), image: img, launch: true, createSig: r.signature || '', dev: devAddr ? { addr: devAddr, secret: o?.signerSecret || null } : null, launchAddrs: picked.map((w) => w.publicKey), extra: picked.map((w) => ({ addr: w.publicKey, name: w.name || short(w.publicKey), secret: w.secretKey || null })) })
+          setTimeout(() => scrollTo({ top: 0, behavior: 'smooth' }), 300)
         }
       } catch {}
       return r
-    } }
-    wrap('launch'); wrap('launchFirstBlock')
+    }
+    g._live = true; obj[name] = g
+  }
+  const privGetSafe = () => { try { return (typeof privGet === 'function' && privGet()?.wallets) || [] } catch { return [] } }
+  function hook() {
+    const P_ = window.PumpLaunch
+    if (P_ && !P_._liveHooked) { P_._liveHooked = true; wrapLaunch(P_, 'launch', 'pump'); wrapLaunch(P_, 'launchFirstBlock', 'pump') }
+    // MeteoraLaunch loads later (assets/meteora.js, on first use): hooked the moment the kit sets it
+    const hookMet = (M) => { if (!M || M._liveHooked) return; M._liveHooked = true; wrapLaunch(M, 'launch', 'met'); wrapLaunch(M, 'launchFirstBlock', 'met') }
+    let metObj = window.MeteoraLaunch
+    const d = Object.getOwnPropertyDescriptor(window, 'MeteoraLaunch')
+    if (!d || d.configurable) { try { Object.defineProperty(window, 'MeteoraLaunch', { configurable: true, enumerable: true, get: () => metObj, set: (v) => { metObj = v; try { hookMet(v) } catch {} } }) } catch {} }
+    hookMet(metObj)
   }
   // the Tasks runner started on a coin, or the open draft is already live: show it
   function watch() {
@@ -971,7 +1183,7 @@
     if (saved?.mint && saved.view && Date.now() - (saved.at || 0) < 864e5) {
       entries(); window.DzzChart?.data.resolve({ address: saved.mint, chain: saved.chain, kind: 'token', family: /^0x/.test(saved.mint) ? 'evm' : 'sol' }).then((r) => { if (r?.pair && !S) openView(r) }).catch(() => {})
     }
-    else if (saved?.mint && Date.now() - (saved.at || 0) < 864e5) { const own = ownMapLite(); open(saved.mint, { ...saved, dev: saved.dev ? { addr: saved.dev.addr, secret: own.get(saved.dev.addr) || null } : null }) }
+    else if (saved?.mint && Date.now() - (saved.at || 0) < 864e5) { const own = ownMapLite(); open(saved.mint, { ...saved, venue: saved.venue || 'pump', dev: saved.dev ? { addr: saved.dev.addr, secret: own.get(saved.dev.addr) || null } : null }) }
     else entries()
     setInterval(watch, 2000)
     const w = $('lxWork'); if (w) new MutationObserver(() => { if (S) place(); else entries() }).observe(w, { attributes: true, attributeFilter: ['hidden'] })
@@ -979,7 +1191,7 @@
   const ownMapLite = () => new Map(((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => w?.publicKey && w.secretKey).map((w) => [w.publicKey, w.secretKey]))
   addEventListener('DOMContentLoaded', () => setTimeout(init, 80))
   addEventListener('hashchange', () => { if (location.hash.startsWith('#launch')) setTimeout(() => { place(); if (S) { S.dirty.chart = S.dirty.wal = S.dirty.head = true; draw() } }, 60) })
-  addEventListener('resize', () => { if (S) { S.dirty.chart = true } })
+  addEventListener('resize', () => { if (S) { S.dirty.chart = true; layout() } })
 
-  window.DzzLive = { open: (mint, o) => open(mint, o || {}), view: openAny, close, source, state: () => S, _parseTx: parseTx }
+  window.DzzLive = { open: (mint, o) => open(mint, { force: true, ...(o || {}) }), view: openAny, close, source, state: () => S, _parseTx: parseTx, _parseMetTx: parseMetTx, layout: (on) => { if (S) { S.layout = on === false ? 'setup' : 'live'; layout() } } }
 })()
