@@ -18,3 +18,5 @@ tools/look-lc.mjs
 tools/look-tk.mjs
 tools/look-app.mjs
 tools/look-fb.mjs
+research/
+tools/look-all.mjs

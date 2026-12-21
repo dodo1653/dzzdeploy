@@ -1,0 +1,65 @@
+// Fixes shared by every page of the app (split out of launchfit.js, whose Launch layout is only for the classic Launch page):
+//   - no stray scroll: the old theme popover no longer sits under the page while closed, and the shell leaves room for the
+//     30 px footer instead of adding it below
+//   - Private launch folds its wallet details into one summary line; "Details" opens them in a small floating panel
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const st = document.createElement('style')
+  st.textContent = `
+/* every page: the old theme popover (replaced by Settings) no longer sits under the page while closed, and the shell leaves
+   room for the 30 px footer instead of adding it below (both made every page scroll a little) */
+.dzz-themes:not(.on) { display: none !important; }
+body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
+/* the Launches page: no padding under the workspace (it made the page scroll) */
+.main:has(> .view[data-view="launch"]:not([hidden])) { padding-bottom: 0 !important; }
+.view[data-view="launch"] .lx-main { padding-bottom: 12px !important; }
+.view[data-view="launch"] .lx { min-height: calc(100vh - 64px - 30px) !important; }
+/* the launch card (Launches page): the market column stays on one screen with Meteora and private launch on */
+#lcBody .mflow { row-gap: 12px !important; }
+#lcBody #venue { display: inline-flex !important; grid-template-columns: none !important; flex-wrap: nowrap !important; max-width: 100%; gap: 2px; }
+#lcBody #venue > button { padding: 0 10px; min-width: 0; flex: none; }
+#lcBody #venue > button:not(.on) { font-size: 0 !important; gap: 0 !important; width: 38px !important; min-width: 0 !important; max-width: 38px; padding: 0 !important; justify-content: center; overflow: hidden; }
+#lcBody #venue > button:not(.on) > :not(img) { display: none !important; }
+#lcBody .mflow > #venueRow { order: -2; }
+#lcBody .mflow > .fl:has(#mfee) { order: 1; flex: 1 1 calc(58% - 10px) !important; min-width: 0; }
+#lcBody .mflow > .fl:has(#msnipe) { order: 2; flex: 1 1 calc(42% - 10px) !important; min-width: 0; }
+#lcBody .mflow > .fl:has(#mstart) { order: 3; flex-basis: 100% !important; }
+#lcBody .mflow > .fl:has(#mgrad) { order: 4; flex-basis: 100% !important; }
+#lcBody .mflow > .fl:has(#mpriv) { order: 5; flex: 1 1 calc(50% - 10px) !important; min-width: 0; }
+#lcBody .mflow > .fl.wide:has(#splitNote) { order: 6; flex: 1 1 calc(50% - 10px) !important; min-width: 0; }
+#lcBody .mflow > .fl { position: relative; }
+#lcBody .mflow > .fl > p.hint:not(#mpairNote):not(#feeNote) { position: absolute; z-index: 20; left: -8px; right: -8px; bottom: calc(100% + 4px); margin: 0; padding: 9px 11px; border-radius: 9px; border: 1px solid #26272b; background: #141416; box-shadow: 0 18px 40px -18px #000; color: #c8ccce; font-size: 12px; line-height: 1.5; -webkit-line-clamp: unset; display: block; opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .3s ease, transform .3s ease; }
+#lcBody .mflow > .fl:hover > p.hint:not(#mpairNote):not(#feeNote) { opacity: 1; transform: none; transition-delay: .25s; }
+#lcBody .mflow > .fl > p.hint:empty { display: none; }
+/* Private launch: one summary line, the details in a floating panel */
+.view[data-view="launch"] .fl:has(#mpriv) { position: relative; }
+.pv-bar { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; font: 400 12px var(--ui); color: var(--t3); }
+.pv-bar[hidden] { display: none; } .pv-bar .s { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pv-bar code { font: 500 11.5px var(--mono); color: var(--ink); }
+.pv-bar .btn { height: 26px; padding: 0 10px; font-size: 12px; flex: none; }
+#privBox:not(.open) { display: none !important; }
+#privBox.open { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); width: min(440px, 86vw); margin: 0 !important; padding: 14px 16px; border-radius: 12px; border: 1px solid #26272b; background: #141416; box-shadow: 0 30px 70px -24px #000; animation: pvin .28s cubic-bezier(.2,.8,.2,1); }
+#privBox.open::before { content: 'Private launch wallet'; display: block; margin-bottom: 4px; font: 600 13px var(--head); color: var(--ink); }
+@keyframes pvin { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+`
+  document.head.appendChild(st)
+
+  addEventListener('DOMContentLoaded', () => {
+    const box = $('privBox'); if (!box) return
+    const bar = document.createElement('div'); bar.className = 'pv-bar'; bar.hidden = true
+    bar.innerHTML = '<span class="s" id="pvS"></span><button type="button" class="btn sm" id="pvOpen">Details</button>'
+    box.before(bar)
+    const sync = () => {
+      bar.hidden = box.hidden
+      const a = $('privAddr')?.textContent || '–', b = $('privBal')?.textContent || '–', ready = $('privReady')?.textContent || ''
+      $('pvS').innerHTML = a && a !== '–' ? `Launch wallet <code>${a}</code> · ${b} SOL` : ready
+      $('pvOpen').textContent = box.classList.contains('open') ? 'Close' : 'Details'
+    }
+    new MutationObserver(sync).observe(box, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true, characterData: true })
+    $('pvOpen').onclick = (e) => { e.stopPropagation(); box.classList.toggle('open'); sync() }
+    document.addEventListener('mousedown', (e) => { if (box.classList.contains('open') && !e.target.closest('#privBox, #pvOpen')) { box.classList.remove('open'); sync() } })
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('open')) { box.classList.remove('open'); sync() } })
+    // a funding that is running keeps its panel open so its steps show
+    $('privFund')?.addEventListener('click', () => { box.classList.add('open'); sync() })
+    sync()
+  })
+})()
