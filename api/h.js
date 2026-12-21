@@ -34,7 +34,10 @@ export default async function handler(req, res) {
   const once = kind === 'spr' && req.method === 'POST'
   // plain Solana calls go to public RPCs first (Helius credits are kept for Privacy Rings); every upstream gets 3 tries on 429 / 5xx
   const other = keys.find((k) => k !== key), alt = null
-  const targets = kind === 'rpc' ? [...PUBLIC, target] : [target, alt].filter(Boolean)
+  // reads the public RPCs refuse (whole blocks, largest token accounts) go straight to Helius
+  const HEAVY = new Set(['getBlock', 'getTokenLargestAccounts'])
+  const heavy = kind === 'rpc' && (() => { try { const j = JSON.parse(body.toString()); return (Array.isArray(j) ? j : [j]).some((c) => HEAVY.has(c.method)) } catch { return false } })()
+  const targets = kind === 'rpc' ? (heavy ? [target] : [...PUBLIC, target]) : [target, alt].filter(Boolean)
   let last = null
   for (const t of targets) {
     for (let i = 0; i < 3; i++) {
