@@ -770,6 +770,26 @@ body.pc-on { overflow: hidden; }
 #claimCard .fc-more .claim-any { margin: 0 22px 12px !important; padding: 0 !important; border: 0 !important; }
 #claimCard > .hint { margin: 0 !important; padding: 12px 22px 16px; border-top: 1px solid #1a1b1e; font-size: 12px; line-height: 1.55; color: #575d60; }
 @media (max-width: 760px) { #claimRows .crow { grid-template-columns: minmax(0, 1fr) auto !important; } #claimRows .crow .amt { grid-column: 1; text-align: left; } }
+
+/* Meteora "Any token": search Jupiter's token list instead of pasting a CA (user 2026-12-21) */
+.tks { position: relative; }
+.tks-q { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2, #26272b); background: var(--s1, #0a0a0b); color: var(--t3); transition: border-color .15s; }
+.tks-q[hidden] { display: none; } .tks-q:focus-within { border-color: rgba(var(--acc-rgb), .6); } .tks-q svg { width: 14px; height: 14px; flex: none; }
+.tks-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 400 13px var(--ui); }
+.tks-dd { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 50; max-height: 330px; overflow-y: auto; padding: 5px; border-radius: 10px; border: 1px solid #26272b; background: #141416; box-shadow: 0 24px 60px -20px #000; scrollbar-width: thin; }
+.tks-dd[hidden] { display: none; }
+.tks-h { padding: 6px 9px 4px; font: 500 10.5px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: #676e70; }
+.tks-e { padding: 14px 10px; font: 400 12.5px var(--ui); color: #8a9093; }
+.tks-i { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 76px; gap: 10px; align-items: center; padding: 7px 9px; border-radius: 7px; cursor: pointer; }
+.tks-i:hover, .tks-i.on { background: #1f2024; }
+.tks-i img, .tks-i .ph, .tks-pick img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #1f2024; }
+.tks-i .nm, .tks-pick .nm { min-width: 0; } .tks-i .nm b, .tks-pick .nm b { display: flex; align-items: center; gap: 5px; font: 600 13px var(--ui); color: #f0f5f5; }
+.tks-i .nm small, .tks-pick .nm small { display: block; font: 400 11.5px var(--ui); color: #8a9093; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tks-i .mc { text-align: right; } .tks-i .mc b { display: block; font: 500 12px var(--mono); color: #c8ccce; } .tks-i .mc small { font: 400 10.5px var(--mono); color: #676e70; }
+.tks-i code { font: 400 11px var(--mono); color: #575d60; text-align: right; }
+.tks-i .ok, .tks-pick .ok { width: 12px; height: 12px; border-radius: 50%; background: #3d9cff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; flex: none; }
+.tks-pick { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 7px 8px 7px 10px; border-radius: 8px; border: 1px solid rgba(var(--acc-rgb), .45); background: rgba(var(--acc-rgb), .06); }
+.tks-pick[hidden] { display: none; } .tks-pick .mc { font: 500 12px var(--mono); color: #c8ccce; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -887,7 +907,7 @@ body.pc-on { overflow: hidden; }
                 <div class="tp" id="tp" hidden><div class="tbar"><input class="in" id="tq" placeholder="search stocks, pre-IPO, crypto · Tesla, SpaceX, WIF…" spellcheck="false"><div class="seg" id="tk"><span class="thumb"></span><button data-v="All" class="on">All</button><button data-v="Stocks">Stocks</button><button data-v="Pre-IPO">Pre-IPO</button><button data-v="Crypto">Crypto</button></div></div>
                   <div class="tlist" id="tlist"><div class="empty">loading pump.fun's list…</div></div></div></div>
               <div class="fl" data-only="pump">Creator fee<div class="seg" id="fee" style="justify-self:start"><span class="thumb"></span><button data-v="0">default</button><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button></div><p class="hint" id="feeNote"></p></div>
-              <div class="fl" data-only="meteora" hidden>Paired with<div class="seg" id="mpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TTWO">Take-Two (TTWO)</button><button data-v="ZEC">ZEC</button><button data-v="ANY">Any token</button></div><div id="manyRow" hidden style="margin-top:10px"><input class="in mono" id="manyMint" placeholder="Paste the token's mint address" spellcheck="false" autocomplete="off"><input class="in mono" id="manyUsd" placeholder="No market: price of 1 token in USD" inputmode="decimal" autocomplete="off" hidden style="margin-top:8px"></div><p class="hint" id="mpairNote"></p></div>
+              <div class="fl" data-only="meteora" hidden>Paired with<div class="seg" id="mpair" style="justify-self:start"><span class="thumb"></span><button data-v="SOL" class="on">SOL</button><button data-v="HYPE">HYPE</button><button data-v="TTWO">Take-Two (TTWO)</button><button data-v="ZEC">ZEC</button><button data-v="ANY">Any token</button></div><div id="manyRow" hidden style="margin-top:10px"><div class="tks"><div class="tks-pick" id="manyPick" hidden></div><label class="tks-q" id="manyQw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="manyMint" placeholder="Search any token: name, ticker or paste its CA" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="manyDd"></label><div class="tks-dd" id="manyDd" role="listbox" hidden></div></div><input class="in mono" id="manyUsd" placeholder="No market: price of 1 token in USD" inputmode="decimal" autocomplete="off" hidden style="margin-top:8px"></div><p class="hint" id="mpairNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Trading fee<div class="seg" id="mfee" style="justify-self:start"><span class="thumb"></span><button data-v="50">0.5%</button><button data-v="100" class="on">1%</button><button data-v="200">2%</button><button data-v="300">3%</button><button data-v="500">5%</button><button data-v="1000">10%</button></div><p class="hint">Paid on every trade. Meteora keeps 20% of it, the rest is yours to claim. It is not sent to you by itself. After graduation the pool charges 1%, except at 5% and 10%, which stay the same in the graduated pool too (10% is Meteora's maximum there).</p></div>
               <div class="fl" data-only="meteora" hidden>Starts at<div class="seg" id="mstart" style="justify-self:start"><span class="thumb"></span><button data-v="0" class="on">Standard</button><button data-v="4500">$4.5K</button><button data-v="10000">$10K</button><button data-v="20000">$20K</button><button data-v="50000">$50K</button></div><p class="hint" id="mstartNote"></p></div>
               <div class="fl" data-only="meteora" hidden>Graduates at<div class="seg" id="mgrad" style="justify-self:start"><span class="thumb"></span><button data-v="200">200 SOL</button><button data-v="400" class="on">400 SOL</button><button data-v="800">800 SOL</button><button data-v="1600">1,600 SOL</button><button data-v="3200">3,200 SOL</button></div><p class="hint" id="mgradNote"></p></div>
@@ -1381,11 +1401,62 @@ const mQuote = () => (mPair === 'ANY' ? anyQ : M_QUOTES[mPair])
 const mUnit = () => (mPair === 'ANY' ? anyQ?.symbol || 'the token' : mPair)
 const mLabel = () => (mPair === 'ANY' ? (anyQ ? anyQ.symbol : 'a token') : M_LABEL[mPair])
 function anyResolve() {
-  clearTimeout(anyT); anyQ = null; anyErr = ''; const v = $('manyMint').value.trim(); mNotes(); summary(); if (!v) return
+  clearTimeout(anyT); anyQ = null; anyErr = ''; const v = $('manyMint').value.trim(); mNotes(); summary(); tokPicked(v); if (!v) return tokFind('')
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) return tokFind(v)
+  tokClose()
   anyErr = 'checking that token…'; mNotes()
   anyT = setTimeout(async () => { try { const q = await (await meteora()).resolveQuote(v); if ($('manyMint').value.trim() !== v) return; anyQ = q; anyErr = ''; $('manyUsd').hidden = !q.noRoute; if (q.noRoute) anyManual(); else mRate = q.rate } catch (e) { anyQ = null; anyErr = e.message; $('manyUsd').hidden = true } mNotes(); summary(); lowCheck() }, 450)
 }
 // a token with no market (no Jupiter route): its price is set by hand in USD and turned into units per SOL at the live SOL price
+// "Any token" search: Jupiter's token list (name, ticker or CA), trending tokens when the box is empty; a pick fills the mint
+const TOK = { cache: new Map(), byMint: new Map(), t: 0, seq: 0, items: [], at: -1 }
+const tokFmt = (n) => !(n > 0) ? '–' : '$' + (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0))
+async function tokFetch(q) {
+  const k = q.toLowerCase(); if (TOK.cache.has(k)) return TOK.cache.get(k)
+  const url = q ? 'https://lite-api.jup.ag/tokens/v2/search?query=' + encodeURIComponent(q) : 'https://lite-api.jup.ag/tokens/v2/toptrending/24h?limit=12'
+  const r = await fetch(url); if (r.status === 429) throw new Error('busy'); const j = await r.json(); if (!Array.isArray(j)) throw new Error('no list')
+  const list = j.filter((t) => t.id && t.symbol).slice(0, 20); TOK.cache.set(k, list); list.forEach((t) => TOK.byMint.set(t.id, t)); return list
+}
+function tokFind(q) {
+  clearTimeout(TOK.t); const seq = ++TOK.seq, dd = $('manyDd')
+  dd.hidden = false; $('manyMint').setAttribute('aria-expanded', 'true')
+  if (!TOK.items.length || q) dd.innerHTML = `<div class="tks-e">${q ? 'Searching…' : 'Loading trending tokens…'}</div>`
+  TOK.t = setTimeout(async () => {
+    try { const list = await tokFetch(q.trim()); if (seq !== TOK.seq) return; tokList(list, q ? '' : 'Trending on Solana') }
+    catch (e) { if (seq !== TOK.seq) return; if (e.message === 'busy' && !TOK.retried) { TOK.retried = true; return setTimeout(() => seq === TOK.seq && tokFind(q), 1500) } dd.innerHTML = `<div class="tks-e">${e.message === 'busy' ? 'The token list is busy, try again in a moment.' : 'Could not load tokens. Paste the CA instead.'}</div>` }
+  }, q ? 260 : 0)
+}
+function tokList(list, head) {
+  TOK.items = list; TOK.at = list.length ? 0 : -1
+  $('manyDd').innerHTML = (head ? `<div class="tks-h">${head}</div>` : '') + (list.length ? list.map((t, i) => `<button type="button" class="tks-i${i === 0 ? ' on' : ''}" data-mint="${esc(t.id)}" role="option">
+    ${t.icon ? `<img src="${esc(t.icon)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="ph"></span>'}
+    <span class="nm"><b>${esc(t.symbol)}${t.isVerified ? '<i class="ok" title="Verified on Jupiter"></i>' : ''}</b><small>${esc(t.name || '')}</small></span>
+    <span class="mc"><b>${tokFmt(t.mcap)}</b><small>liq ${tokFmt(t.liquidity)}</small></span>
+    <code>${esc(t.id.slice(0, 4))}…${esc(t.id.slice(-4))}</code></button>`).join('') : '<div class="tks-e">No token found. Try the ticker, or paste the CA.</div>')
+}
+function tokClose() { $('manyDd').hidden = true; $('manyMint').setAttribute('aria-expanded', 'false') }
+function tokPick(mint) { const i = $('manyMint'); i.value = mint; tokClose(); i.dispatchEvent(new Event('input', { bubbles: true })) }
+// the picked token shows as a chip (icon, ticker, name, CA); Change brings the search back
+function tokPicked(v) {
+  if (v && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v) && !TOK.byMint.has(v)) tokFetch(v).then(() => { if ($('manyMint').value.trim() === v && TOK.byMint.has(v)) tokPicked(v) }).catch(() => {})
+  const t = TOK.byMint.get(v), chip = $('manyPick'), qw = $('manyQw')
+  if (!t) { chip.hidden = true; qw.hidden = false; return }
+  chip.innerHTML = `${t.icon ? `<img src="${esc(t.icon)}" alt="">` : ''}<span class="nm"><b>${esc(t.symbol)}${t.isVerified ? '<i class="ok"></i>' : ''}</b><small>${esc(t.name || '')} · ${esc(v.slice(0, 4))}…${esc(v.slice(-4))}</small></span><span class="mc">${tokFmt(t.mcap)}</span><button type="button" class="btn sm" id="manyChange">Change</button>`
+  chip.hidden = false; qw.hidden = true
+}
+function tokWire() {
+  const i = $('manyMint'), dd = $('manyDd')
+  i.addEventListener('focus', () => { const v = i.value.trim(); if (!v) tokFind(''); else if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) tokFind(v) })
+  i.addEventListener('keydown', (e) => {
+    if (dd.hidden || !TOK.items.length) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); TOK.at = (TOK.at + (e.key === 'ArrowDown' ? 1 : -1) + TOK.items.length) % TOK.items.length; dd.querySelectorAll('.tks-i').forEach((b, k) => b.classList.toggle('on', k === TOK.at)); dd.querySelectorAll('.tks-i')[TOK.at]?.scrollIntoView({ block: 'nearest' }) }
+    else if (e.key === 'Enter' && TOK.at >= 0) { e.preventDefault(); tokPick(TOK.items[TOK.at].id) }
+    else if (e.key === 'Escape') tokClose()
+  })
+  dd.addEventListener('mousedown', (e) => { const b = e.target.closest('[data-mint]'); if (b) { e.preventDefault(); tokPick(b.dataset.mint) } })
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('.tks')) tokClose() })
+  $('manyPick').addEventListener('click', (e) => { if (e.target.id !== 'manyChange') return; $('manyPick').hidden = true; $('manyQw').hidden = false; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus() })
+}
 function anyManual() {
   if (!anyQ?.noRoute) return; const usd = +$('manyUsd').value || 0
   anyQ.manualRate = anyQ.rate = usd > 0 && solUsd > 0 ? solUsd / usd : 0; mRate = anyQ.rate; mNotes(); summary()
@@ -1565,7 +1636,7 @@ if (METEORA_JS) {
   seg('msnipe', (v) => { mSnipe = v === '1'; mNotes(); summary(); mCheck() })
   seg('mpriv', (v) => { mPriv = v === '1'; $('privBox').hidden = !mPriv; if (mPriv) privInit().catch((e) => pnote(String(e.message || e), true)); summary() })
   seg('mpair', (v) => { if (!vampApplying) vampQ = null; mPair = v; if (v === 'ANY') { mRate = anyQ?.rate || 0; setTimeout(() => $('manyMint').focus(), 50) } mNotes(); summary(); if (v !== 'ANY') mCheck() })
-  $('manyMint').addEventListener('input', anyResolve)
+  $('manyMint').addEventListener('input', anyResolve); tokWire()
   $('manyUsd').addEventListener('input', () => { if (solUsd) return anyManual(); fetch('https://lite-api.jup.ag/tokens/v2/search?query=So11111111111111111111111111111111111111112').then((r) => r.json()).then((j) => { solUsd = j[0]?.usdPrice || 0; anyManual() }).catch(() => {}) })
   seg('fpair', (v) => { fPair = v; fNotes(); lowCheck(); summary() })
 }
@@ -2033,13 +2104,18 @@ function lowCheck() {                                   // live: the pill and th
   $('wallet').classList.toggle('low', low)
   return low
 }
-const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
+const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); window.dzzMeSub?.(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
+window.dzzSolAddr = () => sol   // the connected wallet, for scripts where the name `sol` means something else
 // a wallet you already approved for dzz connects by itself on load (no popup), so its address shows straight away
 ;(async () => {
-  const p = window.phantom?.solana || window.solflare || window.backpack || window.solana; if (!p) return
-  try { await new Promise((r) => setTimeout(r, 300)); const r = await p.connect({ onlyIfTrusted: true }); if (r?.publicKey || p.publicKey) await connect() } catch {}
-  try { p.on?.('accountChanged', (pk) => { if (pk) connect().catch(() => {}) }) } catch {}
+  const pick = () => window.phantom?.solana || window.solflare || window.backpack || window.solana
+  let p = null; for (let i = 0; i < 20 && !(p = pick()); i++) await new Promise((r) => setTimeout(r, 250)); if (!p) return
+  try { p.on?.('accountChanged', (pk) => { if (pk) connect().catch(() => {}) }); p.on?.('connect', () => { if (!sol) connect().catch(() => {}) }) } catch {}
+  for (let i = 0; i < 3 && !sol; i++) {
+    try { if (p.isConnected && p.publicKey) { await connect(); break } const r = await p.connect({ onlyIfTrusted: true }); if (r?.publicKey || p.publicKey) { await connect(); break } } catch {}
+    await new Promise((r) => setTimeout(r, 800))
+  }
 })()
 const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
 // ---------------------------------------------------------------- Etchy (live numbers from Etchy's public endpoints; the launch itself happens on etchy.fun)
@@ -2634,7 +2710,8 @@ summary(); stats()
   // under the name: the connected wallet's address (else the account's first wallet), short
   let meP = null
   function meSub() {
-    const w = typeof sol === 'string' && sol ? sol : '', b = typeof bal === 'number' ? bal : null
+    if (!window.dzzSolAddr?.()) { const pv = window.phantom?.solana || window.solflare || window.backpack || window.solana; if (pv?.isConnected && pv.publicKey && !meSub.busy) { meSub.busy = true; connect().catch(() => {}).finally(() => (meSub.busy = false)) } }
+    const w = window.dzzSolAddr?.() || '', b = typeof bal === 'number' ? bal : null
     const el = $('meSub'); el.classList.toggle('mm-con', !w)
     el.innerHTML = w ? `${esc(w.slice(0, 4))}…${esc(w.slice(-4))}${b != null ? ` · ${b.toFixed(3)} SOL` : ''}` : 'Connect wallet'
     $('meCard').classList.toggle('low', !!$('wallet')?.classList.contains('low'))
@@ -2643,7 +2720,7 @@ summary(); stats()
   // the card is the wallet button: not connected, it connects; connected, it opens a small menu
   $('meCard').addEventListener('click', (e) => {
     e.preventDefault()
-    if (!(typeof sol === 'string' && sol)) { $('wallet').click(); setTimeout(meSub, 1200); return }
+    if (!window.dzzSolAddr?.()) { $('wallet').click(); setTimeout(meSub, 1200); return }
     $('meMenu').hidden = !$('meMenu').hidden
   })
   addEventListener('click', (e) => { if (!e.target.closest('.mewrap')) $('meMenu').hidden = true })
@@ -2651,11 +2728,11 @@ summary(); stats()
   $('meMenu').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-mm]'); if (!b) return; const k = b.dataset.mm
     $('meMenu').hidden = true
-    if (k === 'copy') { try { await navigator.clipboard.writeText(sol); toast('Address copied') } catch { toast('Copying is blocked here', true) } }
+    if (k === 'copy') { try { await navigator.clipboard.writeText(window.dzzSolAddr?.() || ''); toast('Address copied') } catch { toast('Copying is blocked here', true) } }
     if (k === 'change') { try { const p = window.phantom?.solana || window.solana; await p?.disconnect?.() } catch {} $('wallet').click(); setTimeout(meSub, 1500) }
     if (k === 'out') { DzzAuth.signOut(); location.replace('/login') }
   })
-  setInterval(() => { if (meP) meSub() }, 2000)
+  setInterval(() => { if (meP) meSub() }, 2000); window.dzzMeSub = () => { if (meP) meSub() }
   // the coins of every wallet on the account, for My coins
   async function accountCoins(p) {
     if (!p) return
@@ -3423,6 +3500,7 @@ summary(); stats()
 <script src="/assets/media.js?v=2"></script>
 <script src="/assets/profile.js?v=4"></script>
 <script src="/assets/settings.js?v=2"></script>
+<script src="/assets/wallets-pro.js?v=3"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
