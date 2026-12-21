@@ -38,7 +38,7 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .lx-side { background: color-mix(in srgb, var(--bg) 30%, transparent); }
 /* pixel cards (pixels.js puts .dzz-pxcards on <html>): the card is the moving field itself, with only a faint see-through
    tint and a whisper of an edge (user 2026-12-21: cards there but barely noticeable, the background is the focus) */
-html.dzz-pxcards :is(.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4, .lv, .lv-entry, .wl, .calday, .lbstats, .lbstats > div, .lx-plus),
+html.dzz-pxcards :is(.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4, .lv, .lv-entry, .wl, .calday, .lbstats, .lbstats > div, .lx-plus, .trx-col, .trx-trend),
 html.dzz-pxcards .view[data-view="dashboard"] :is(.phero, .figs, .card),
 html.dzz-pxcards #feesTotal .ft > div { background: rgba(14,14,16,.26) !important; border-color: rgba(255,255,255,.045) !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 /* nested panels inside a card stay clear, so only the outer card shows its faint tint */

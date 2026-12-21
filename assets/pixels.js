@@ -121,7 +121,7 @@ onmessage = (e) => { const m = e.data; if (m.canvas) { R = makeRenderer(m.canvas
   }
   // card rectangles: the list of card elements is cached (refreshed when the page changes), their rectangles are read at
   // most once per frame while scrolling and every 400 ms otherwise, and sent only when they moved
-  const CARDS = '.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4, .lv, .lv-entry, .wl, .calday, .lbstats, .lx-plus'
+  const CARDS = '.card, .figs, .phero, .acc-sec, .lbtable, .lbcard, .lx-head, #feesTotal .ft, .stats4, .lv, .lv-entry, .wl, .calday, .lbstats, .lx-plus, .trx-col, .trx-trend'
   const pxOn = () => { try { const S = JSON.parse(localStorage.getItem('dzz-settings') || '{}'); return S.bgAnim !== false && S.cards !== 'solid' } catch { return true } }
   let on = false, els = [], elsDirty = true, zoneKey = '', rectQueued = false
   function mode() { on = pxOn() && !reduce; document.documentElement.classList.toggle('dzz-pxcards', on); cv.style.maskImage = cv.style.webkitMaskImage = on ? 'none' : MASK; zoneKey = ''; readRects() }
