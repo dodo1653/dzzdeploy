@@ -484,7 +484,7 @@
   // (DzzStream, one shared socket; assets/dzzstream.js is loaded on first use). While it is open the 2 s RPC poll slows to 15 s
   // (a safety net); trades from both are the same ids (signature:event index), so each is counted once.
   let streamLoad = null
-  const streamLib = () => window.DzzStream ? Promise.resolve(window.DzzStream) : (streamLoad ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/dzzstream.js?v=1'; sc.onload = () => (window.DzzStream ? ok(window.DzzStream) : no(new Error('stream'))); sc.onerror = () => { streamLoad = null; no(new Error('stream')) }; document.head.appendChild(sc) }))
+  const streamLib = () => window.DzzStream ? Promise.resolve(window.DzzStream) : (streamLoad ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/dzzstream.js?v=2'; sc.onload = () => (window.DzzStream ? ok(window.DzzStream) : no(new Error('stream'))); sc.onerror = () => { streamLoad = null; no(new Error('stream')) }; document.head.appendChild(sc) }))
   const streamUp = () => window.DzzStream?.status() === 'open'
   function streamOn(s) {
     streamLib().then((D) => {

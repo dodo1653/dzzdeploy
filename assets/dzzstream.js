@@ -12,6 +12,7 @@
 ;(() => {
   if (window.DzzStream) return
   const DEF = 'wss://dzz-stream.trenchcounty.workers.dev/ws'
+  const OFF = true
   const url = () => { try { return localStorage.getItem('dzz-stream-url') || window.DZZ_STREAM_URL || DEF } catch { return window.DZZ_STREAM_URL || DEF } }
   const http = (path) => url().replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + path
   const watchers = new Map(), newCbs = new Set(), statusCbs = new Set()
@@ -21,6 +22,10 @@
   const tx = (o) => { try { if (ws?.readyState === 1) ws.send(JSON.stringify(o)) } catch {} }
   function connect() {
     clearTimeout(retryT); clearTimeout(idleT)
+    // paused (2026-12-22): the Worker used up the Cloudflare account's free Durable Object allowance that dzz-store shares;
+    // pages fall back to RPC polling + Jupiter. A 'dzz-stream-url' set in localStorage (local testing) still connects.
+    let own = ''; try { own = localStorage.getItem('dzz-stream-url') || '' } catch {}
+    if (OFF && !own) { set('off'); return }
     if (ws || !need() || document.hidden && status === 'paused') return
     set('connecting')
     let s; try { s = new WebSocket(url()) } catch { return retry() }
