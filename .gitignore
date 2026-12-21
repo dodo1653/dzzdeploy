@@ -9,3 +9,4 @@ tools/look-prof.mjs
 tools/look-wal.mjs
 tools/look-lx.mjs
 tools/look-set.mjs
+tools/look-lc.mjs

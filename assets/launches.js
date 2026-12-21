@@ -57,23 +57,45 @@
 .lx-main .lgrid > .lcol { display: grid !important; gap: 12px; } .lx-main .lgrid > .lcol > .addrc { grid-column: auto !important; grid-row: auto !important; }
 .lx-main .lgrid > .rail { grid-column: auto !important; grid-row: auto !important; top: 76px; }
 .lx-card { display: grid; gap: 12px; }
-/* the launch card */
-.lc-back { position: fixed; inset: 0; z-index: 88; display: grid; place-items: center; padding: 16px; background: rgba(4,5,8,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: lcin .16s ease-out; }
+/* the launch card: two columns (the coin | the market), BlockX surfaces, no scrolling */
+.lc-back { position: fixed; inset: 0; z-index: 88; display: grid; place-items: center; padding: 14px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: lcin .16s ease-out; }
 .lc-back[hidden] { display: none; }
 @keyframes lcin { from { opacity: 0 } } @keyframes lcup { from { transform: translateY(8px) scale(.985); opacity: .6 } }
-.lc { width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--line2); background: var(--pop, #121318); box-shadow: 0 40px 100px -30px #000; animation: lcup .22s cubic-bezier(.2,.8,.2,1); }
-.lc-h { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.lc-h h3 { margin: 0; font: 600 15px var(--head); } .lc-h .acts { display: flex; gap: 6px; }
-.lc-b { overflow: auto; padding: 14px 18px; display: grid; gap: 14px; }
-.lc-b > .card { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+.lc { width: min(1040px, 100%); max-height: calc(100vh - 28px); display: flex; flex-direction: column; border-radius: 12px; border: 1px solid #1f2024; background: #121212; box-shadow: 0 40px 100px -30px #000; animation: lcup .22s cubic-bezier(.2,.8,.2,1); }
+.lc-h { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #1f2024; }
+.lc-h h3 { margin: 0; font: 600 16px/24px var(--head); color: #f0f5f5; } .lc-h .acts { display: flex; gap: 6px; align-items: center; }
+.lc-b { overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+.lc-b > .card { padding: 14px 16px !important; border: 0 !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
 .lc-b > .card::after { display: none !important; }
+.lc-b > .card + .card { border-left: 1px solid #1f2024 !important; }
 .lc-b > .card > .card-h { margin-bottom: 10px !important; }
-.lc-b > .card + .card { padding-top: 14px !important; border-top: 1px solid var(--line) !important; border-radius: 0 !important; }
-.lc-b .mflow > * { flex-basis: 100% !important; }
-.lc-b .lgrid, .lc-b .grid.g3 { gap: 10px; }
-.lc-f { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
-.lc-f .m { margin-right: auto; font-size: 12px; color: var(--t3); }
-@media (max-width: 980px) { .lx { grid-template-columns: 1fr; margin: 0 -16px; } .lx-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } .lx-list { max-height: 220px; } .lx-main .lgrid { grid-template-columns: 1fr !important; } .lx-stats { display: none; } }`
+.lc-b .card-h h3 { font: 500 12px/16px var(--ui) !important; letter-spacing: .6px !important; text-transform: uppercase; color: #676e70 !important; }
+.lc-b .in, .lc-b select.in { background: #0a0a0a !important; border: 1px solid #1f2024 !important; border-radius: 8px !important; height: 36px; padding: 0 10px !important; font: 400 14px/20px var(--ui) !important; color: #f0f5f5; }
+.lc-b textarea.in { height: auto; min-height: 56px !important; padding: 8px 10px !important; }
+.lc-b .in:focus { border-color: rgba(var(--acc-rgb), .6) !important; box-shadow: none !important; }
+.lc-b .in::placeholder { color: #4a4f52; }
+.lc-b .fl { font: 500 14px/20px var(--ui) !important; color: #f0f5f5 !important; gap: 6px !important; }
+.lc-b .hint { font: 400 12px/16px var(--ui) !important; color: #676e70 !important; }
+.lc-b .grid { gap: 10px !important; }
+.lc-b .cointop { grid-template-columns: 104px minmax(0, 1fr) !important; gap: 12px !important; }
+.lc-b .cointop .drop { border-radius: 8px !important; border-color: #1f2024 !important; background: #0a0a0a !important; padding: 8px !important; }
+.lc-b .cointop .drop .pv { max-width: 78px !important; border-radius: 8px !important; }
+.lc-b .seg { background: #0a0a0a !important; border: 1px solid #1f2024 !important; border-radius: 8px !important; padding: 2px !important; }
+.lc-b .seg button { font: 500 12.5px/18px var(--ui) !important; padding: 5px 10px !important; border-radius: 6px !important; color: #676e70; }
+.lc-b .seg button.on { color: #f0f5f5 !important; }
+.lc-b .seg .thumb { top: 2px !important; bottom: 2px !important; border-radius: 6px !important; background: #1f2024 !important; box-shadow: none !important; }
+.lc-b #venue { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; padding: 0 !important; border: 0 !important; background: none !important; }
+.lc-b #venue button.vbtn { height: 34px !important; border: 1px solid #1f2024 !important; background: #0a0a0a !important; border-radius: 8px !important; color: #c8ccce !important; justify-content: flex-start !important; padding: 0 10px !important; }
+.lc-b #venue button.vbtn.on { border-color: var(--acc) !important; background: rgba(var(--acc-rgb), .1) !important; color: #f0f5f5 !important; }
+.lc-b .mflow { gap: 10px 14px !important; }
+.lc-b .mflow > * { flex: 1 1 calc(50% - 7px) !important; min-width: 0; }
+.lc-b .mflow > .wide, .lc-b .mflow > .fl:has(#venue, #pair, #mpair, #fpair, #epair, #xvenue, #xpair, #fbMode, #mstart, #mgrad, #xtier, #privBox:not([hidden]), .tp:not([hidden])) { flex-basis: 100% !important; }
+.lc-b .mflow > .fl > p.hint { -webkit-line-clamp: 1; }
+.lc-b .mflow .seg { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.lc-f { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #1f2024; }
+.lc-f .m { margin-right: auto; font: 400 12px/16px var(--ui); color: #676e70; }
+.lc-f .btn, .lc-h .btn { height: 34px; border-radius: 8px; }
+@media (max-width: 980px) { .lc-b { grid-template-columns: 1fr; } .lc-b > .card + .card { border-left: 0 !important; border-top: 1px solid #1f2024 !important; } .lx { grid-template-columns: 1fr; margin: 0 -16px; } .lx-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } .lx-list { max-height: 220px; } .lx-main .lgrid { grid-template-columns: 1fr !important; } .lx-stats { display: none; } }`
   document.head.appendChild(st)
 
   // ---------------------------------------------------------------- the form <-> a draft
@@ -174,7 +196,7 @@
         <div id="lxWork" hidden><div class="lx-head"><span class="pic" id="lxPic"></span><div class="t"><b id="lxName"></b><small id="lxSub"></small></div><div class="lx-stats" id="lxStats"></div><button type="button" class="btn sm" id="lxEdit"><svg class="ic sm"><use href="/assets/icons.svg#sliders"/></svg>Edit launch card</button></div></div></div>`
     const back = document.createElement('div'); back.className = 'lc-back'; back.id = 'lcBack'; back.hidden = true
     back.innerHTML = `<div class="lc" role="dialog" aria-label="Launch card"><div class="lc-h"><h3>Launch token</h3><div class="acts"><button type="button" class="btn sm ghost" id="lcDup">Duplicate</button><button type="button" class="iconbtn" id="lcX" aria-label="Close" style="width:30px;height:30px"><svg class="ic sm"><use href="/assets/icons.svg#close"/></svg></button></div></div>
-      <div class="lc-b" id="lcBody"></div><div class="lc-f"><span class="m">Saved as you type</span><button type="button" class="btn" id="lcDone">Done</button></div></div>`
+      <div class="lc-b" id="lcBody"></div><div class="lc-f"><span class="m">Saved as you type · Esc closes</span><button type="button" class="btn acc" id="lcDone">Save</button></div></div>`
     view.insertBefore(root, grid); document.body.appendChild(back)
     $('lxWork').appendChild(grid)          // address finder + rail: the workspace
     $('lcBody').append(coin, market)       // the coin + the market: the launch card
