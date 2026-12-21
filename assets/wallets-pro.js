@@ -28,8 +28,8 @@
   const log = (e) => { let l = []; try { l = JSON.parse(localStorage.getItem(OK) || '[]') } catch {}; l.unshift({ at: Date.now(), ...e }); try { localStorage.setItem(OK, JSON.stringify(l.slice(0, 80))) } catch {}; drawLog() }
 
   // ---------------------------------------------------------------- styles
-  const st = document.createElement('style')
-  st.textContent = `
+  const sty = document.createElement('style')
+  sty.textContent = `
 /* the card around the list */
 .view[data-view="wallets"] > .card { background: #0f0f10; border-color: #1f2024; }
 .wl-top .wl-tabs { background: #0a0a0b; border: 1px solid #1f2024; }
@@ -130,7 +130,7 @@ body.wp-fl #toast { bottom: 100px !important; }
 .wp-log .li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--t2); } .wp-log .li:first-of-type { border-top: 0; }
 .wp-log .li span:first-child { font: 400 11.5px var(--mono); color: var(--t3); } .wp-log a { color: var(--t3); }
 @media (max-width: 860px) { .wl-r, .wl-h { grid-template-columns: 18px 22px 1fr auto !important; } .wp-q { width: 100%; } .wp-float { bottom: 40px; left: 50% !important; } }`
-  document.head.appendChild(st)
+  document.head.appendChild(sty)
 
   // ---------------------------------------------------------------- the rows: tick boxes, group tags, search / filter / sort, $ values
   // The list itself is drawn by the app (DzzWalletsPage); this layer only decorates its rows, hides the ones a filter leaves out
@@ -227,6 +227,7 @@ body.wp-fl #toast { bottom: 100px !important; }
     document.body.classList.toggle('wp-fl', !fl.hidden)
     if (!fl.hidden) {
       $('wpN').textContent = n
+      const ab = fl.querySelector('[data-op=archive]'); if (ab) { const back = archTab(); ab.lastChild.textContent = back ? 'Unarchive' : 'Archive'; ab.classList.toggle('dz', !back) }
       const tot = live2.reduce((v, a) => { const r = rowOf(a); return v + (r ? balOf(r) || 0 : 0) }, 0)
       $('wpNs').textContent = tot > 0 ? '· ' + tot.toFixed(4) + ' SOL' + (usd(tot) ? ' · ' + usd(tot) : '') : ''
       placeFloat()
@@ -440,7 +441,13 @@ body.wp-fl #toast { bottom: 100px !important; }
     if (!(await (window.dzzAsk?.('Export keys?', `A text file with the private keys of ${ws.length} wallet${ws.length > 1 ? 's' : ''}. Anyone with it controls them.`, 'Download') ?? Promise.resolve(confirm('Export keys?'))))) return
     download(`dzz-keys-${new Date().toISOString().slice(0, 10)}.txt`, await keysText(ws)); log({ text: `Exported ${ws.length} key${ws.length > 1 ? 's' : ''}` })
   }
-  function archive() { const p = store(); let n = 0; for (const w of p.wallets) if (sel.has(w.publicKey)) { w.archived = true; n++ } privSet(p); sel.clear(); redraw(); toast(`${n} archived: keys kept, find them under Archived`) }
+  const archTab = () => document.querySelector('#wTabs button.on')?.dataset.t === 'arch'
+  // on the Archived tab the same button brings them back
+  function archive() {
+    const back = archTab(), p = store(); let n = 0
+    for (const w of p.wallets) if (sel.has(w.publicKey)) { if (back) delete w.archived; else w.archived = true; n++ }
+    privSet(p); sel.clear(); redraw(); toast(back ? `${n} back in your wallets` : `${n} archived: keys kept, find them under Archived`)
+  }
 
   // ---------------------------------------------------------------- wiring
   addEventListener('DOMContentLoaded', () => {
