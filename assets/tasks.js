@@ -11,6 +11,8 @@
 //                        at X SOL outside; Pause / Resume / Stop while it runs
 //   Sniper              the wallets of a group buy together the moment the coin is live (one Jito bundle), retried if it fails
 //   Speed P1 / P2 / P3  slippage and Jito tip for every task buy and sell (tip 0 = the live tip floor)
+// CTO                   watch someone else's dev wallet for an hour (extendable): the moment it creates a pump.fun coin, the
+//                        tasks above start on that coin (a Sniper fires straight away)
 // Keybinds (Settings > Keybinds) call DzzTasks: dump all, dev sell 100 % / a share, buy task start-pause / stop.
 // Tasks start by themselves when a launch from this page goes live, or on any live pump.fun coin: paste its address, Start.
 // The coin is read every second (PumpLaunch.curveState); "outside" = SOL in the curve that your own wallets did not put there.
@@ -77,6 +79,8 @@
         <div class="tk-buy" id="tkBuy" hidden></div>
         <div class="tk-speed" id="tkSpeed">${speedHtml()}</div>
         <div class="tk-run" id="tkRun"><input id="tkCa" placeholder="Run these tasks on a coin that is already live: paste its address" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkGo" type="button">Start</button></div>
+        <div class="tk-run" id="tkCtoRow"><input id="tkCto" placeholder="CTO: paste a dev wallet, the tasks start on the next coin it creates" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkWatch" type="button">Watch</button></div>
+        <div class="tk-buy" id="tkCtoLive" hidden></div>
         <div class="tk-r${c.dev.on ? ' on' : ''}">${ck('dev')}<div><b>Sell the dev wallet</b><small>a dzz wallet only: Phantom can't sign by itself</small></div><div class="opts"><select data-t="dev.when"><option value="time"${c.dev.when === 'time' ? ' selected' : ''}>after</option><option value="mc"${c.dev.when === 'mc' ? ' selected' : ''}>at MC</option></select>${c.dev.when === 'time' ? num('dev', 'secs', c.dev.secs, 56) + 's' : '$' + num('dev', 'mcK', c.dev.mcK, 56) + 'K'} · sell ${num('dev', 'pct', c.dev.pct, 60)}%</div></div>
         <div class="tk-r${c.dump.on ? ' on' : ''}">${ck('dump')}<div><b>Dump everything</b><small>once outside buyers put this much in, every launch wallet sells all</small></div><div class="opts">at ${num('dump', 'sol', c.dump.sol)} SOL</div></div>
         <div class="tk-r${c.counter.on ? ' on' : ''}">${ck('counter')}<div><b>Counter-sell</b><small>each outside buy sells this share of its value back, largest holder first</small></div><div class="opts">${num('counter', 'pct', c.counter.pct, 58)}% · from $${num('counter', 'fromK', c.counter.fromK, 52)}K · buys ≥ ${num('counter', 'min', c.counter.min, 56)} SOL</div></div>
@@ -127,10 +131,13 @@
       if (e.target.id === 'tkStop') stop('stopped by you'); if (e.target.id === 'tkDump') dumpAll()
       if (e.target.id === 'tkPause' && R?.buy) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() }
       if (e.target.id === 'tkBuyStop' && R?.buy) { R.buy.done = true; log('Buy task stopped by you'); buyLive() }
+      if (e.target.id === 'tkWatch') { const a = ($('tkCto').value || '').trim(); if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) return log('Paste a wallet address first'); watch(a) }
+      if (e.target.id === 'tkCtoStop') unwatch('stopped by you')
+      if (e.target.id === 'tkCtoMore') { if (W) { W.until += 3600e3; log('CTO watch extended by an hour'); ctoLive() } }
       if (e.target.id === 'tkGo') { const ca = ($('tkCa').value || '').trim(); if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ca)) return log('Paste a coin address first'); start({ mint: ca, sym: '', devSecret: null, wallets: [], ownIn: 0, manual: true }) }
     })
   }
-  function paint() { if (!card) return; const keepLog = $('tkLog')?.innerHTML || ''; card.innerHTML = cardHtml(); $('tkLog').innerHTML = keepLog; live() }
+  function paint() { if (!card) return; const keepLog = $('tkLog')?.innerHTML || ''; card.innerHTML = cardHtml(); $('tkLog').innerHTML = keepLog; live(); buyLive(); ctoLive() }
 
   // ---------------------------------------------------------------- the runner
   let R = null   // { mint, c, dev, wallets, ownIn, ownOut, lastOutside, t0, timer, done: {}, busy }
@@ -166,6 +173,44 @@
     $('tkBuyBar').style.width = Math.min(100, (B.n / total) * 100) + '%'
     $('tkPause').textContent = B.paused ? 'Resume' : 'Pause'; $('tkPause').hidden = $('tkBuyStop').hidden = !!B.done
   }
+  // ---------------------------------------------------------------- CTO: watch a dev wallet for its next pump.fun coin
+  const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
+  const rpcCall = async (method, params) => {
+    for (const u of ['/api/h/rpc', (typeof st !== 'undefined' && st?.settings?.rpc) || '', 'https://solana-rpc.publicnode.com'].filter(Boolean)) {
+      try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); const j = await r.json(); if (j.result !== undefined) return j.result } catch {}
+    }
+    throw new Error('could not read Solana')
+  }
+  let W = null   // { dev, until, seen: Set, timer, busy }
+  function ctoLive() {
+    const el = $('tkCtoLive'); if (!el) return; el.hidden = !W; if (!W) return
+    const left = Math.max(0, Math.round((W.until - Date.now()) / 60000))
+    el.innerHTML = `<span>CTO: watching <b>${W.dev.slice(0, 4)}…${W.dev.slice(-4)}</b> for its next coin · ${left} min left</span><span class="sp"></span><button class="btn sm ghost" id="tkCtoMore" type="button">+1 hour</button><button class="btn sm ghost" id="tkCtoStop" type="button">Stop</button>`
+  }
+  async function watch(dev) {
+    unwatch(); const c = cfg(); if (!any(c)) return log('Turn on at least one task first (a Sniper fires the moment the coin is created)')
+    let seen = new Set(); try { (await rpcCall('getSignaturesForAddress', [dev, { limit: 20 }])).forEach((x) => seen.add(x.signature)) } catch (e) { return log('CTO: ' + e.message) }
+    W = { dev, until: Date.now() + 3600e3, seen, busy: false }
+    log(`CTO: watching ${dev.slice(0, 4)}…${dev.slice(-4)} for an hour`); ctoLive()
+    W.timer = setInterval(async () => {
+      if (!W || W.busy) return; if (Date.now() > W.until) return unwatch('the hour is up')
+      W.busy = true
+      try {
+        const sigs = (await rpcCall('getSignaturesForAddress', [W.dev, { limit: 10 }])).filter((x) => !W.seen.has(x.signature) && !x.err)
+        for (const x of sigs.reverse()) {
+          W.seen.add(x.signature)
+          const tx = await rpcCall('getTransaction', [x.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]).catch(() => null)
+          const logs = tx?.meta?.logMessages || []; if (!logs.some((l) => /Instruction: Create/.test(l))) continue
+          const ix = (tx.transaction?.message?.instructions || []).find((i) => i.programId === PUMP && Array.isArray(i.accounts))
+          const mint = ix?.accounts?.[0]; if (!mint) continue
+          log(`CTO: ${W.dev.slice(0, 4)}…${W.dev.slice(-4)} created ${mint.slice(0, 4)}…${mint.slice(-4)}: tasks start`)
+          unwatch(); start({ mint, sym: '', devSecret: null, wallets: [], ownIn: 0, manual: true }); return
+        }
+      } catch {}
+      if (W) { W.busy = false; ctoLive() }
+    }, 1500)
+  }
+  function unwatch(why) { if (!W) return; clearInterval(W.timer); if (why) log('CTO watch ended: ' + why); W = null; ctoLive() }
   // the sniper: every wallet of its group in one Jito bundle (packed into up to 5 transactions), retried if it fails
   async function snipeStep() {
     const S = R.snipe, c = R.c.snipe, lo = Math.max(0, +c.each || 0), hi = +c.max > lo ? +c.max : lo
@@ -270,5 +315,5 @@
   // a different draft picked: its own task settings
   addEventListener('storage', (e) => { if (e.key === 'dzz-launch-active') paint() })
   document.addEventListener('click', (e) => { if (e.target.closest('#lxList [data-id], #lxNew, #lxPlus')) setTimeout(paint, 50) })
-  window.DzzTasks = { start, stop, running: () => (R ? { mint: R.mint, outside: R.outside, buy: R.buy && { n: R.buy.n, spent: R.buy.spent, paused: R.buy.paused, done: R.buy.done } } : null), pauseBuy: () => { if (R?.buy && !R.buy.done) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() } }, devSell, speed: () => sp(), stopBuy: () => { if (R?.buy) { R.buy.done = true; buyLive() } }, dumpAll: (ask = true) => dumpAll(ask) }
+  window.DzzTasks = { start, stop, running: () => (R ? { mint: R.mint, outside: R.outside, buy: R.buy && { n: R.buy.n, spent: R.buy.spent, paused: R.buy.paused, done: R.buy.done } } : null), pauseBuy: () => { if (R?.buy && !R.buy.done) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() } }, devSell, speed: () => sp(), watch, unwatch, stopBuy: () => { if (R?.buy) { R.buy.done = true; buyLive() } }, dumpAll: (ask = true) => dumpAll(ask) }
 })()

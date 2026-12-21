@@ -105,6 +105,8 @@
     const f = form(); if (!f) return null
     const segs = {}; f.querySelectorAll('.seg[id]').forEach((s) => { const b = s.querySelector('button.on'); if (b) segs[s.id] = b.dataset.v })
     const vals = {}; f.querySelectorAll('input[id], textarea[id], select[id]').forEach((i) => { if (i.type !== 'file' && i.type !== 'password' && !/^(caImg|fbEach)$/.test(i.id)) vals[i.id] = i.type === 'checkbox' ? i.checked : i.value })
+    // the dev buy and "launch from" sit in the rail, outside the card: kept with the draft too
+    for (const id of ['buy', 'fromSel']) { const i = $(id); if (i) vals[id] = i.value }
     const sp = [...($('splits')?.children || [])].map((d) => [...d.querySelectorAll('input')].map((i) => i.value))
     return { name: $('name').value, sym: $('sym').value, venue: typeof venue === 'string' ? venue : 'pump', segs, vals, splits: sp, pic: typeof pic64 === 'string' ? pic64 : null }
   }
@@ -114,7 +116,7 @@
       const click = (id, v) => { const b = $(id)?.querySelector(`button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click() }
       if (d.venue) click('venue', d.venue)
       for (const [id, v] of Object.entries(d.segs || {})) if (id !== 'venue') click(id, v)
-      for (const [id, v] of Object.entries(d.vals || {})) { const i = $(id); if (!i) continue; if (i.type === 'checkbox') i.checked = !!v; else i.value = v ?? '' }
+      for (const [id, v] of Object.entries(d.vals || {})) { const i = $(id); if (!i) continue; if (i.type === 'checkbox') i.checked = !!v; else i.value = v ?? ''; if (id === 'fromSel') i.dispatchEvent(new Event('change', { bubbles: true })) }
       for (const id of ['name', 'sym', 'desc', 'x', 'web', 'tg', 'buy', 'qc']) $(id)?.dispatchEvent(new Event('input', { bubbles: true }))
       $('splits').innerHTML = ''
       for (const [a, p] of d.splits || []) { $('addSplit').click(); const ins = $('splits').lastElementChild?.querySelectorAll('input'); if (ins) { ins[0].value = a || ''; ins[1].value = p || '' } }
@@ -217,6 +219,7 @@
     }
     // every edit in the card saves into the draft
     $('lcBody').addEventListener('input', autosave); $('lcBody').addEventListener('click', () => setTimeout(autosave, 0)); $('lcBody').addEventListener('change', autosave)
+    $('buy')?.addEventListener('input', autosave); $('fromSel')?.addEventListener('change', autosave)
     new MutationObserver(autosave).observe($('pv'), { childList: true })
     // a launch that goes live stays here, tagged live, with its workspace (tasks, live view) still open
     new MutationObserver(() => {
