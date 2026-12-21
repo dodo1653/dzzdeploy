@@ -65,17 +65,7 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
   .view[data-view="dashboard"] > .figs > div:nth-child(4) { padding: 16px 22px !important; }
   .view[data-view="dashboard"] > .figs > div:nth-child(4) .v { font-size: clamp(34px, 3.2vw, 46px) !important; margin: 4px 0 2px !important; }
   .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 19px !important; }
-  .view[data-view="dashboard"] > .calc { padding: 14px 18px 12px !important; }
-  .view[data-view="dashboard"] > .calc .card-h { margin-bottom: 8px !important; }
-  .view[data-view="dashboard"] .calsum { margin-bottom: 10px !important; gap: 22px !important; }
-  .view[data-view="dashboard"] .calsum .net { font-size: 26px !important; }
-  .view[data-view="dashboard"] .calgrid { gap: 4px !important; }
-  .view[data-view="dashboard"] .calgrid .h { padding-bottom: 4px !important; }
-  .view[data-view="dashboard"] .cday { min-height: 46px !important; padding: 5px 7px !important; border-radius: 8px !important; }
-  .view[data-view="dashboard"] .cwk { min-height: 46px !important; }
-  .view[data-view="dashboard"] .calkey { margin-top: 8px !important; }
-  .view[data-view="dashboard"] .calwrap { gap: 18px !important; }
-  .view[data-view="dashboard"] .calday { padding: 14px !important; }
+  /* the calendar a little narrower and taller than the first compact pass (user 2026-12-22: "too stretched", back slightly) */
 }
 /* the Launches page: no padding under the workspace (it made the page scroll) */
 .main:has(> .view[data-view="launch"]:not([hidden])) { padding-bottom: 0 !important; }
