@@ -639,6 +639,16 @@ body.pc-on { overflow: hidden; }
 .memenu button, .memenu a { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: 7px; font: 500 12.5px var(--ui); color: var(--t2); cursor: pointer; }
 .memenu button:hover, .memenu a:hover { background: var(--s2); color: var(--ink); }
 .memenu .mm-out { color: var(--bad); }
+
+/* the PnL card editor in plain black (user: no blue-grey) */
+.pq-back { background: rgba(0,0,0,.62) !important; }
+.pq-sheet { background: #0a0a0a !important; border-color: rgba(255,255,255,.1) !important; box-shadow: 0 30px 80px -24px #000 !important; }
+.pq-sheet .seg { background: #111 !important; border-color: rgba(255,255,255,.09) !important; } .pq-sheet .seg .thumb { background: #222 !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
+.pq-sheet .btn { background: #141414; border-color: rgba(255,255,255,.12); } .pq-sheet .btn:hover { background: #1c1c1c; }
+.pq-sheet .btn.primary { background: #f2f2f2; border-color: #f2f2f2; color: #0a0a0a; }
+.pq-sheet .pq-x:hover { background: #1a1a1a; }
+.pq-sheet .pq-more, .pq-sheet .pq-acts { border-color: rgba(255,255,255,.08) !important; }
+.pq-stage { background: #000 !important; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -1886,6 +1896,12 @@ function lowCheck() {                                   // live: the pill and th
 }
 const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
+// a wallet you already approved for dzz connects by itself on load (no popup), so its address shows straight away
+;(async () => {
+  const p = window.phantom?.solana || window.solflare || window.backpack || window.solana; if (!p) return
+  try { await new Promise((r) => setTimeout(r, 300)); const r = await p.connect({ onlyIfTrusted: true }); if (r?.publicKey || p.publicKey) await connect() } catch {}
+  try { p.on?.('accountChanged', (pk) => { if (pk) connect().catch(() => {}) }) } catch {}
+})()
 const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
 // ---------------------------------------------------------------- Etchy (live numbers from Etchy's public endpoints; the launch itself happens on etchy.fun)
 let xVenue = 'METEORA', xTier = '', xMode = 'CREATOR', xSite = null, xPairs = {}, xRuneOk = null, xRuneT = 0, xEstT = 0
