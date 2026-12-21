@@ -8,6 +8,9 @@ tools/look-pnl.mjs
 tools/look-prof.mjs
 tools/look-set.mjs
 tools/look-crop.mjs
+tools/look-snd.mjs
+tools/look-launch.mjs
+tools/look-nav.mjs
 tools/look-up.mjs
 tools/look-wal.mjs
 tools/look-lx.mjs

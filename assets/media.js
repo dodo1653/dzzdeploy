@@ -64,8 +64,8 @@
     try {
       say('Converting your video so the browser can play it…')
       await F.writeFile(inName, new Uint8Array(await f.arrayBuffer()))
-      // the first 15 s (a PnL video is at most 15 s), at most 720 p, H.264, no sound
-      const code = await F.exec(['-i', inName, '-t', '15', '-vf', "scale=-2:'min(720,ih)'", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', 'out.mp4'])
+      // the first 15 s (a PnL video is at most 15 s), at most 720 p, H.264 + AAC sound
+      const code = await F.exec(['-i', inName, '-t', '15', '-vf', "scale=-2:'min(720,ih)'", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', 'out.mp4'])
       if (code !== 0) throw new Error('that video could not be converted')
       const data = await F.readFile('out.mp4')
       return named(f, 'mp4', 'video/mp4', new Blob([data.buffer], { type: 'video/mp4' }))

@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const KEY = 'dzz-settings'
-  const DEF = { font: 'geist', bgAnim: true, glass: false, sideCompact: false, toasts: true, toastPos: 'bc' }
+  const DEF = { font: 'geist', bgAnim: true, glass: false, sideCompact: false, nav: 'side', toasts: true, toastPos: 'bc' }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   const FONTS = { geist: ['Geist (Default)', 'Geist', ''], inter: ['Inter', 'Inter', 'Inter:wght@400;500;600'], plex: ['IBM Plex Sans', 'IBM Plex Sans', 'IBM+Plex+Sans:wght@400;500;600'], dm: ['DM Sans', 'DM Sans', 'DM+Sans:wght@400;500;600'], space: ['Space Grotesk', 'Space Grotesk', 'Space+Grotesk:wght@400;500;600'] }
@@ -22,12 +22,21 @@
       + (S.bgAnim ? '' : 'canvas.dzz-pixels,canvas.dzz-bg,.dzz-bars{display:none!important}')
       + (S.toasts ? '' : '#toast{display:none!important}')
       + (tp ? `#toast,#toast.on{${tp.replace(/;/g, '!important;')}!important}` : '')
-      + (S.sideCompact ? '@media(min-width:861px){:root{--side:68px!important}.side .mark b,.side .nv,.side .me div{font-size:0!important}.side .nv{justify-content:center;padding:0!important;gap:0!important}.side .nv .cnt{display:none}.side .mark{padding:4px 0 18px!important;justify-content:center}}' : '')
+      + (S.nav === 'top' ? '@media(min-width:861px){.shell{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto 1fr}.shell>.side{position:sticky!important;top:0;z-index:20;height:58px!important;min-height:0!important;flex-direction:row!important;align-items:center;gap:2px!important;padding:0 20px!important;border-right:0!important;border-bottom:1px solid var(--line);overflow:visible}.shell>.side .mark{padding:0 18px 0 2px!important;flex:none;justify-content:flex-start!important}.shell>.side .nv{height:34px!important;padding:0 12px!important;white-space:nowrap;flex:none;font-size:13.5px!important;gap:8px!important;justify-content:flex-start!important;width:auto!important}.shell>.side .nv .cnt{margin-left:2px}.shell>.side .nv .cnt:empty{display:none!important}.shell>.side .fill{flex:1 1 auto;display:block;min-width:12px}.shell>.side .grp,.shell>.side .tools{display:none!important}.shell>.side>.mewrap{flex:none;position:relative}.topbar{position:relative!important;top:auto!important;height:52px!important}.topbar .tmark{display:none!important}}@media(min-width:861px) and (max-width:1320px){.shell>.side .nv{padding:0 9px!important;gap:6px!important;font-size:13px!important}}@media(min-width:861px) and (max-width:1160px){.shell>.side .nv{font-size:0!important;gap:0!important;padding:0 10px!important}.shell>.side .nv .cnt{display:none!important}}' : '')
+      + (S.sideCompact && S.nav !== 'top' ? '@media(min-width:861px){:root{--side:68px!important}.side .mark b,.side .nv,.side .me div{font-size:0!important}.side .nv{justify-content:center;padding:0!important;gap:0!important}.side .nv .cnt{display:none}.side .mark{padding:4px 0 18px!important;justify-content:center}}' : '')
     let g = document.querySelector('link[data-glass]')
     if (S.glass && !g) { g = document.createElement('link'); g.rel = 'stylesheet'; g.href = '/assets/glass.css?v=1'; g.dataset.glass = '1'; document.head.appendChild(g) }
     if (!S.glass && g) g.remove()
   }
-  apply()
+  // the profile card (top right) sits in the navigation bar when the tabs run along the top
+  function placeMe() {
+    const mw = document.querySelector('.mewrap'), sd = document.querySelector('.shell > .side'), rt = document.querySelector('.topbar .right'); if (!mw || !sd || !rt) return
+    const top = S.nav === 'top' && matchMedia('(min-width: 861px)').matches
+    sd.querySelectorAll('.nv').forEach((n) => { if (!n.title) n.title = n.textContent.trim() })
+    if (top && mw.parentElement !== sd) sd.appendChild(mw); else if (!top && mw.parentElement !== rt) rt.appendChild(mw)
+  }
+  apply(); placeMe()
+  addEventListener('DOMContentLoaded', placeMe); matchMedia('(min-width: 861px)').addEventListener?.('change', placeMe)
 
   // ---------------------------------------------------------------- the window
   const st = document.createElement('style')
@@ -35,6 +44,15 @@
 #dzzSet { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: dsf .16s ease-out; font-family: var(--ui); }
 #dzzSet[hidden] { display: none; } @keyframes dsf { from { opacity: 0 } } @keyframes dsu { from { opacity: .5; transform: translateY(8px) } }
 #dzzSet .ds { width: min(1000px, 100%); height: min(680px, calc(100vh - 32px)); display: grid; grid-template-columns: 220px minmax(0, 1fr); border-radius: 14px; overflow: hidden; border: 1px solid #1f2024; background: #121212; box-shadow: 0 40px 110px -30px #000; animation: dsu .22s cubic-bezier(.2,.8,.2,1); }
+#dzzSet .ds-nvs { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+#dzzSet .ds-nv { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 10px; padding: 10px; border-radius: 10px; border: 1px solid #1f2024; background: #0e0e0e; transition: border-color .15s; }
+#dzzSet .ds-nv:hover { border-color: #34363b; } #dzzSet .ds-nv.on { border-color: #f0f5f5; }
+#dzzSet .ds-nv b { font: 500 13px var(--ui); color: #c8ccce; } #dzzSet .ds-nv.on b { color: #f0f5f5; }
+#dzzSet .ds-nv .pv { position: relative; height: 92px; border-radius: 7px; background: #0a0a0a; border: 1px solid #1a1b1e; overflow: hidden; }
+#dzzSet .ds-nv .pv i { position: absolute; background: #1f2024; border-radius: 3px; }
+#dzzSet .ds-nv .pv .sb { left: 6px; top: 6px; bottom: 6px; width: 26%; } #dzzSet .ds-nv .pv .tb { left: 6px; right: 6px; top: 6px; height: 14px; }
+#dzzSet .ds-nv .pv .pg { right: 6px; bottom: 6px; background: #17181b; } #dzzSet .ds-nv:has(.sb) .pv .pg { left: calc(26% + 12px); top: 6px; } #dzzSet .ds-nv:has(.tb) .pv .pg { left: 6px; top: 26px; }
+#dzzSet .ds-nv.on .pv .sb, #dzzSet .ds-nv.on .pv .tb { background: var(--acc); opacity: .75; }
 #dzzSet .ds-nav { background: #0e0e0e; border-right: 1px solid #1f2024; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
 #dzzSet .ds-q { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0a; color: #676e70; }
 #dzzSet .ds-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #f0f5f5; font: 400 14px/20px var(--ui); }
@@ -92,7 +110,12 @@
         <div class="ds-sec"><h3>Typography</h3>${row('Font', 'The typeface across the app', `<select data-k="font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${S.font === k ? ' selected' : ''}>${f[0]}</option>`).join('')}</select>`, 'typeface geist inter')}</div>
         <div class="ds-sec"><h3>Effects</h3>${row('Background animation', 'The moving pixels behind the pages', sw('bgAnim'))}${row('See-through cards', 'Cards and the sidebar let the background show through', sw('glass'), 'glass transparent')}</div>`
     }
-    if (id === 'work') return `<div class="ds-sec"><h3>Layout</h3>${row('Compact sidebar', 'Icons only, more room for the page', sw('sideCompact'), 'sidebar collapse')}</div>`
+    if (id === 'work') {
+      const card = (k, l, pv) => `<button type="button" class="ds-nv${S.nav === k ? ' on' : ''}" data-nav="${k}"><span class="pv">${pv}</span><b>${l}</b></button>`
+      return `<div class="ds-sec" data-words="navigation tabs sidebar top bar menu layout"><h3>Navigation</h3><p class="ds-note" style="margin:-4px 0 12px">Where the app's tabs sit.</p><div class="ds-nvs">`
+        + card('side', 'Sidebar', '<i class="sb"></i><i class="pg"></i>') + card('top', 'Top bar', '<i class="tb"></i><i class="pg"></i>') + `</div></div>`
+        + `<div class="ds-sec"><h3>Layout</h3>${row('Compact sidebar', S.nav === 'top' ? 'Only with the sidebar' : 'Icons only, more room for the page', sw('sideCompact'), 'sidebar collapse')}</div>`
+    }
     if (id === 'bell') return `<div class="ds-sec"><h3>Toasts</h3>${row('Show notifications', 'Launch, claim and copy messages', sw('toasts'), 'toast alerts')}${row('Position', 'Where they appear', `<div class="ds-pos">${Object.entries(POS).map(([k, l]) => `<button type="button" data-pos="${k}" class="${S.toastPos === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'toast position')}</div>
         <div class="ds-sec"><h3>Sound</h3>${row('Sounds', 'Soft clicks and the launch chime', `<label class="ds-sw"><input type="checkbox" id="dsSnd"${document.getElementById('snd')?.classList.contains('off') ? '' : ' checked'}><i></i></label>`, 'sound audio')}</div>`
     if (id === 'net') {
@@ -134,7 +157,8 @@
       if (e.target.id === 'dsSnd') document.getElementById('snd')?.click()
     })
     $('dsB').addEventListener('click', async (e) => {
-      const th = e.target.closest('[data-theme]'); if (th) { window.DZZTheme?.apply(th.dataset.theme); $('dsB').querySelectorAll('.ds-th').forEach((b) => b.classList.toggle('on', b === th)); return }
+      const th = e.target.closest('.ds-th[data-theme]'); if (th) { window.DZZTheme?.apply(th.dataset.theme); $('dsB').querySelectorAll('.ds-th').forEach((b) => b.classList.toggle('on', b === th)); return }
+      const nv = e.target.closest('[data-nav]'); if (nv) { S.nav = nv.dataset.nav; save(); apply(); placeMe(); paint(); window.dzzToast?.(S.nav === 'top' ? 'Tabs along the top' : 'Tabs in the sidebar'); return }
       const p = e.target.closest('[data-pos]'); if (p) { S.toastPos = p.dataset.pos; save(); apply(); $('dsB').querySelectorAll('[data-pos]').forEach((b) => b.classList.toggle('on', b === p)); window.dzzToast?.('Notifications show here'); return }
       if (e.target.id === 'dsProf') { close(); window.DzzProfile?.open('') }
       if (e.target.id === 'dsAcct') close()

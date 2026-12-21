@@ -12,7 +12,7 @@ window.DzzPnl = (() => {
     window.dzzToast ? window.dzzToast(t) : console.log(t)
   }
   const KEY = 'dzz.pnl.v4'
-  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0, fit: 'fill' }
+  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0, fit: 'fill', sound: true }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   let period = S.period, dayKey = ''   // period on screen; a day clicked on the calendar is shown but never saved as the default
@@ -191,6 +191,31 @@ window.DzzPnl = (() => {
       try { bg = await fromBlob(rec.blob); bg.own = true } catch { toast('That file won’t open in this browser. Use a PNG, JPG, WebP or GIF, or an MP4 (H.264) or WebM.'); return setBg('pit') }
     }
     S.bg = id; save(); drawBgs(); loop()
+    if (bg?.kind === 'video') withSound(bg.el); else paintSnd()
+  }
+  let actx = null, gain = null, recDest = null
+  function wire(v) {
+    try {
+      actx ||= new (window.AudioContext || window.webkitAudioContext)()
+      if (!gain) { gain = actx.createGain(); gain.connect(actx.destination); recDest = actx.createMediaStreamDestination(); gain.connect(recDest) }
+      if (!v._src) { v._src = actx.createMediaElementSource(v); v._src.connect(gain) }
+      gain.gain.value = S.sound ? 1 : 0
+      return true
+    } catch { return false }
+  }
+  // start the video with its sound; a browser that refuses sound without a click plays it silent until the sound button is pressed
+  async function withSound(v) {
+    if (!v || !wire(v)) return
+    v.muted = false; v.removeAttribute('muted')
+    try { await actx.resume(); await v.play() } catch { v.muted = true; v.play().catch(() => {}) }
+    paintSnd()
+  }
+  function paintSnd() {
+    const b = $('pqSnd'); if (!b) return
+    const vid = bg?.kind === 'video'; b.hidden = !vid; if (!vid) return
+    const on = S.sound && !bg.el.muted
+    b.classList.toggle('off', !on); b.title = on ? 'Sound on (also in the video download)' : 'Sound off'
+    b.innerHTML = on ? '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>'
   }
   let session = []   // uploads the browser would not store: still usable until the page closes
   async function upload(file) {
@@ -209,12 +234,12 @@ window.DzzPnl = (() => {
       const id = 'u' + Date.now().toString(36), rec = { id, at: Date.now(), blob: file, thumb: c.toDataURL('image/jpeg', .7), moving: b.kind !== 'img' }
       // show it now, from what is already decoded
       cancelAnimationFrame(raf); if (bg?.el?.pause && bg.el !== b.el) { bg.el.pause(); if (bg.kind === 'video') bg.el.remove() }
-      if (b.kind === 'video') { b.el.currentTime = 0; b.el.play().catch(() => {}) } else if (b.kind === 'frames') b.t0 = performance.now()
+      if (b.kind === 'video') { b.el.currentTime = 0; withSound(b.el) } else if (b.kind === 'frames') b.t0 = performance.now()
       bg = { ...b, own: true }; S.bg = id; save()
       let kept = true
       try { await idb('put', id, rec); await loadUploads(); for (const u of uploads.slice(8)) await idb('del', u.id).catch(() => {}); await loadUploads() }
       catch (e) { kept = false; session.unshift(rec) }
-      drawBgs(); loop(); busyUp(false)
+      drawBgs(); loop(); busyUp(false); paintSnd()
       toast(kept ? 'Background set' : 'Background set for now: this browser would not keep a file that big')
     } catch (e) { busyUp(false); console.error('[dzz pnl] upload', e); toast('That upload failed: ' + String(e?.message || e).slice(0, 80)) }
   }
@@ -249,10 +274,12 @@ window.DzzPnl = (() => {
   }
   async function video() {
     if (recording || !bg || !(bg.kind === 'video' || bg.kind === 'frames')) return
-    const type = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t))
+    const audio = bg.kind === 'video' && S.sound && !bg.el.muted && wire(bg.el) ? recDest.stream.getAudioTracks()[0] : null
+    const type = (audio ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm'] : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']).find((t) => window.MediaRecorder?.isTypeSupported(t))
     if (!type) return toast('This browser can\'t record video. Try Chrome.')
     const cv = $('pqCv'), secs = Math.min(15, Math.max(3, isFinite(bg.dur) ? bg.dur : 6)), stream = cv.captureStream(0), track = stream.getVideoTracks()[0]
-    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [], btn = $('pqVideo')
+    if (audio) stream.addTrack(audio)
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6, audioBitsPerSecond: 192e3 }), parts = [], btn = $('pqVideo')
     recording = true; cancelAnimationFrame(raf); btn.disabled = true
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const done = new Promise((ok) => (rec.onstop = ok))
@@ -278,6 +305,9 @@ window.DzzPnl = (() => {
 #pqBack .pq-body { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; padding: 14px 20px 16px; align-items: start; }
 #pqBack .pq-stage { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 30px 60px -30px #000; }
 #pqBack .pq-stage canvas { display: block; width: 100%; height: 100%; }
+#pqBack .pq-snd { all: unset; position: absolute; right: 12px; bottom: 12px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.16); transition: background .15s; }
+#pqBack .pq-snd[hidden] { display: none; } #pqBack .pq-snd:hover { background: rgba(0,0,0,.75); } #pqBack .pq-snd.off { color: #b8b8b8; }
+#pqBack .pq-snd svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #pqBack .pq-stage.drop::after { content: 'Drop to use it as the background'; position: absolute; inset: 10px; display: grid; place-items: center; border: 1.5px dashed rgba(255,255,255,.45); border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font: 500 13px Geist, system-ui; }
 #pqBack .pq-strip { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 #pqBack .pq-chips { position: relative; display: inline-flex; padding: 3px; border-radius: 9px; background: #121212; border: 1px solid rgba(255,255,255,.07); }
@@ -330,7 +360,7 @@ window.DzzPnl = (() => {
       <div class="pq-head"><div><h3>Share your PnL</h3><p>Fees collected minus launch costs · every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pq-body">
         <div class="pq-left">
-          <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
+          <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas><button type="button" class="pq-snd" id="pqSnd" hidden aria-label="Sound"></button></div>
           <div class="pq-strip">
             <div class="seg pq-chips" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div>
             <div class="seg pq-chips" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div>
@@ -376,6 +406,11 @@ window.DzzPnl = (() => {
     const stage = el.querySelector('.pq-stage'), sheet = el.querySelector('.pq-sheet')
     sheet.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); sheet.addEventListener('dragleave', (e) => { if (!sheet.contains(e.relatedTarget)) stage.classList.remove('drop') })
     sheet.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
+    $('pqSnd').onclick = async () => {
+      const v = bg?.kind === 'video' ? bg.el : null; if (!v) return
+      if (v.muted || !S.sound) { S.sound = true; save(); await withSound(v) } else { S.sound = false; save(); if (gain) gain.gain.value = 0 }
+      paintSnd()
+    }
     $('pqPng').onclick = png; $('pqCopy').onclick = copy; $('pqVideo').onclick = video
     const close = () => { if (recording) return; el.hidden = true; document.body.classList.remove('pc-on'); cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause() }
     $('pqClose').onclick = close; el.addEventListener('mousedown', (e) => { if (e.target === el) close() })
@@ -396,7 +431,7 @@ window.DzzPnl = (() => {
     await Promise.all(['500 128px Geist', '600 25px Geist', '500 13px "Geist Mono"'].map((f) => document.fonts.load(f))).catch(() => {})
     await loadUploads()
     if (!bg || (S.bg === 'banner' && !banner)) await setBg(S.bg === 'banner' && !banner ? 'pit' : S.bg)
-    else { drawBgs(); if (bg.kind === 'video') bg.el.play().catch(() => {}); loop() }
+    else { drawBgs(); if (bg.kind === 'video') withSound(bg.el); loop() }
     build.place()
   }
   document.addEventListener('click', (e) => { if (e.target.closest?.('#pnlShare')) open() })   // the button on the PnL calendar
