@@ -685,6 +685,23 @@ body.pc-on { overflow: hidden; }
   .view[data-view="dashboard"] .phero .pend { width: 100%; } .view[data-view="dashboard"] .phero .pend .btn { flex: 1; }
 }
 #toast { z-index: 300 !important; }
+
+/* dashboard: your net profit is the hero, the other three sit under it (user 2026-12-21: profits in their own, more iconic place) */
+@media (min-width: 1100px) {
+  .view[data-view="dashboard"] > .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; }
+  .view[data-view="dashboard"] > .figs > div { border-left: 1px solid var(--line) !important; border-top: 1px solid var(--line) !important; padding: 14px 18px; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) { grid-column: 1 / -1; grid-row: 1; border: 0 !important; padding: 22px 24px; justify-content: center; position: relative; overflow: hidden;
+    background: radial-gradient(80% 140% at 100% 0%, rgba(var(--acc-rgb), .10), transparent 60%); }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4):has(.solv.gain) { background: radial-gradient(80% 140% at 100% 0%, rgba(58,217,154,.14), transparent 62%); }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4):has(.solv.loss) { background: radial-gradient(80% 140% at 100% 0%, rgba(240,86,109,.12), transparent 62%); }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .k { font-size: 12px; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .v { font-size: clamp(40px, 4vw, 58px); letter-spacing: -.03em; margin: 6px 0 4px; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .s { font-size: 13px; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(1) { grid-row: 2; grid-column: 1; border-left: 0 !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(2) { grid-row: 2; grid-column: 2; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(3) { grid-row: 2; grid-column: 3; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 22px; }
+}
 </style>
 <link rel="stylesheet" href="/assets/glass.css?v=1">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -2612,7 +2629,7 @@ summary(); stats()
     graphite: 'radial-gradient(120% 140% at 50% 130%, #6b7280, transparent 60%), linear-gradient(180deg, #0b0b0c, #18181b)',
     paper: 'linear-gradient(120deg, #eef1f7, #cfd8ea)',
   }
-  const bannerCss = (v) => (!v ? BANNERS.dusk : v.startsWith('preset:') ? BANNERS[v.slice(7)] || BANNERS.dusk : `center / cover no-repeat url("${v.replace(/"/g, '')}")`)
+  const bannerCss = (v) => (!v ? 'radial-gradient(120% 140% at 85% 0%, #24262b, transparent 60%), linear-gradient(180deg, #17181b, #111214)' : v.startsWith('preset:') ? BANNERS[v.slice(7)] || BANNERS.dusk : `center / cover no-repeat url("${v.replace(/"/g, '')}")`)
   function paint(p) {
     document.querySelectorAll('[data-banner]').forEach((el) => (el.style.background = bannerCss(p?.banner)))
     document.querySelectorAll('[data-avatar]').forEach((el) => (el.innerHTML = avatar(p)))
@@ -3330,8 +3347,9 @@ summary(); stats()
   window.dzzToast = (t, err) => { const el = $('toast'); el.textContent = t; el.className = 'toast on' + (err ? ' err' : ''); clearTimeout(el._t); el._t = setTimeout(() => (el.className = 'toast'), 3200) }
 })()
 </script>
-<script src="/assets/statusbar.js?v=6"></script>
-<script src="/assets/profile.js?v=1"></script>
+<script src="/assets/statusbar.js?v=7"></script>
+<script src="/assets/media.js?v=1"></script>
+<script src="/assets/profile.js?v=3"></script>
 <script src="/assets/fb.js?v=2"></script>
 <script src="/assets/wallets-pro.js?v=1"></script>
 <script src="/assets/launches.js?v=3"></script>
@@ -3340,7 +3358,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=14" defer></script>
+<script src="/assets/pnl.js?v=15" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>

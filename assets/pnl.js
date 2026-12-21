@@ -195,14 +195,13 @@ window.DzzPnl = (() => {
   async function upload(file) {
     if (!file) return
     try {
-      // some files come with no type: go by the name
-      const ext = (file.name.split('.').pop() || '').toLowerCase(), TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
-      if (!file.type && TYPES[ext]) file = new File([file], file.name, { type: TYPES[ext] })
-      if (/heic|heif/i.test(file.type + ext)) return toast('HEIC photos don’t open in this browser. Export it as JPG or PNG first.')
-      if (!/^(image\/(png|jpe?g|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP, AVIF or GIF picture, or an MP4, WebM or MOV video.')
-      if (file.size > 80e6) return toast('That file is over 80 MB.')
+      // any picture or video: the ones the browser can't show as they are (iPhone HEIC, HEVC .mov, TIFF, MKV…) are converted here
+      const vid = window.DzzMedia?.isVideo(file)
+      if (file.size > (vid ? 400e6 : 80e6)) return toast(vid ? 'That video is over 400 MB.' : 'That picture is over 80 MB.')
       busyUp(true)
-      let b; try { b = await fromBlob(file) } catch { busyUp(false); return toast(file.type.startsWith('video/') ? 'That video won’t play in this browser (iPhone MOV is usually HEVC). Use an MP4 (H.264) or WebM.' : 'That picture won’t open in this browser. Try a PNG or JPG.') }
+      try { file = vid ? await window.DzzMedia.video(file, toast) : await window.DzzMedia.image(file) }
+      catch (e) { busyUp(false); return toast(vid ? 'That video could not be read: ' + String(e?.message || e).slice(0, 80) : 'That file is not a picture this browser can read.') }
+      let b; try { b = await fromBlob(file) } catch { busyUp(false); return toast('That file could not be shown. Try another one.') }
       if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
       const c = document.createElement('canvas'); c.width = 240; c.height = 135; const cg = c.getContext('2d'), th = b.kind === 'frames' ? b.frames[0].img : b.el
       cg.fillStyle = '#0a0a0a'; cg.fillRect(0, 0, 240, 135); cg.filter = 'blur(10px) brightness(.7)'; cover(cg, th, 240, 135, 1.12); cg.filter = 'none'; contain(cg, th, 240, 135)
@@ -222,7 +221,7 @@ window.DzzPnl = (() => {
   function drawBgs() {
     const tile = (id, inner, label, extra = '') => `<button type="button" class="pq-bg${S.bg === id ? ' on' : ''}" data-bg="${id}" title="${esc(label)}" aria-label="${esc(label)}">${inner}${extra}</button>`
     const mine = [...session, ...uploads]
-    $('pqBgs').innerHTML = `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 80 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></label>`
+    $('pqBgs').innerHTML = `<label class="pq-bg pq-up" title="Any picture, GIF or video"><input type="file" accept="image/*,video/*,.heic,.heif,.tif,.tiff,.mov,.mkv,.avi,.wmv,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></label>`
       + mine.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
       + PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
       + tile('ink', '<span class="pq-plain ink"></span>', 'Ink') + tile('glow', '<span class="pq-plain glow"></span>', 'Glow')

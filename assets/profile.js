@@ -16,7 +16,8 @@
     graphite: 'radial-gradient(120% 140% at 50% 130%, #6b7280, transparent 60%), linear-gradient(180deg, #0b0b0c, #18181b)',
     paper: 'linear-gradient(120deg, #eef1f7, #cfd8ea)',
   }
-  const bannerCss = (v) => (!v ? BANNERS.dusk : v.startsWith('preset:') ? BANNERS[v.slice(7)] || BANNERS.dusk : v.startsWith('data:') || /^https?:/.test(v) ? `center / cover no-repeat url("${v.replace(/"/g, '')}")` : BANNERS.dusk)
+  const NO_BANNER = 'radial-gradient(120% 140% at 85% 0%, #24262b, transparent 60%), linear-gradient(180deg, #17181b, #111214)'
+  const bannerCss = (v) => (!v ? NO_BANNER : v.startsWith('preset:') ? BANNERS[v.slice(7)] || NO_BANNER : v.startsWith('data:') || /^https?:/.test(v) ? `center / cover no-repeat url("${v.replace(/"/g, '')}")` : NO_BANNER)
   const ICONS = [['#1e3a8a', 'z'], ['#0f766e', 'circle'], ['#7c2d12', 'tri'], ['#4c1d95', 'diamond'], ['#111827', 'bars'], ['#0c4a6e', 'ring'], ['#365314', 'square'], ['#831843', 'plus']]
   function iconData([bg, g], size = 256) {
     const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), k = size / 24
@@ -61,56 +62,59 @@
 .pav > .pe-cam span { display: none; }
 #editBanner { display: none !important; }
 /* the window */
-.pe-back { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: rgba(4,5,8,.62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: pein .16s ease-out; }
+.pe-back { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.62); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: pein .16s ease-out; }
 .pe-back[hidden] { display: none; }
-@keyframes pein { from { opacity: 0 } }
-.pe { width: min(860px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line2); background: var(--pop, #121318); box-shadow: 0 30px 90px -30px #000; overflow: hidden; }
-.pe-h { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; }
-.pe-h h3 { margin: 0; font: 600 17px var(--head); letter-spacing: -.01em; }
-.pe-x { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--t3); }
-.pe-x:hover { background: var(--s2); color: var(--ink); } .pe-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.pe-b { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; padding: 16px 20px 18px; overflow: auto; }
-.pe-sec { padding: 14px 0; border-top: 1px solid var(--line); }
-.pe-sec:first-child { border-top: 0; padding-top: 0; }
-.pe-l { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--t3); }
-.pe-l small { font: 400 11.5px var(--ui); letter-spacing: 0; text-transform: none; color: var(--t3); }
-.pe-in { width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--s1); color: var(--ink); font: 500 14px var(--ui); outline: 0; }
+@keyframes pein { from { opacity: 0 } } @keyframes peup { from { opacity: .5; transform: translateY(10px) scale(.985) } }
+.pe { width: min(940px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 14px; border: 1px solid #1f2024; background: #121212; box-shadow: 0 50px 120px -40px #000; overflow: hidden; animation: peup .24s cubic-bezier(.2,.8,.2,1); }
+.pe-h { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 22px 14px; border-bottom: 1px solid #1f2024; }
+.pe-h h3 { margin: 0; font: 600 18px/28px var(--head); color: #f0f5f5; } .pe-h p { margin: 0; font: 400 12px/16px var(--ui); color: #676e70; }
+.pe-x { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #676e70; }
+.pe-x:hover { background: #1c1c1e; color: #fff; } .pe-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pe-b { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; overflow: auto; }
+.pe-form { padding: 18px 22px 20px; display: grid; gap: 18px; align-content: start; }
+.pe-pv { padding: 18px 22px 22px; border-left: 1px solid #1f2024; background: #0e0e0e; }
+.pe-l { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font: 500 12px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: #676e70; }
+.pe-l small { font: 400 12px/16px var(--ui); letter-spacing: 0; text-transform: none; color: #4f5558; }
+.pe-in { width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0a; color: #f0f5f5; font: 500 14px/20px var(--ui); outline: 0; box-sizing: border-box; transition: border-color .15s; }
 .pe-in:focus { border-color: rgba(var(--acc-rgb), .7); }
-.pe-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.pe-btn { height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line2); background: var(--s2); color: var(--ink); font: 500 12.5px var(--ui); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
-.pe-btn:hover { background: var(--s3); } .pe-btn.acc { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); font-weight: 600; } .pe-btn.acc:hover { filter: brightness(1.08); }
-.pe-btn.ghost { background: none; border-color: transparent; color: var(--t2); } .pe-btn.ghost:hover { color: var(--ink); background: var(--s1); }
-.pe-btn.danger { background: none; border-color: transparent; color: var(--bad); } .pe-btn:disabled { opacity: .5; cursor: default; }
-.pe-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.pe-sw { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
-.pe-sw.wide { grid-template-columns: repeat(4, 1fr); }
-.pe-sw button { all: unset; cursor: pointer; aspect-ratio: 1; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line2); transition: box-shadow .15s, transform .15s; background-size: cover; background-position: center; }
-.pe-sw.wide button { aspect-ratio: 3 / 1; border-radius: 6px; }
-.pe-sw button:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--t3); } .pe-sw button.on { box-shadow: 0 0 0 2px var(--acc); }
-.pe-sw img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* the preview card */
-.pe-pv { position: sticky; top: 0; align-self: start; }
-.pe-card { border-radius: 10px; overflow: hidden; border: 1px solid var(--line2); background: var(--card-bg, #15161b); }
+.pe-media { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border-radius: 10px; border: 1px solid #1f2024; background: #0a0a0a; }
+.pe-thumb { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: #1a1b1e; display: grid; place-items: center; font: 600 22px var(--head); color: #676e70; box-shadow: 0 0 0 1px #26272b; }
+.pe-thumb.wide { width: 144px; height: 48px; border-radius: 6px; background-size: cover; background-position: center; }
+.pe-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pe-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pe-btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #26272b; background: #161618; color: #e6eaea; font: 500 12.5px var(--ui); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; transition: background .15s, border-color .15s; }
+.pe-btn:hover { background: #1d1e21; border-color: #34363b; } .pe-btn:disabled { opacity: .45; cursor: default; }
+.pe-btn.acc { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); font-weight: 600; } .pe-btn.acc:hover { filter: brightness(1.08); }
+.pe-btn.ghost { background: none; border-color: transparent; color: #9aa0a3; } .pe-btn.ghost:hover { color: #fff; background: #18191c; }
+.pe-btn.danger { background: none; border-color: transparent; color: #c7716a; } .pe-btn.danger:hover { color: #ff8a7a; background: #1a1314; }
+.pe-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .pe-btn .brand { fill: currentColor; stroke: none; }
+.pe-btn img { width: 16px; height: 16px; border-radius: 50%; }
+.pe-tip { margin-top: 8px; font: 400 12px/16px var(--ui); color: #4f5558; }
+/* the preview: the card as others see it */
+.pe-card { border-radius: 12px; overflow: hidden; border: 1px solid #1f2024; background: #141416; box-shadow: 0 24px 60px -30px #000; }
 .pe-cb { aspect-ratio: 3 / 1; background-size: cover; background-position: center; }
 .pe-cbody { padding: 0 16px 16px; }
-.pe-cav { width: 84px; height: 84px; margin-top: -42px; border-radius: 50%; border: 5px solid var(--card-bg, #15161b); background: var(--s3); overflow: hidden; display: grid; place-items: center; font: 600 28px var(--head); color: var(--t2); }
+.pe-cav { width: 84px; height: 84px; margin-top: -42px; border-radius: 50%; border: 5px solid #141416; background: #1f2024; overflow: hidden; display: grid; place-items: center; font: 600 28px var(--head); color: #9aa0a3; }
 .pe-cav img { width: 100%; height: 100%; object-fit: cover; }
-.pe-cn { margin-top: 10px; font: 700 20px/1.2 var(--head); letter-spacing: -.02em; color: var(--ink); word-break: break-word; }
-.pe-cs { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font: 500 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
-.pe-cs b { display: block; margin-top: 4px; font: 500 13px var(--ui); letter-spacing: 0; text-transform: none; color: var(--t2); }
-.pe-f { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--pop, #121318) 80%, #000); }
-.pe-f .pe-msg { margin-right: auto; font: 400 12.5px var(--ui); color: var(--t3); } .pe-f .pe-msg.warn { color: var(--warn, #f2c46d); } .pe-f .pe-msg.err { color: var(--bad); }
+.pe-cn { margin-top: 10px; font: 700 20px/1.2 var(--head); letter-spacing: -.02em; color: #f0f5f5; word-break: break-word; }
+.pe-cs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.pe-cs div { padding: 8px 10px; border-radius: 8px; background: #0e0e10; border: 1px solid #1f2024; } .pe-cs span { display: block; font: 500 10.5px/14px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: #676e70; } .pe-cs b { display: block; margin-top: 2px; font: 600 14px/18px var(--head); color: #f0f5f5; }
+.pe-fake { display: flex; gap: 6px; margin-top: 12px; } .pe-fake span { flex: 1; height: 30px; border-radius: 7px; border: 1px solid #26272b; display: grid; place-items: center; font: 500 12px var(--ui); color: #9aa0a3; } .pe-fake span:last-child { background: #f0f5f5; color: #0a0a0a; border-color: #f0f5f5; }
+.pe-f { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 22px; border-top: 1px solid #1f2024; background: #121212; }
+.pe-f .pe-msg { margin-right: auto; font: 400 12.5px var(--ui); color: #676e70; } .pe-f .pe-msg.warn { color: #e8c07a; } .pe-f .pe-msg.err { color: #ff8a7a; }
+.pe-f .pe-btn { height: 36px; padding: 0 16px; font-size: 13px; }
 /* the crop step */
-.pe-crop { padding: 16px 20px 18px; display: grid; gap: 14px; }
-.pe-stage { position: relative; margin: 0 auto; width: 100%; max-width: 760px; aspect-ratio: 3 / 1; border-radius: 8px; overflow: hidden; background: #000; cursor: grab; touch-action: none; user-select: none; }
-.pe-stage.av { max-width: 360px; aspect-ratio: 1; }
+.pe-crop { padding: 18px 22px 20px; display: grid; gap: 14px; }
+.pe-stage { position: relative; margin: 0 auto; width: 100%; max-width: 820px; aspect-ratio: 3 / 1; border-radius: 10px; overflow: hidden; background: #000; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 0 0 1px #1f2024; }
+.pe-stage.av { max-width: 380px; aspect-ratio: 1; }
 .pe-stage:active { cursor: grabbing; }
 .pe-stage canvas { width: 100%; height: 100%; display: block; }
-.pe-stage.av::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.55); pointer-events: none; }
-.pe-zoom { display: flex; align-items: center; gap: 12px; justify-content: center; color: var(--t3); }
-.pe-zoom input { width: min(320px, 60vw); accent-color: var(--acc); }
+.pe-stage.av::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.6); pointer-events: none; }
+.pe-zoom { display: flex; align-items: center; gap: 12px; justify-content: center; color: #676e70; }
+.pe-zoom input { width: min(320px, 60vw); -webkit-appearance: none; appearance: none; height: 3px; border-radius: 3px; background: #2a2b30; outline: 0; }
+.pe-zoom input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #f0f5f5; cursor: pointer; }
 .pe-zoom svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-@media (max-width: 760px) { .pe-b { grid-template-columns: 1fr; } .pe-pv { position: static; order: -1; } .phero .pav { width: 88px !important; height: 88px !important; margin-top: -44px !important; } }`
+@media (max-width: 760px) { .pe-b { grid-template-columns: 1fr; } .pe-pv { order: -1; border-left: 0; border-bottom: 1px solid #1f2024; } .phero .pav { width: 88px !important; height: 88px !important; margin-top: -44px !important; } }`
   document.head.appendChild(st)
 
   // ---------------------------------------------------------------- the header: banner + picture overlays, handles under the name
@@ -136,18 +140,17 @@
     if (built) return; built = true
     const el = document.createElement('div'); el.className = 'pe-back'; el.id = 'peBack'; el.hidden = true
     el.innerHTML = `<div class="pe" role="dialog" aria-modal="true" aria-labelledby="peT">
-      <div class="pe-h"><h3 id="peT">Edit profile</h3><button class="pe-x" id="peX" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="pe-h"><div><h3 id="peT">Edit profile</h3><p id="peSub">How you show on dzz: the dashboard, the leaderboard, your PnL card</p></div><button class="pe-x" id="peX" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pe-b" id="peMain">
-        <div>
-          <div class="pe-sec"><div class="pe-l">Display name <small id="peCount"></small></div><input class="pe-in" id="peName" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Your name"></div>
-          <div class="pe-sec"><div class="pe-l">Profile picture <small>shown round · 400 × 400</small></div>
-            <div class="pe-row"><label class="pe-btn acc"><input type="file" id="peAvFile" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload picture</label><button class="pe-btn danger" id="peAvClear" type="button">Remove</button></div>
-            <div class="pe-sw" id="peAvSw"></div></div>
-          <div class="pe-sec"><div class="pe-l">Banner <small>3 : 1 · 1500 × 500</small></div>
-            <div class="pe-row"><label class="pe-btn acc"><input type="file" id="peBnFile" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload banner</label><button class="pe-btn danger" id="peBnClear" type="button">Remove</button></div>
-            <div class="pe-sw wide" id="peBnSw"></div></div>
+        <div class="pe-form">
+          <div><div class="pe-l">Display name <small id="peCount"></small></div><input class="pe-in" id="peName" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Your name"></div>
+          <div><div class="pe-l">Profile picture <small>any picture · shown round</small></div>
+            <div class="pe-media"><span class="pe-thumb" id="peAvT"></span><div class="pe-acts"><label class="pe-btn acc"><input type="file" id="peAvFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload</label><span id="peAvAcc" style="display:contents"></span><button class="pe-btn danger" id="peAvClear" type="button">Remove</button></div></div></div>
+          <div><div class="pe-l">Banner <small>any picture · 3 : 1</small></div>
+            <div class="pe-media"><span class="pe-thumb wide" id="peBnT"></span><div class="pe-acts"><label class="pe-btn acc"><input type="file" id="peBnFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload</label><button class="pe-btn danger" id="peBnClear" type="button">Remove</button></div></div>
+            <div class="pe-tip">You place and zoom a picture before it is saved. Drop a file on the window to upload it.</div></div>
         </div>
-        <div class="pe-pv"><div class="pe-l">Preview</div><div class="pe-card"><div class="pe-cb" id="peCb"></div><div class="pe-cbody"><div class="pe-cav" id="peCav"></div><div class="pe-cn" id="peCn"></div><div class="pe-handles" id="peCh"></div><div class="pe-cs">On dzz<b id="peCw"></b></div></div></div></div>
+        <div class="pe-pv"><div class="pe-l">Preview</div><div class="pe-card"><div class="pe-cb" id="peCb"></div><div class="pe-cbody"><div class="pe-cav" id="peCav"></div><div class="pe-cn" id="peCn"></div><div class="pe-handles" id="peCh"></div><div class="pe-cs"><div><span>Wallets</span><b id="peCw"></b></div><div><span>Sign-in</span><b id="peCi"></b></div></div><div class="pe-fake"><span>Edit profile</span><span>Launch a coin</span></div></div></div></div>
       </div>
       <div class="pe-crop" id="peCrop" hidden>
         <div class="pe-stage" id="peStage"><canvas id="peCv"></canvas></div>
@@ -165,22 +168,23 @@
     $('peBnClear').onclick = () => { draft.banner = { clear: true }; draw() }
     $('peAvFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startCrop(f, 'avatar') }
     $('peBnFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) startCrop(f, 'banner') }
-    $('peAvSw').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; draft.avatar = b.dataset.url ? { url: b.dataset.url } : { data: iconData(ICONS[+b.dataset.icon], 400) }; draw() }
-    $('peBnSw').onclick = (e) => { const b = e.target.closest('button'); if (b) { draft.banner = { preset: 'preset:' + b.dataset.preset }; draw() } }
+    $('peAvAcc').onclick = (e) => { const b = e.target.closest('button[data-url]'); if (b) { draft.avatar = { url: b.dataset.url }; draw() } }
+    // a file dropped on the window: a square-ish picture becomes the profile picture, a wide one the banner
+    el.addEventListener('dragover', (e) => { if (!crop) e.preventDefault() })
+    el.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || crop) return; const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); startCrop(f, i.naturalWidth / i.naturalHeight > 1.6 ? 'banner' : 'avatar') }; i.onerror = () => { URL.revokeObjectURL(u); startCrop(f, 'avatar') }; i.src = u })
     $('peSave').onclick = () => (crop ? applyCrop() : save())
   }
   function draw() {
-    const n = draft.name, av = avSrc(), bn = bnVal()
+    const n = draft.name, av = avSrc(), bn = bnVal(), init = esc((n.trim() || '?')[0].toUpperCase())
     $('peCount').textContent = `${n.trim().length} / 32`
-    $('peCb').style.background = bannerCss(bn)
-    $('peCav').innerHTML = av ? `<img src="${esc(av)}" alt="">` : esc((n.trim() || '?')[0].toUpperCase())
+    $('peCb').style.background = bannerCss(bn); $('peBnT').style.background = bannerCss(bn)
+    $('peCav').innerHTML = $('peAvT').innerHTML = av ? `<img src="${esc(av)}" alt="">` : init
     $('peCn').textContent = n.trim() || 'Your name'
     $('peCh').innerHTML = handles(me).map((x) => `<span>${ICON_SVG[x.p] || ''}${esc(x.h)}</span>`).join('')
-    const w = me?.wallets?.length || 0; $('peCw').textContent = `${w} wallet${w === 1 ? '' : 's'}${me?.identities?.length ? ' · ' + me.identities.map((i) => NAMES[i.provider] || i.provider).join(', ') : ''}`
-    const accs = (me?.identities || []).filter((i) => i.avatar)
-    $('peAvSw').innerHTML = accs.map((i) => `<button type="button" data-url="${esc(i.avatar)}" title="${esc(NAMES[i.provider])} picture" class="${av === i.avatar ? 'on' : ''}"><img src="${esc(i.avatar)}" alt=""></button>`).join('')
-      + ICONS.map((ic, i) => `<button type="button" data-icon="${i}" title="Preset"><img src="${iconData(ic, 72)}" alt=""></button>`).join('')
-    $('peBnSw').innerHTML = Object.keys(BANNERS).map((k) => `<button type="button" data-preset="${k}" title="${k}" class="${bn === 'preset:' + k ? 'on' : ''}" style="background:${BANNERS[k]}"></button>`).join('')
+    const w = me?.wallets?.length || 0; $('peCw').textContent = String(w); $('peCi').textContent = (me?.identities || []).map((i) => NAMES[i.provider] || i.provider).join(', ') || 'Wallet'
+    // your linked accounts' pictures, one click each
+    $('peAvAcc').innerHTML = (me?.identities || []).filter((i) => i.avatar && i.avatar !== av).map((i) => `<button type="button" class="pe-btn" data-url="${esc(i.avatar)}"><img src="${esc(i.avatar)}" alt="">Use ${esc(NAMES[i.provider] || i.provider)}</button>`).join('')
+    $('peAvClear').hidden = !av; $('peBnClear').hidden = !bn
     const dirty = changed(); msg(dirty ? 'Unsaved changes' : '', dirty ? 'warn' : ''); $('peSave').disabled = !dirty && !crop
   }
   const msg = (t, k = '') => { const m = $('peMsg'); m.textContent = t || ''; m.className = 'pe-msg' + (k ? ' ' + k : '') }
@@ -209,7 +213,8 @@
   }
 
   // ---------------------------------------------------------------- crop: drag to place, zoom; the frame is what gets saved
-  function startCrop(file, kind) {
+  async function startCrop(file, kind) {
+    try { msg('Opening your picture…'); file = await window.DzzMedia.image(file) } catch { return msg('That file is not a picture this browser can read.', 'err') }
     const url = URL.createObjectURL(file), img = new Image()
     img.onload = () => {
       const [W, H] = kind === 'avatar' ? [400, 400] : [1500, 500]
