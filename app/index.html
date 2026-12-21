@@ -752,6 +752,48 @@ body.pc-on { overflow: hidden; }
 .acc-q { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 20px 12px; padding: 0 10px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0b; color: #676e70; }
 .acc-q[hidden] { display: none; } .acc-q svg { width: 14px; height: 14px; flex: none; }
 .acc-q input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; color: #f0f5f5; font: 400 13px var(--ui); }
+
+/* Creator fees (2026-12-21 remake): waiting to collect is the hero, the coins are clean rows */
+#feesTotal .ft { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) !important; background: #1f2024 !important; border-color: #1f2024 !important; border-radius: 12px !important; }
+#feesTotal .ft > div { background: #0f0f10 !important; padding: 18px 22px 16px !important; justify-content: flex-end; }
+#feesTotal .ft > div:nth-child(2) { order: -1; padding: 24px 26px 20px !important; background: radial-gradient(90% 160% at 100% 0%, rgba(var(--acc-rgb), .10), transparent 62%), #0f0f10 !important; }
+#feesTotal .ft > div.wait:nth-child(2) { background: radial-gradient(90% 160% at 100% 0%, rgba(58,217,154,.14), transparent 62%), #0f0f10 !important; }
+#feesTotal .ft > div:nth-child(2) .v { font-size: clamp(34px, 3.6vw, 50px) !important; }
+#feesTotal .ft > div:nth-child(2) .k { color: #c8ccce !important; }
+#feesTotal .ft .k { font: 500 11.5px var(--ui) !important; letter-spacing: .6px !important; }
+#feesTotal .ft .wait .v b { color: #6fdc9c !important; }
+#feesTotal .fx { margin-top: 10px !important; font-size: 12.5px !important; }
+@media (max-width: 760px) { #feesTotal .ft { grid-template-columns: 1fr !important; } }
+#claimCard { margin-top: 16px; padding: 0 !important; overflow: hidden; border-color: #1f2024; background: #0f0f10; }
+#claimCard .fc-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px 14px; }
+#claimCard .fc-head h3 { margin: 0; font: 600 16px/22px var(--head); letter-spacing: -.01em; color: #f0f5f5; text-transform: none; }
+#claimCard .fc-head p { margin: 2px 0 0; font: 400 12.5px/18px var(--ui); color: #676e70; }
+#claimCard .fc-head .end { margin-left: auto; display: flex; gap: 8px; align-items: center; } #claimCard .fc-head .btn svg { width: 13px; height: 13px; }
+#claimCard .claim-sort { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 0 22px 12px !important; border-bottom: 1px solid #1a1b1e; }
+#claimCard .claim-n { margin-left: auto; font: 400 12px var(--mono); color: #676e70; }
+#claimCard .claim-hide { display: inline-flex; align-items: center; gap: 7px; font: 500 12.5px var(--ui); color: #9aa0a3; cursor: pointer; }
+#claimRows .crow { grid-template-columns: minmax(0, 1fr) minmax(150px, auto) 116px !important; gap: 16px !important; padding: 12px 22px !important; border-top: 1px solid #17181b !important; transition: background .12s; }
+#claimRows .crow:first-child { border-top: 0 !important; } #claimRows .crow:hover { background: #121214; }
+#claimRows .crow .coinc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#claimRows .crow .coinc > img, #claimRows .crow .coinc > .ph { width: 40px !important; height: 40px !important; border-radius: 10px !important; flex: none; object-fit: cover; background: #17181b; display: grid; place-items: center; font: 600 15px var(--head); color: #9aa0a3; box-shadow: 0 0 0 1px #222327; }
+#claimRows .crow .coinc b { display: block; font: 600 14px/20px var(--ui); color: #f0f5f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #claimRows .crow .coinc b small { font: 500 12px var(--mono); color: #676e70; margin-left: 4px; }
+#claimRows .crow .who { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font: 400 12px/17px var(--ui) !important; color: #676e70 !important; margin-top: 1px; } #claimRows .crow .who .vlogo { width: 13px; height: 13px; border-radius: 3px; }
+#claimRows .crow .cas { margin-top: 6px !important; }
+#claimRows .crow .amt { text-align: right; } #claimRows .crow .amt .solv { font-size: 16px !important; font-weight: 500; }
+#claimRows .crow .amt small { display: block; margin-top: 3px !important; font: 400 11.5px var(--ui) !important; color: #676e70 !important; }
+#claimRows .crow:has(.btn.acc) .amt .solv, #claimRows .crow:has(.btn.acc) .amt .v b { color: #6fdc9c; }
+#claimRows .crow .btn { min-width: 116px !important; height: 34px !important; justify-content: center; font-size: 12.5px !important; border-radius: 8px; }
+#claimRows .crow .nothing { min-width: 116px; height: 34px; display: inline-grid; place-items: center; border-radius: 8px; border: 1px dashed #26272b; font: 500 12px var(--ui) !important; color: #575d60 !important; }
+#claimRows .crow .cnote { padding-top: 2px; }
+#claimRows > .lempty { padding: 28px 22px; }
+#claimCard .fc-more { border-top: 1px solid #1a1b1e; }
+#claimCard .fc-more summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; padding: 14px 22px; font: 500 13px var(--ui); color: #c8ccce; }
+#claimCard .fc-more summary::-webkit-details-marker { display: none; }
+#claimCard .fc-more summary::before { content: '+'; width: 14px; color: #676e70; font-weight: 400; } #claimCard .fc-more[open] summary::before { content: '–'; }
+#claimCard .fc-more summary small { font: 400 12px var(--ui); color: #575d60; }
+#claimCard .fc-more .claim-any { margin: 0 22px 12px !important; padding: 0 !important; border: 0 !important; }
+#claimCard > .hint { margin: 0 !important; padding: 12px 22px 16px; border-top: 1px solid #1a1b1e; font-size: 12px; line-height: 1.55; color: #575d60; }
+@media (max-width: 760px) { #claimRows .crow { grid-template-columns: minmax(0, 1fr) auto !important; } #claimRows .crow .amt { grid-column: 1; text-align: left; } }
 </style>
 <link rel="stylesheet" href="/assets/glass.css?v=1">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -964,11 +1006,13 @@ body.pc-on { overflow: hidden; }
       <div class="vh"><div><h2>Creator fees</h2><p>What your coins earned, across every wallet on your account. Read from Solana.</p></div><a class="btn" href="/fees">Everyone's fees<svg class="ic"><use href="/assets/icons.svg#ext"/></svg></a></div>
       <div id="feesCard"><div id="feesTotal"><div class="lempty">reading…</div></div></div>
       <div class="card" id="claimCard" style="margin-top:16px">
-        <div class="card-h"><h3>Claim</h3><span class="sub">Your Meteora, Float and token-paired pump.fun coins</span><span class="end"><button class="btn sm" id="claimReload" type="button">Refresh</button></span></div>
+        <div class="fc-head"><div><h3>Your coins</h3><p>Meteora, Float, Elysium and pump.fun coins from your wallets. Claim what is waiting.</p></div><span class="end"><button class="btn sm" id="claimReload" type="button"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>Refresh</button></span></div>
         <div class="claim-sort"><div class="seg" id="claimSort"><button data-s="waiting" type="button">Most to claim</button><button data-s="new" type="button">Newest</button><button data-s="old" type="button">Oldest</button><button data-s="collected" type="button">Most collected</button></div><label class="claim-hide"><input type="checkbox" id="claimHide"> Hide empty</label><span class="claim-n" id="claimN"></span><button class="btn acc" id="claimAll" type="button" style="margin-left:auto" title="Claims every Meteora coin with fees waiting in a few transactions: your wallet pays the network fee once per transaction and receives the fees">Claim all → my Phantom</button></div>
         <div id="claimRows"><div class="lempty">reading…</div></div>
+        <details class="fc-more"><summary><span>Can’t see a coin?</span><small>Launched on another device, or not on your account</small></summary>
         <div class="claim-any"><input class="in mono" id="claimKey" type="password" placeholder="Launched on another device? Paste its launch wallet's private key (one or several; kept in this browser, never sent)" spellcheck="false" autocomplete="off"><button class="btn" id="claimKeyUse" type="button">Add key</button></div>
         <div class="claim-any"><input class="in mono" id="claimCa" placeholder="Or paste a coin's contract address" spellcheck="false" autocomplete="off"><button class="btn" id="claimFind" type="button">Find</button></div>
+        </details>
         <p class="hint" id="claimMsg" style="margin-top:12px">Connect the wallet that launched the coin to claim. On Float anyone can press Claim: the fees always go to the coin's fee wallet. pump.fun coins paired with a token are claimed here too; pump.fun coins paired with SOL are claimed on pump.fun: your profile, Creator rewards.</p>
       </div>
     </section>
