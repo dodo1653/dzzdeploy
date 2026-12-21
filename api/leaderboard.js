@@ -73,7 +73,9 @@ export default async function handler(req, res) {
       const ev = []; for (const e of u.ev.sort((a, b) => a[0] - b[0])) { const p = ev[ev.length - 1]; if (e[2] === 1 && p && p[2] === 1 && e[0] - p[0] <= 120000) { if (e[1] != null) p[1] = (p[1] || 0) + e[1]; continue } ev.push([...e]) }
       return res.status(200).json({ key: u.key, name: u.name, x: u.x, discord: u.discord, wallets: u.wallets, avatar: u.avatar, banner: u.banner, ev, solUsd })
     }
-    const users = Object.values(by).map(({ ev, ...u }) => ({ ...u, generated: u.claimed + u.waiting })).sort((a, b) => b.claimed - a.claimed || b.generated - a.generated || a.first - b.first)
+    // two placeholder profiles left over from the 2026-11-15 account-merge fix (one stray wallet each, no name, no accounts): not shown (owner's call, 2026-12-21)
+    const HIDE = new Set(['G5x2kg7sooYue3DmUqCvrTirfpN3XryYgrPT7xbyB3mN', 'EorfFcYKLMCK9am9oN6ZcVbNCE6HCFWrKffKZoo81buX'])
+    const users = Object.values(by).filter((u) => !(u.wallets || []).some((w) => HIDE.has(w))).map(({ ev, ...u }) => ({ ...u, generated: u.claimed + u.waiting })).sort((a, b) => b.claimed - a.claimed || b.generated - a.generated || a.first - b.first)
     res.setHeader('cache-control', 'public, s-maxage=60, stale-while-revalidate=300')
     return res.status(200).json({
       users, profiles: own.users || 0, launchers: devs.length,
