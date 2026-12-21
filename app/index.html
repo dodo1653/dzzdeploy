@@ -1306,7 +1306,7 @@ const seen = new Set(); let lastSample = '', mode = 'idle', shownMint = null, sh
 const S = (() => {
   let ctx = null, master = null, holdOsc = null, noiseBuf = null, lastTick = 0
   let on = true; try { on = localStorage.getItem('dzz-sound') !== 'off' } catch {}
-  const ac = () => { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0.22
+  const ac = () => { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0.11
     const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination) } if (ctx.state === 'suspended') ctx.resume(); return ctx }
   const env = (node, t, a, peak, d) => { const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); node.connect(g); g.connect(master) }
   const tone = (f, t, a, peak, d, type = 'sine') => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); env(o, t, a, peak, d); o.start(t); o.stop(t + a + d + .05) }
@@ -3561,7 +3561,7 @@ summary(); stats()
 <script src="/assets/profile.js?v=4"></script>
 <script src="/assets/fb.js?v=2"></script>
 <script src="/assets/wallets-pro.js?v=4"></script>
-<script src="/assets/motion.js?v=1"></script>
+<script src="/assets/motion.js?v=2"></script>
 <script src="/assets/launches.js?v=3"></script>
 <script src="/assets/tasks.js?v=1"></script>
 <script src="/assets/settings.js?v=2"></script>
