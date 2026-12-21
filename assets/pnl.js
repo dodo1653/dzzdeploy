@@ -6,7 +6,11 @@
 window.DzzPnl = (() => {
   const $ = (id) => document.getElementById(id), W = 1200, H = 675, PREVIEW_K = 1.6, PNG_K = 2
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-  const toast = (t) => (window.dzzToast ? window.dzzToast(t) : console.log(t))
+  // messages show inside the editor while it is open (the page's toast sits under it), and as a toast too
+  const toast = (t) => {
+    const h = document.getElementById('pqHint'); if (h && !document.getElementById('pqBack')?.hidden) { h.textContent = t; h.classList.add('say'); clearTimeout(h._t); h._t = setTimeout(() => { h.classList.remove('say'); h.textContent = 'Drop a picture or video anywhere here' }, 6000) }
+    window.dzzToast ? window.dzzToast(t) : console.log(t)
+  }
   const KEY = 'dzz.pnl.v4'
   const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0 }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
@@ -310,7 +314,7 @@ window.DzzPnl = (() => {
 #pqBack .pq-sl input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #f2f2f2; cursor: pointer; }
 #pqBack .pq-reset { all: unset; cursor: pointer; margin-top: 4px; font: 500 11.5px Geist, system-ui; color: #6a6a6a; } #pqBack .pq-reset:hover { color: #fff; }
 #pqBack .pq-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid rgba(255,255,255,.06); }
-#pqBack .pq-hint { margin-right: auto; font: 400 12px Geist, system-ui; color: #5f5f5f; }
+#pqBack .pq-hint { margin-right: auto; font: 400 12px Geist, system-ui; color: #5f5f5f; } #pqBack .pq-hint.say { color: #f0f5f5; font-weight: 500; }
 #pqBack .pq-b { height: 34px; padding: 0 16px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: #141414; color: #ededed; font: 500 13px Geist, system-ui; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; }
 #pqBack .pq-b:hover { background: #1c1c1c; border-color: rgba(255,255,255,.18); } #pqBack .pq-b:active { transform: translateY(1px); } #pqBack .pq-b:disabled { opacity: .5; cursor: default; }
 #pqBack .pq-b.pri { background: #f2f2f2; border-color: #f2f2f2; color: #0a0a0a; font-weight: 600; } #pqBack .pq-b.pri:hover { background: #fff; }
@@ -342,7 +346,7 @@ window.DzzPnl = (() => {
           </div>
         </div>
       </div>
-      <div class="pq-foot"><span class="pq-hint">Drop a picture or video anywhere here</span><button type="button" class="pq-b" id="pqCopy">Copy</button><button type="button" class="pq-b" id="pqVideo" hidden>Download video</button><button type="button" class="pq-b pri" id="pqPng">Download</button></div>
+      <div class="pq-foot"><span class="pq-hint" id="pqHint">Drop a picture or video anywhere here</span><button type="button" class="pq-b" id="pqCopy">Copy</button><button type="button" class="pq-b" id="pqVideo" hidden>Download video</button><button type="button" class="pq-b pri" id="pqPng">Download</button></div>
     </div>`
     document.body.appendChild(el)
     const seg = (id, cur, on) => {
