@@ -678,6 +678,44 @@ body.pc-on { overflow: hidden; }
   .view[data-view="dashboard"] > .figs > div:nth-child(3) { grid-row: 2; grid-column: 3; }
   .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 22px; }
 }
+
+/* Account (2026-12-21 remake): your profile card on the left, settings sections on the right */
+#accIn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { #accIn { grid-template-columns: 360px minmax(0, 1fr); } #accIn > .phero { position: sticky; top: 16px; } #accIn > .amsg { grid-column: 1 / -1; } }
+#accIn > .phero { margin: 0 !important; border-color: #1f2024; background: #0f0f10; }
+#accIn .phero .pbanner { height: auto !important; aspect-ratio: 3 / 1; }
+#accIn .phero .pbody { flex-direction: column; align-items: flex-start !important; gap: 12px !important; padding: 0 20px 20px !important; }
+#accIn .phero .pav { width: 92px !important; height: 92px !important; margin-top: -46px !important; border-color: #0f0f10 !important; }
+#accIn .phero .pname { padding-top: 0 !important; min-width: 0; width: 100%; }
+#accIn .phero .pname h2 { font-size: 22px !important; }
+#accIn .phero .pend { width: 100%; } #accIn .phero .pend .btn { flex: 1; justify-content: center; height: 36px; }
+.acc-secs { display: grid; gap: 14px; min-width: 0; }
+.acc-sec { border: 1px solid #1f2024; border-radius: 12px; background: #0f0f10; overflow: hidden; }
+.acc-sh { display: flex; align-items: center; gap: 12px; padding: 16px 20px 14px; }
+.acc-sh h3 { margin: 0; font: 600 15px/20px var(--head); letter-spacing: -.01em; color: #f0f5f5; text-transform: none; }
+.acc-sh p { margin: 2px 0 0; font: 400 12.5px/18px var(--ui); color: #676e70; }
+.acc-sh .end { margin-left: auto; }
+.acc-sec .idrow, .acc-sec .wrow, .acc-row { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 20px; border-top: 1px solid #1a1b1e; }
+.acc-sec .idrow:first-child, .acc-sec .wrow:first-child { border-top: 1px solid #1a1b1e; }
+.acc-sec .idrow .end, .acc-sec .wrow .end, .acc-row > .btn, .acc-row > .acc-sw { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.acc-sec .idrow b, .acc-sec .wrow b, .acc-row b { display: block; font: 500 14px/20px var(--ui); color: #f0f5f5; }
+.acc-sec .idrow small, .acc-sec .wrow small, .acc-row small { display: block; font: 400 12.5px/18px var(--ui); color: #676e70; }
+.acc-sec .idrow small { font-family: var(--mono); font-size: 12px; }
+.acc-sec .ti { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; background: #17181b; border: 1px solid #222327; color: #fff; }
+.acc-sec .ti.discord { color: #8b93ff; } .acc-sec .ti.x { background: #000; border-color: #2a2b30; }
+.acc-sec .ti .ic { width: 18px; height: 18px; fill: currentColor; }
+.acc-sec .idrow.off .ti { background: #17181b; border-color: #222327; color: #8a9093; } .acc-sec .idrow.off b { color: #c8ccce; }
+.acc-sec .wi { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; background: #17181b; border: 1px solid #222327; } .acc-sec .wi img { width: 20px; height: 20px; border-radius: 50%; }
+.acc-sec .wrow code { display: flex; align-items: center; gap: 8px; font: 500 13.5px var(--mono); color: #f0f5f5; }
+.acc-sec .st { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; background: #17181b; border: 1px solid #222327; font: 500 11.5px var(--ui); color: #8a9093; white-space: nowrap; }
+.acc-sec .st.on { color: #6fdc9c; background: rgba(61,220,151,.08); border-color: rgba(61,220,151,.22); } .acc-sec .st.on::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.acc-note { margin: 0; padding: 12px 20px 16px; border-top: 1px solid #1a1b1e; font: 400 12.5px/18px var(--ui); color: #575d60; }
+.acc-sec .acc-out { color: #e8908a; } .acc-sec .acc-out:hover { background: #2a1a1a; color: #ffa59e; }
+.acc-sw { all: unset; box-sizing: border-box; position: relative; width: 40px; height: 22px; border-radius: 999px; background: #2a2b30; cursor: pointer; transition: background .18s; flex: none; }
+.acc-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+.acc-sw[aria-checked="true"] { background: var(--acc); } .acc-sw[aria-checked="true"]::after { transform: translateX(18px); }
+.acc-sw:focus-visible { box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .35); } .acc-sw:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) { .acc-sec .idrow, .acc-sec .wrow, .acc-row { flex-wrap: wrap; } .acc-sh { flex-wrap: wrap; } }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -992,14 +1030,29 @@ body.pc-on { overflow: hidden; }
           <div class="pbody">
             <button class="pav editable" data-avatar id="editAv" type="button" title="Change icon"></button>
             <div class="pname"><h2><button class="nm-edit" id="accName" type="button" title="Click to rename">…</button></h2><div class="nm-form" id="nmForm" hidden><input class="in" id="nmIn" maxlength="32" autocomplete="off" spellcheck="false"><button class="btn sm acc" id="nmSave" type="button">Save</button><button class="btn sm ghost" id="nmCancel" type="button">Cancel</button><small id="nmMsg">Up to 32 characters. Press Enter to save.</small></div><p id="accSub"></p></div>
-            <div class="pend"><button class="btn sm" id="accRename">Rename</button><button class="btn sm ghost" id="accOutBtn"><svg class="ic"><use href="/assets/icons.svg#out"/></svg>Sign out</button></div>
+            <div class="pend"><button class="btn sm" id="accRename">Rename</button></div>
           </div>
         </div>
-        <div class="two">
-          <div class="card"><div class="card-h"><h3>Sign-in accounts</h3><span class="sub">use any of them to sign in</span></div><div id="accIds"></div></div>
-          <div class="card"><div class="card-h"><h3>Wallets</h3><span class="end"><button class="btn sm" id="accLink"><svg class="ic"><use href="/assets/icons.svg#plus"/></svg>Link this wallet</button></span></div><div id="accWallets"></div><p class="hint" style="margin-top:12px">To add another wallet, switch to it in your wallet app, then press Link this wallet and sign. A wallet that already had launches brings them along.</p></div>
+        <div class="acc-secs">
+          <div class="acc-sec">
+            <div class="acc-sh"><div><h3>Sign-in accounts</h3><p>Use any of them to sign in to dzz. Keep at least one.</p></div></div>
+            <div id="accIds"></div>
+          </div>
+          <div class="acc-sec">
+            <div class="acc-sh"><div><h3>Wallets</h3><p>Launches and creator fees from these wallets count on your dashboard.</p></div><span class="end"><button class="btn sm" id="accLink"><svg class="ic"><use href="/assets/icons.svg#plus"/></svg>Link this wallet</button></span></div>
+            <div id="accWallets"></div>
+            <p class="acc-note">To add another wallet, switch to it in your wallet app, then press Link this wallet and sign. A wallet that already had launches brings them along.</p>
+          </div>
+          <div class="acc-sec">
+            <div class="acc-sh"><div><h3>Privacy</h3><p>What other people see.</p></div></div>
+            <div class="acc-row"><div><b>Show me on the leaderboard</b><small id="accBoardP"></small></div><button class="acc-sw" id="accBoard" type="button" role="switch" aria-label="Show me on the leaderboard"></button></div>
+          </div>
+          <div class="acc-sec">
+            <div class="acc-sh"><div><h3>This browser</h3><p>Look and feel, and your session here.</p></div></div>
+            <div class="acc-row"><div><b>Theme, font and background</b><small>Change them in Settings.</small></div><button class="btn sm" type="button" data-settings>Open settings</button></div>
+            <div class="acc-row"><div><b>Sign out</b><small>Signs you out of dzz in this browser.</small></div><button class="btn sm ghost acc-out" id="accOutBtn"><svg class="ic"><use href="/assets/icons.svg#out"/></svg>Sign out</button></div>
+          </div>
         </div>
-        <div class="card" style="margin-top:12px"><div class="card-h"><h3>Leaderboard</h3><span class="end"><button class="btn sm" id="accBoard" type="button">…</button></span></div><p class="hint" id="accBoardP"></p></div>
         <p class="amsg" id="amsg"></p>
       </div>
     </section>
@@ -2677,18 +2730,19 @@ summary(); stats()
     if (!p) { if (!DzzAuth.token() && !DzzAuth.lastError) location.replace('/login?next=' + encodeURIComponent('/app' + location.hash)); return }
     $('dashName').textContent = p.name
     paint(p); $('accName').textContent = p.name
-    $('accBoard').textContent = p.board === false ? 'Show me' : 'Hide me'
-    $('accBoardP').textContent = p.board === false ? 'You are hidden from the leaderboard.' : 'Your name, picture and fee totals show on the leaderboard. Your wallets and coins never do.'
+    $('accBoard').setAttribute('aria-checked', String(p.board !== false)); $('accBoard').textContent = ''
+    $('accBoardP').textContent = p.board === false ? 'You are hidden from the leaderboard.' : 'Your name, picture and fee totals show there. Your wallets and coins never do.'
     $('accBoard').onclick = async () => { const b = $('accBoard'); b.disabled = true; try { await DzzAuth.setBoard(p.board === false); LB = null; toast(p.board === false ? 'You are on the leaderboard' : 'Hidden from the leaderboard') } catch (e) { say(String(e.message || e), true) } b.disabled = false }
     $('accSub').textContent = `${p.wallets.length} wallet${p.wallets.length === 1 ? '' : 's'} · ${p.identities?.length || 0} sign-in account${p.identities?.length === 1 ? '' : 's'}`
     const ids = p.identities || [], canDrop = ids.length + p.wallets.length > 1
     $('accIds').innerHTML = ['discord', 'x'].map((k) => {
       const mine = ids.filter((i) => i.provider === k)
       const icon = `<svg class="ic brand"><use href="/assets/icons.svg#${k}"/></svg>`
-      if (mine.length) return mine.map((i) => `<div class="idrow">${icon}<div><b>${esc(NAMES[k])}</b><small>${esc(i.handle ? (k === 'x' ? '@' : '') + i.handle : i.name || 'connected')}</small></div><span class="end">${canDrop ? `<button class="btn sm ghost" data-unid="${k}" data-sub="${esc(i.sub || '')}">Remove</button>` : '<span class="tag ok">connected</span>'}</span></div>`).join('')
-      return `<div class="idrow">${icon}<div><b>${esc(NAMES[k])}</b><small>not connected</small></div><span class="end">${providers[k] ? `<button class="btn sm" data-conn="${k}">Connect</button>` : '<span class="tag">soon</span>'}</span></div>`
+      if (mine.length) return mine.map((i) => `<div class="idrow"><span class="ti ${k}">${icon}</span><div><b>${esc(NAMES[k])}</b><small>${esc(i.handle ? (k === 'x' ? '@' : '') + i.handle : i.name || 'connected')}</small></div><span class="end"><span class="st on">Connected</span>${canDrop ? `<button class="btn sm ghost" data-unid="${k}" data-sub="${esc(i.sub || '')}">Remove</button>` : ''}</span></div>`).join('')
+      return `<div class="idrow off"><span class="ti ${k}">${icon}</span><div><b>${esc(NAMES[k])}</b><small>not connected</small></div><span class="end">${providers[k] ? `<button class="btn sm" data-conn="${k}">Connect</button>` : '<span class="st">soon</span>'}</span></div>`
     }).join('')
-    $('accWallets').innerHTML = p.wallets.length ? p.wallets.map((w) => `<div class="wrow"><span class="wi"><svg class="ic"><use href="/assets/icons.svg#wallet"/></svg></span><div><code>${short(w)}</code><small><a class="link" href="https://solscan.io/account/${esc(w)}" target="_blank" rel="noopener">solscan ↗</a></small></div><span class="end">${canDrop ? `<button class="btn sm ghost" data-unw="${esc(w)}">Remove</button>` : ''}</span></div>`).join('') : '<p class="hint">No wallets yet. Connect one in your wallet app and press Link this wallet.</p>'
+    $('accWallets').innerHTML = p.wallets.length ? p.wallets.map((w) => `<div class="wrow"><span class="wi"><img src="/assets/chains/sol.png" alt=""></span><div><code>${short(w)}${typeof sol === 'string' && sol === w ? '<span class="st on">Connected now</span>' : ''}</code><small><a class="link" href="https://solscan.io/account/${esc(w)}" target="_blank" rel="noopener">solscan ↗</a></small></div><span class="end"><button class="btn sm ghost" data-copyw="${esc(w)}">Copy</button>${canDrop ? `<button class="btn sm ghost" data-unw="${esc(w)}">Remove</button>` : ''}</span></div>`).join('') : '<p class="hint">No wallets yet. Connect one in your wallet app and press Link this wallet.</p>'
+    $('accWallets').querySelectorAll('[data-copyw]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyw); toast('Address copied') } catch { toast('Could not copy here', true) } }))
     $('accIds').querySelectorAll('[data-conn]').forEach((b) => (b.onclick = () => DzzAuth.oauth(b.dataset.conn, { link: true, back: location.origin + '/app#account' })))
     $('accIds').querySelectorAll('[data-unid]').forEach((b) => (b.onclick = async () => { if (!(await ask(`Remove ${NAMES[b.dataset.unid]}?`, `You won't be able to sign in with ${NAMES[b.dataset.unid]} until you connect it again.`))) return; try { await DzzAuth.unlinkIdentity(b.dataset.unid) } catch (e) { toast(e.message, true) } }))
     $('accWallets').querySelectorAll('[data-unw]').forEach((b) => (b.onclick = async () => { if (!(await ask(`Remove ${short(b.dataset.unw)}?`, 'Its launches and fees stop showing on this account until you link it again.'))) return; try { await DzzAuth.unlinkWallet(b.dataset.unw) } catch (e) { toast(e.message, true) } }))
