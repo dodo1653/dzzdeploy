@@ -627,6 +627,32 @@ body.pc-on { overflow: hidden; }
 #venue button.vbtn::after { overflow: hidden; text-overflow: ellipsis; }
 #venue button.vbtn:hover { border-color: var(--line2); color: var(--ink); }
 #venue button.vbtn.on { border-color: rgba(var(--acc-rgb), .55); background: rgba(var(--acc-rgb), .08); color: var(--ink); }
+
+/* ---- Launch mode (assets/fb.js), in the dzz look ---- */
+.fbx { gap: 8px; }
+.fbbox { display: grid; gap: 10px; margin-top: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--s1); }
+.fbtools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fbin { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--ui); color: var(--t2); }
+.fbin .in { width: 72px; height: 30px; padding: 4px 8px; }
+.fbopt { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--ui); color: var(--t2); }
+.fbsp { flex: 1; }
+.fblist { display: grid; gap: 4px; max-height: 230px; overflow: auto; }
+.fbw { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 84px; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card-bg, var(--s1)); cursor: pointer; font: 500 12.5px var(--ui); color: var(--t2); }
+.fbw code { display: none; }
+.fbw.on { border-color: rgba(var(--acc-rgb), .5); color: var(--ink); }
+.fbw.low { border-color: rgba(255,122,107,.55); } .fbw.low .fbb { color: var(--bad); }
+.fbw input[type=checkbox] { accent-color: var(--acc); margin: 0; }
+.fbw .fbn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fbw .fbb { font: 400 11.5px var(--mono); color: var(--t3); text-align: right; }
+.fbw .fbs { height: 26px; padding: 3px 8px; text-align: right; }
+.fbt th, .fbt td { padding: 6px 8px; font-size: 12px; } .fbt th:first-child, .fbt td:first-child { padding-left: 0; }
+.fbt tfoot td { font-weight: 600; color: var(--ink); border-top: 1px solid var(--line2); border-bottom: 0; }
+.fbfig { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+.fbfig svg { width: 100%; height: 46px; align-self: center; grid-column: 1 / -1; }
+.fbfig > div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--card-bg, var(--s1)); border: 1px solid var(--line); }
+.fbfig span { font: 500 10.5px var(--ui); letter-spacing: .05em; text-transform: uppercase; color: var(--t3); }
+.fbfig b { font: 600 15px var(--head); color: var(--ink); }
+.fbfig small { font: 400 11px var(--ui); color: var(--t3); line-height: 1.35; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -773,6 +799,22 @@ body.pc-on { overflow: hidden; }
               <div class="fl" data-only="etchy" hidden>On Etchy<div class="hint" id="xest" style="line-height:1.7">reading Etchy…</div></div>
 
 
+              <div class="fl wide fbx" data-only="pump" id="fbRow">Launch mode
+                <div class="seg" id="fbMode" style="justify-self:start"><span class="thumb"></span><button data-v="dev" class="on">Dev only</button><button data-v="first">First block</button><button data-v="blocks">Blocks</button><button data-v="spread">Spread</button></div>
+                <p class="hint" id="fbWhy">Only your dev buy goes in with the launch.</p>
+                <div class="fbbox" id="fbBox" hidden>
+                  <div class="fbtools">
+                    <label class="fbin">Each <input class="in mono" id="fbEach" type="number" min="0" step="0.01" value="0.25"> SOL</label>
+                    <div class="seg" id="fbVary" title="How far each wallet's buy strays from an even split"><span class="thumb"></span><button data-v="0" class="on">Even</button><button data-v="10">±10%</button><button data-v="25">±25%</button></div>
+                    <span class="fbopt" id="fbBlocksOpt" hidden>Blocks <span class="seg" id="fbBlocks"><span class="thumb"></span><button data-v="2" class="on">2</button><button data-v="3">3</button><button data-v="4">4</button></span></span>
+                    <label class="fbin fbopt" id="fbSpreadOpt" hidden>Every <input class="in mono" id="fbMin" type="number" min="0" step="0.5" value="2">–<input class="in mono" id="fbMax" type="number" min="0" step="0.5" value="6"> s</label>
+                    <span class="fbsp"></span>
+                    <button type="button" class="btn sm" id="fbAll">Pick all</button><button type="button" class="btn sm ghost" id="fbNone">Clear</button>
+                  </div>
+                  <div class="fblist" id="fbList"></div>
+                  <div class="fbcalc" id="fbCalc"></div>
+                </div>
+              </div>
               <div class="fl wide">Fee split <span class="hint" id="splitNote">optional · written on chain at launch · the rest is yours</span>
                 <div id="splits" class="grid" style="gap:8px"></div>
                 <button class="ghost" id="addSplit" style="justify-self:start">+ add a wallet</button></div>
@@ -974,7 +1016,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js?v=payer1"></script>
+<script src="/assets/launcher.js?v=fb1"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -2004,7 +2046,7 @@ function holdDown(e) {
 function holdUp() { if (busy || !holdStart) return; cancelAnimationFrame(holdRaf); holdStart = 0; S.release(); hold.classList.add('back'); hold.style.setProperty('--h', 0); hold.classList.remove('full') }
 hold.addEventListener('pointerdown', holdDown); hold.addEventListener('pointerup', holdUp); hold.addEventListener('pointercancel', holdUp)
 hold.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdDown(e) }); hold.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') holdUp() })
-const pumpLaunch = async (o, prog) => { if (!st?.selected) { note('finding a normal …pump address'); setTimeout(poll, 300) }; const mint = await L.mintFor(); return PumpLaunch.launch({ ...o, mint, signMint: (msg) => L.sign(mint, msg) }, prog) }
+const pumpLaunch = async (o, prog) => { if (!st?.selected) { note('finding a normal …pump address'); setTimeout(poll, 300) }; const mint = await L.mintFor(); const go = { ...o, mint, signMint: (msg) => L.sign(mint, msg) }; return window.DzzFB?.active() ? DzzFB.launch(go, prog) : PumpLaunch.launch(go, prog) }
 const meteoraMint = () => { const mint = st?.selected; return mint ? { mint, signMint: (msg) => L.sign(mint, msg) } : {} }
 async function launchEly() {
   const name = $('name').value.trim(), sym = symbol(); let cur = 'meta'
@@ -3227,6 +3269,7 @@ summary(); stats()
 </script>
 <script src="/assets/statusbar.js?v=5"></script>
 <script src="/assets/profile.js?v=1"></script>
+<script src="/assets/fb.js?v=1"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
