@@ -182,37 +182,47 @@ window.DzzPnl = (() => {
     else if (id === 'banner') bg = banner ? { kind: 'img', el: banner, fit: 'contain' } : { kind: 'drawn', id: 'ink' }
     else if (PHOTOS.some(([p]) => p === id)) bg = { kind: 'img', el: await loadImg('/assets/pnl/' + id + '.jpg') }
     else {
-      const rec = await idb('get', id).catch(() => null); if (!rec) return setBg('pit')
+      const rec = session.find((x) => x.id === id) || await idb('get', id).catch(() => null); if (!rec) return setBg('pit')
       try { bg = await fromBlob(rec.blob); bg.fit = 'contain' } catch { toast('That file won’t open in this browser. Use a PNG, JPG, WebP or GIF, or an MP4 (H.264) or WebM.'); return setBg('pit') }
     }
     S.bg = id; save(); drawBgs(); loop()
   }
+  let session = []   // uploads the browser would not store: still usable until the page closes
   async function upload(file) {
     if (!file) return
-    toast('Loading your background…')
-    // some files come with no type: go by the name
-    const ext = (file.name.split('.').pop() || '').toLowerCase(), TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
-    if (!file.type && TYPES[ext]) file = new File([file], file.name, { type: TYPES[ext] })
-    if (/heic|heif/i.test(file.type + ext)) return toast('HEIC photos don’t open in this browser. Export it as JPG or PNG first.')
-    if (!/^(image\/(png|jpe?g|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP, AVIF or GIF picture, or an MP4, WebM or MOV video.')
-    if (file.size > 60e6) return toast('That file is over 60 MB.')
-    const id = 'u' + Date.now().toString(36)
-    let b; try { b = await fromBlob(file) } catch { return toast(file.type.startsWith('video/') ? 'That video won’t play in this browser (iPhone MOV is often HEVC). Use an MP4 (H.264) or WebM.' : 'That picture won’t open in this browser. Try a PNG or JPG.') }
-    if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
-    const c = document.createElement('canvas'); c.width = 240; c.height = 135; const cg = c.getContext('2d'), th = b.kind === 'frames' ? b.frames[0].img : b.el
-    cg.fillStyle = '#0a0b0e'; cg.fillRect(0, 0, 240, 135); cg.filter = 'blur(10px) brightness(.7)'; cover(cg, th, 240, 135, 1.12); cg.filter = 'none'; contain(cg, th, 240, 135)
-    await idb('put', id, { id, at: Date.now(), blob: file, thumb: c.toDataURL('image/jpeg', .7), moving: b.kind !== 'img' })
-    if (b.kind === 'video') b.el.remove()
-    await loadUploads(); for (const u of uploads.slice(6)) await idb('del', u.id).catch(() => {})
-    await loadUploads(); setBg(id)
+    try {
+      // some files come with no type: go by the name
+      const ext = (file.name.split('.').pop() || '').toLowerCase(), TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
+      if (!file.type && TYPES[ext]) file = new File([file], file.name, { type: TYPES[ext] })
+      if (/heic|heif/i.test(file.type + ext)) return toast('HEIC photos don’t open in this browser. Export it as JPG or PNG first.')
+      if (!/^(image\/(png|jpe?g|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(file.type)) return toast('Use a PNG, JPG, WebP, AVIF or GIF picture, or an MP4, WebM or MOV video.')
+      if (file.size > 80e6) return toast('That file is over 80 MB.')
+      busyUp(true)
+      let b; try { b = await fromBlob(file) } catch { busyUp(false); return toast(file.type.startsWith('video/') ? 'That video won’t play in this browser (iPhone MOV is usually HEVC). Use an MP4 (H.264) or WebM.' : 'That picture won’t open in this browser. Try a PNG or JPG.') }
+      if (b.kind === 'video') await new Promise((r) => { b.el.pause(); b.el.onseeked = r; b.el.currentTime = Math.min(.5, (b.el.duration || 1) / 2); setTimeout(r, 1500) })
+      const c = document.createElement('canvas'); c.width = 240; c.height = 135; const cg = c.getContext('2d'), th = b.kind === 'frames' ? b.frames[0].img : b.el
+      cg.fillStyle = '#0a0a0a'; cg.fillRect(0, 0, 240, 135); cg.filter = 'blur(10px) brightness(.7)'; cover(cg, th, 240, 135, 1.12); cg.filter = 'none'; contain(cg, th, 240, 135)
+      const id = 'u' + Date.now().toString(36), rec = { id, at: Date.now(), blob: file, thumb: c.toDataURL('image/jpeg', .7), moving: b.kind !== 'img' }
+      // show it now, from what is already decoded
+      cancelAnimationFrame(raf); if (bg?.el?.pause && bg.el !== b.el) { bg.el.pause(); if (bg.kind === 'video') bg.el.remove() }
+      if (b.kind === 'video') { b.el.currentTime = 0; b.el.play().catch(() => {}) } else if (b.kind === 'frames') b.t0 = performance.now()
+      bg = { ...b, fit: 'contain' }; S.bg = id; save()
+      let kept = true
+      try { await idb('put', id, rec); await loadUploads(); for (const u of uploads.slice(8)) await idb('del', u.id).catch(() => {}); await loadUploads() }
+      catch (e) { kept = false; session.unshift(rec) }
+      drawBgs(); loop(); busyUp(false)
+      toast(kept ? 'Background set' : 'Background set for now: this browser would not keep a file that big')
+    } catch (e) { busyUp(false); console.error('[dzz pnl] upload', e); toast('That upload failed: ' + String(e?.message || e).slice(0, 80)) }
   }
+  const busyUp = (on) => { const t = document.querySelector('#pqBgs .pq-up'); if (t) t.classList.toggle('busy', on) }
   function drawBgs() {
     const tile = (id, inner, label, extra = '') => `<button type="button" class="pq-bg${S.bg === id ? ' on' : ''}" data-bg="${id}" title="${esc(label)}" aria-label="${esc(label)}">${inner}${extra}</button>`
-    $('pqBgs').innerHTML = PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
+    const mine = [...session, ...uploads]
+    $('pqBgs').innerHTML = `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 80 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Upload</span></label>`
+      + mine.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
+      + PHOTOS.map(([id, l]) => tile(id, `<img src="/assets/pnl/${id}-t.jpg" alt="">`, l)).join('')
       + tile('ink', '<span class="pq-plain ink"></span>', 'Ink') + tile('glow', '<span class="pq-plain glow"></span>', 'Glow')
       + (banner ? tile('banner', `<img src="${esc(banner.src)}" alt="">`, 'Your banner') : '')
-      + uploads.map((u) => tile(u.id, `<img src="${u.thumb}" alt="">`, 'Your upload', `${u.moving ? '<em></em>' : ''}<i data-del="${u.id}" title="Remove">×</i>`)).join('')
-      + `<label class="pq-bg pq-up" title="Your own picture, GIF or video (up to 60 MB)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></label>`
     $('pqVideo').hidden = !(bg && (bg.kind === 'video' || bg.kind === 'frames'))
   }
   function loop() {
@@ -250,29 +260,90 @@ window.DzzPnl = (() => {
   }
 
   // ---------------------------------------------------------------- the sheet
+  const CSS = `
+#pqBack { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: pqf .18s ease-out; }
+#pqBack[hidden] { display: none; } @keyframes pqf { from { opacity: 0 } } @keyframes pqu { from { opacity: .4; transform: translateY(10px) scale(.985) } }
+#pqBack .pq-sheet { width: min(980px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: #0a0a0a; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; box-shadow: 0 50px 120px -40px #000, inset 0 1px 0 rgba(255,255,255,.04); animation: pqu .26s cubic-bezier(.2,.8,.2,1); color: #ededed; font-family: Geist, Inter, system-ui, sans-serif; }
+#pqBack .pq-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 20px 4px; }
+#pqBack .pq-head h3 { margin: 0; font: 600 15px Geist, system-ui; letter-spacing: -.01em; color: #fafafa; }
+#pqBack .pq-head p { margin: 3px 0 0; font: 400 12px Geist, system-ui; color: #7a7a7a; }
+#pqBack .pq-x { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #8a8a8a; transition: background .15s, color .15s; }
+#pqBack .pq-x:hover { background: #1a1a1a; color: #fff; } #pqBack .pq-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#pqBack .pq-body { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; padding: 14px 20px 16px; align-items: start; }
+#pqBack .pq-stage { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 30px 60px -30px #000; }
+#pqBack .pq-stage canvas { display: block; width: 100%; height: 100%; }
+#pqBack .pq-stage.drop::after { content: 'Drop to use it as the background'; position: absolute; inset: 10px; display: grid; place-items: center; border: 1.5px dashed rgba(255,255,255,.45); border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font: 500 13px Geist, system-ui; }
+#pqBack .pq-strip { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+#pqBack .pq-chips { position: relative; display: inline-flex; padding: 3px; border-radius: 9px; background: #121212; border: 1px solid rgba(255,255,255,.07); }
+#pqBack .pq-chips button { position: relative; z-index: 1; border: 0; background: none; color: #8a8a8a; font: 500 12px Geist, system-ui; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: color .15s; }
+#pqBack .pq-chips button:hover { color: #d6d6d6; } #pqBack .pq-chips button.on { color: #0a0a0a; }
+#pqBack .pq-chips .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 6px; background: #f2f2f2; transition: left .25s cubic-bezier(.2,.8,.2,1), width .25s cubic-bezier(.2,.8,.2,1); }
+#pqBack .pq-side { display: grid; gap: 18px; }
+#pqBack .pq-f > span { display: block; margin-bottom: 8px; font: 500 10.5px Geist, system-ui; letter-spacing: .09em; text-transform: uppercase; color: #6a6a6a; }
+#pqBack .pq-bgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#pqBack .pq-bg { position: relative; padding: 0; border: 0; border-radius: 7px; overflow: hidden; aspect-ratio: 16 / 10; background: #151515; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.06); transition: box-shadow .15s, transform .15s; }
+#pqBack .pq-bg:hover { box-shadow: 0 0 0 1px rgba(255,255,255,.28); transform: translateY(-1px); }
+#pqBack .pq-bg.on { box-shadow: 0 0 0 2px #f2f2f2; }
+#pqBack .pq-bg img, #pqBack .pq-plain { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+#pqBack .pq-plain.ink { background: #0a0a0a linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 8px 8px; }
+#pqBack .pq-plain.glow { background: radial-gradient(circle at 92% 5%, rgba(153,69,255,.55), transparent 60%), radial-gradient(circle at 72% 105%, rgba(20,241,149,.4), transparent 60%), #0a0a0a; }
+#pqBack .pq-bg em { position: absolute; left: 5px; bottom: 5px; width: 0; height: 0; border-left: 6px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; filter: drop-shadow(0 1px 2px #000); }
+#pqBack .pq-bg i { position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 500 12px/1 Geist, system-ui; font-style: normal; color: #fff; background: rgba(0,0,0,.7); opacity: 0; transition: opacity .15s; }
+#pqBack .pq-bg:hover i { opacity: 1; }
+#pqBack .pq-up { display: grid; place-items: center; align-content: center; gap: 3px; background: transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); color: #bdbdbd; }
+#pqBack .pq-up { outline: 1px dashed rgba(255,255,255,.2); outline-offset: -4px; box-shadow: none; }
+#pqBack .pq-up:hover { color: #fff; background: #141414; } #pqBack .pq-up svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#pqBack .pq-up span { font: 500 10.5px Geist, system-ui; }
+#pqBack .pq-up.busy { pointer-events: none; } #pqBack .pq-up.busy svg { animation: pqspin .9s linear infinite; } @keyframes pqspin { to { transform: rotate(360deg) } }
+#pqBack .pq-dots { display: flex; gap: 14px; margin-bottom: 8px; }
+#pqBack .pq-dots label { display: inline-flex; align-items: center; gap: 7px; font: 500 12px Geist, system-ui; color: #a8a8a8; cursor: pointer; position: relative; }
+#pqBack .pq-dots input { position: absolute; opacity: 0; width: 18px; height: 18px; cursor: pointer; }
+#pqBack .pq-dots i { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.2), inset 0 0 0 2px #0a0a0a; pointer-events: none; }
+#pqBack .pq-sw { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font: 500 12.5px Geist, system-ui; color: #c4c4c4; cursor: pointer; border-top: 1px solid rgba(255,255,255,.05); }
+#pqBack .pq-sw input { display: none; }
+#pqBack .pq-sw i { width: 30px; height: 18px; border-radius: 999px; background: #262626; position: relative; transition: background .2s; flex: none; }
+#pqBack .pq-sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #8a8a8a; transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
+#pqBack .pq-sw input:checked + i { background: #f2f2f2; } #pqBack .pq-sw input:checked + i::after { transform: translateX(12px); background: #0a0a0a; }
+#pqBack .pq-sl { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 10px; padding: 7px 0; font: 500 12.5px Geist, system-ui; color: #c4c4c4; border-top: 1px solid rgba(255,255,255,.05); }
+#pqBack .pq-sl input { -webkit-appearance: none; appearance: none; width: 100%; height: 3px; border-radius: 3px; background: #2a2a2a; outline: 0; }
+#pqBack .pq-sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #f2f2f2; cursor: pointer; box-shadow: 0 0 0 4px rgba(255,255,255,.06); }
+#pqBack .pq-sl input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #f2f2f2; cursor: pointer; }
+#pqBack .pq-reset { all: unset; cursor: pointer; margin-top: 4px; font: 500 11.5px Geist, system-ui; color: #6a6a6a; } #pqBack .pq-reset:hover { color: #fff; }
+#pqBack .pq-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid rgba(255,255,255,.06); }
+#pqBack .pq-hint { margin-right: auto; font: 400 12px Geist, system-ui; color: #5f5f5f; }
+#pqBack .pq-b { height: 34px; padding: 0 16px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: #141414; color: #ededed; font: 500 13px Geist, system-ui; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; }
+#pqBack .pq-b:hover { background: #1c1c1c; border-color: rgba(255,255,255,.18); } #pqBack .pq-b:active { transform: translateY(1px); } #pqBack .pq-b:disabled { opacity: .5; cursor: default; }
+#pqBack .pq-b.pri { background: #f2f2f2; border-color: #f2f2f2; color: #0a0a0a; font-weight: 600; } #pqBack .pq-b.pri:hover { background: #fff; }
+@media (max-width: 820px) { #pqBack .pq-body { grid-template-columns: 1fr; } #pqBack { place-items: start center; } }`
   function build() {
     if (built) return; built = true
+    if (!document.getElementById('pqCss')) { const st = document.createElement('style'); st.id = 'pqCss'; st.textContent = CSS; document.head.appendChild(st) }
     const el = document.createElement('div'); el.className = 'pq-back'; el.id = 'pqBack'; el.hidden = true
     el.innerHTML = `<div class="pq-sheet" role="dialog" aria-label="Share your PnL">
-      <div class="pq-head"><div><h3>Share your PnL</h3><p>Fees collected minus launch costs, every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="pq-head"><div><h3>Share your PnL</h3><p>Fees collected minus launch costs · every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pq-body">
-        <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
-        <div class="pq-side">
-          <div class="pq-f"><span>Period</span><div class="seg" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div></div>
-          <div class="pq-f"><span>Show in</span><div class="seg" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div></div>
-          <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
-          <details class="pq-more"><summary>Customize</summary>
-            <div class="pq-cols"><label>Text<input type="color" id="pq_text"></label><label>Profit<input type="color" id="pq_up"></label><label>Loss<input type="color" id="pq_down"></label></div>
-            <label class="pq-tg">Bold figures<input type="checkbox" id="pq_bold"></label>
-            <label class="pq-tg">Box behind the number<input type="checkbox" id="pq_box"></label>
-            <label class="pq-tg">Your name and picture<input type="checkbox" id="pq_name"></label>
-            <label class="pq-tg">Darken<input type="range" id="pq_dim" min="0" max=".85" step=".01"></label>
-            <label class="pq-tg">Blur<input type="range" id="pq_blur" min="0" max="24" step="1"></label>
-            <button type="button" class="pq-reset" id="pqReset">Reset</button>
-          </details>
-          <div class="pq-acts"><button type="button" class="btn" id="pqCopy">Copy</button><button type="button" class="btn" id="pqVideo" hidden>Download video</button><button type="button" class="btn primary" id="pqPng">Download</button></div>
+        <div class="pq-left">
+          <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas></div>
+          <div class="pq-strip">
+            <div class="seg pq-chips" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div>
+            <div class="seg pq-chips" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div>
+          </div>
         </div>
-      </div></div>`
+        <div class="pq-side">
+          <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div></div>
+          <div class="pq-f"><span>Style</span>
+            <div class="pq-dots"><label title="Text"><input type="color" id="pq_text"><i></i>Text</label><label title="Profit"><input type="color" id="pq_up"><i></i>Profit</label><label title="Loss"><input type="color" id="pq_down"><i></i>Loss</label></div>
+            <label class="pq-sw">Bold figures<input type="checkbox" id="pq_bold"><i></i></label>
+            <label class="pq-sw">Number in a box<input type="checkbox" id="pq_box"><i></i></label>
+            <label class="pq-sw">Your name and picture<input type="checkbox" id="pq_name"><i></i></label>
+            <label class="pq-sl"><span>Darken</span><input type="range" id="pq_dim" min="0" max=".85" step=".01"></label>
+            <label class="pq-sl"><span>Blur</span><input type="range" id="pq_blur" min="0" max="24" step="1"></label>
+            <button type="button" class="pq-reset" id="pqReset">Reset style</button>
+          </div>
+        </div>
+      </div>
+      <div class="pq-foot"><span class="pq-hint">Drop a picture or video anywhere here</span><button type="button" class="pq-b" id="pqCopy">Copy</button><button type="button" class="pq-b" id="pqVideo" hidden>Download video</button><button type="button" class="pq-b pri" id="pqPng">Download</button></div>
+    </div>`
     document.body.appendChild(el)
     const seg = (id, cur, on) => {
       const s = $(id), th = s.querySelector('.thumb'), place = () => { const b = s.querySelector('button.on'); if (b && b.offsetWidth) { th.style.left = b.offsetLeft + 'px'; th.style.width = b.offsetWidth + 'px' } }
@@ -282,18 +353,19 @@ window.DzzPnl = (() => {
     }
     const places = [seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() })]
     build.place = () => places.forEach((p) => p())
-    for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = i.value; save(); redraw() } }
+    const dot = (k) => { const i = $('pq_' + k); if (i?.nextElementSibling) i.nextElementSibling.style.background = i.value }
+    for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; dot(k); i.oninput = () => { S[k] = i.value; dot(k); save(); redraw() } }
     for (const k of ['bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
     for (const k of ['dim', 'blur']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); redraw() } }
-    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) $('pq_' + k).value = S[k]; for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
+    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) { $('pq_' + k).value = S[k]; $('pq_' + k).nextElementSibling.style.background = S[k] } for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
     $('pqBgs').addEventListener('click', async (e) => {
-      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
+      const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); session = session.filter((x) => x.id !== del.dataset.del); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
       const b = e.target.closest('[data-bg]'); if (b) setBg(b.dataset.bg)
     })
     $('pqBgs').addEventListener('change', (e) => { if (e.target.type === 'file') upload(e.target.files[0]) })
-    const stage = el.querySelector('.pq-stage')
-    stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); stage.addEventListener('dragleave', () => stage.classList.remove('drop'))
-    stage.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
+    const stage = el.querySelector('.pq-stage'), sheet = el.querySelector('.pq-sheet')
+    sheet.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); sheet.addEventListener('dragleave', (e) => { if (!sheet.contains(e.relatedTarget)) stage.classList.remove('drop') })
+    sheet.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
     $('pqPng').onclick = png; $('pqCopy').onclick = copy; $('pqVideo').onclick = video
     const close = () => { if (recording) return; el.hidden = true; document.body.classList.remove('pc-on'); cancelAnimationFrame(raf); if (bg?.el?.pause) bg.el.pause() }
     $('pqClose').onclick = close; el.addEventListener('mousedown', (e) => { if (e.target === el) close() })

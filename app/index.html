@@ -665,6 +665,7 @@ body.pc-on { overflow: hidden; }
 .memenu button, .memenu a { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: 7px; font: 500 12.5px var(--ui); color: var(--t2); cursor: pointer; }
 .memenu button:hover, .memenu a:hover { background: var(--s2); color: var(--ink); }
 .memenu .mm-out { color: var(--bad); }
+
 </style>
 <link rel="stylesheet" href="/assets/glass.css?v=1">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -1929,6 +1930,12 @@ function lowCheck() {                                   // live: the pill and th
 }
 const connect = async () => { sol = await PumpLaunch.connect(); const w = $('wallet'); w.classList.add('on'); w.querySelector('span').innerHTML = `<code>${sol.slice(0, 4)}…${sol.slice(-4)}</code>`; S.click(); balance(); return sol }
 $('wallet').onclick = () => connect().catch((e) => note(e.message, true))
+// a wallet you already approved for dzz connects by itself on load (no popup), so its address shows straight away
+;(async () => {
+  const p = window.phantom?.solana || window.solflare || window.backpack || window.solana; if (!p) return
+  try { await new Promise((r) => setTimeout(r, 300)); const r = await p.connect({ onlyIfTrusted: true }); if (r?.publicKey || p.publicKey) await connect() } catch {}
+  try { p.on?.('accountChanged', (pk) => { if (pk) connect().catch(() => {}) }) } catch {}
+})()
 const symbol = () => $('sym').value.trim().replace(/^\$+/, '')
 // ---------------------------------------------------------------- Etchy (live numbers from Etchy's public endpoints; the launch itself happens on etchy.fun)
 let xVenue = 'METEORA', xTier = '', xMode = 'CREATOR', xSite = null, xPairs = {}, xRuneOk = null, xRuneT = 0, xEstT = 0
@@ -3312,7 +3319,7 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=12" defer></script>
+<script src="/assets/pnl.js?v=13" defer></script>
 <script src="/assets/pixels.js?v=1" defer></script>
 </body>
 </html>
