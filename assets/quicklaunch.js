@@ -1,10 +1,10 @@
-// dzz Quick launch + Task presets (BlockX's "Quick Launch" slots and "Global Task Presets", kept in this browser).
-//   Quick launch 1 / 2 / 3   three slots under "New launch" in the Launches sidebar. Each holds a saved setup: the pad, its pair
-//                            and options, fees, fee split, dev buy, launch from, launch mode with its wallets and amounts, the
-//                            links (X, website, Telegram) and the tasks. Never the name, ticker, picture or description.
-//                            Click a slot (or press 1 / 2 / 3 on the Launch page while not typing) and a new draft opens with
-//                            that setup filled in: add the name, ticker and picture and launch. Right-click or the ⋯ button:
-//                            Save current setup here / Rename / Clear.
+// dzz Launch slots + Task presets (BlockX's "Quick Launch" slots and "Global Task Presets", kept in this browser).
+//   Launch slots 1 / 2 / 3   a slim dock across the top of the Launch workspace (it was "Quick launch" in the Launches sidebar
+//                            until 2026-12-21). Each slot holds a draft: the pad, its pair and options, fees, fee split, dev buy,
+//                            launch from, launch mode with its wallets and amounts, the links (X, website, Telegram), the tasks,
+//                            and the coin it was saved from (name, ticker, picture; the chip shows them). Click a slot (or press
+//                            1 / 2 / 3 on the Launch page while not typing): a new draft with all of it. An empty slot saves the
+//                            open draft. Right-click or ⋯: Load / Launch now (asks first) / Replace with the current draft / Clear.
 //   Task presets             a "Presets" button on the Tasks card. Save the tasks of this launch under a name, then Load
 //                            them on another one. Load replaces only the tasks: pad, pair, dev buy, wallets and fees stay.
 // Saved in localStorage: 'dzz-quick-launch' (the three slots) and 'dzz-task-presets' (the named task sets).
@@ -30,21 +30,30 @@
   // ---------------------------------------------------------------- styles
   const st = document.createElement('style')
   st.textContent = `
-.ql { margin: 10px 12px 0; display: grid; gap: 3px; }
-.ql-h { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 4px; font: 500 11px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); }
-.ql-h small { font: 400 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--t3); opacity: .75; }
-.ql-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) 22px; gap: 8px; align-items: center; height: 34px; padding: 0 4px 0 6px; border-radius: 8px; border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; transition: background .15s, border-color .15s; }
-.ql-s:hover { background: var(--s1); }
-.ql-s kbd { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); background: var(--s1); font: 500 11px var(--mono); color: var(--t3); }
-.ql-s.full kbd { color: var(--ink); border-color: var(--line2, #2a2c31); }
-.ql-s.hot { border-color: rgba(var(--acc-rgb), .35); background: rgba(var(--acc-rgb), .06); } .ql-s.hot kbd { background: var(--acc); border-color: var(--acc); color: #0a0a0a; }
-.ql-s .t { min-width: 0; display: grid; }
-.ql-s .t b { font: 500 12.5px/16px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ql-s .t small { font: 400 10.5px/13px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ql-s:not(.full) .t b { color: var(--t3); font-weight: 400; }
-.ql-s .m { all: unset; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--t3); opacity: 0; font: 600 13px/1 var(--ui); letter-spacing: 1px; }
-.ql-s:hover .m, .ql-s .m[aria-expanded="true"] { opacity: 1; } .ql-s .m:hover { background: var(--s3, #1f2024); color: var(--ink); }
-.ql-s input { width: 100%; min-width: 0; height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid rgba(var(--acc-rgb), .6); background: #0a0a0a; color: #f0f5f5; font: 500 12px var(--ui); outline: 0; box-sizing: border-box; }
+/* Launch slots (was Quick launch in the sidebar; user 2026-12-21: remade, moved to the top of the Launch workspace): one slim
+   dock, three chips (key, picture, $TICKER + pad, dev buy / mode / tasks), empty slots as a quiet "+ Save draft" */
+.ls { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 6px 8px 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-bg, var(--s1)); min-width: 0; }
+.ls-l { flex: none; font: 500 12.5px/16px var(--ui); color: var(--t2, #c8ccce); }
+.ls-g { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ls-k { flex: none; display: flex; align-items: center; gap: 3px; font: 400 11px var(--ui); color: var(--t3); }
+.ls-k kbd, .ls-s kbd { min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 5px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); font: 500 10.5px/1 var(--mono); color: var(--t3); }
+.ls-s { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; min-width: 0; padding: 0 4px 0 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); cursor: pointer; transition: border-color .15s, background .15s; }
+.ls-s:hover { border-color: var(--line2, #2a2c31); background: var(--s2, #151619); } .ls-s:focus-visible { outline: 0; border-color: rgba(var(--acc-rgb), .6); }
+.ls-s.hot { border-color: rgba(var(--acc-rgb), .45); } .ls-s.hot kbd { background: var(--acc); border-color: var(--acc); color: #0a0a0a; }
+.ls-s.full kbd { color: var(--ink); }
+.ls-s .pic { flex: none; width: 26px; height: 26px; border-radius: 7px; background: var(--s2, #151619); overflow: hidden; display: grid; place-items: center; }
+.ls-s .pic img { width: 100%; height: 100%; object-fit: cover; } .ls-s .pic i { font: 600 12px var(--mono); font-style: normal; color: var(--t3); }
+.ls-s .t { flex: 1; min-width: 0; display: grid; }
+.ls-s .t b { display: flex; align-items: center; gap: 5px; min-width: 0; font: 600 12.5px/16px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-s .t b img.v { width: 12px; height: 12px; object-fit: contain; flex: none; opacity: .9; }
+.ls-s .t small { font: 400 11px/14px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ls-s:not(.full) { background: none; } .ls-add { flex: 1; min-width: 0; font: 500 12px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-s:not(.full):hover .ls-add { color: var(--ink); }
+.ls-s .m { all: unset; flex: none; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--t3); font: 600 13px/1 var(--ui); letter-spacing: 1px; opacity: .6; transition: opacity .15s, background .15s; }
+.ls-s:hover .m, .ls-s .m[aria-expanded="true"] { opacity: 1; } .ls-s .m:hover, .ls-s .m[aria-expanded="true"] { background: var(--s3, #1f2024); color: var(--ink); }
+@media (max-width: 1100px) { .ls-k { display: none; } }
+@media (max-width: 760px) { .ls { flex-wrap: wrap; padding: 8px; } .ls-g { flex-basis: 100%; grid-template-columns: 1fr; } }
+.ql-menu input { width: calc(100% - 16px); margin: 2px 8px 6px; height: 30px; padding: 0 9px; border-radius: 7px; border: 1px solid rgba(var(--acc-rgb), .6); background: #0a0a0a; color: #f0f5f5; font: 500 12.5px var(--ui); outline: 0; box-sizing: border-box; }
 @keyframes qlin { from { opacity: 0; transform: translateY(6px) } }
 .ql-menu { position: fixed; z-index: 95; min-width: 210px; padding: 4px; border-radius: 10px; border: 1px solid #1f2024; background: #121212; box-shadow: 0 18px 50px -12px #000; animation: qlin .14s ease-out; }
 .ql-menu[hidden] { display: none; }
@@ -88,7 +97,8 @@
   const setTasks = (cfg, id = draftId()) => { const a = read(TK, {}); a[id] = clone(cfg); write(TK, a) }
   const repaintTasks = () => { try { dispatchEvent(new StorageEvent('storage', { key: ACT })) } catch {} }
   // every task that is on, named as on the Tasks card (a task added there later shows by its key until it gets a name here)
-  const taskNames = (cfg) => { const known = new Map(TASKS); return [...TASKS.map(([k]) => k), ...Object.keys(cfg || {}).filter((k) => !known.has(k))].filter((k) => cfg?.[k]?.on).map((k) => known.get(k) || k.replace(/^./, (c) => c.toUpperCase()).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase())) }
+  // extra Buy tasks (buyX: Buy task 2, 3) count as their own tasks
+  const taskNames = (cfg) => { const known = new Map(TASKS); return [...[...TASKS.map(([k]) => k), ...Object.keys(cfg || {}).filter((k) => !known.has(k) && k !== 'buyX')].filter((k) => cfg?.[k]?.on).map((k) => known.get(k) || k.replace(/^./, (c) => c.toUpperCase()).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase())), ...(Array.isArray(cfg?.buyX) ? cfg.buyX : []).map((x, i) => (x?.on ? `Buy task ${i + 2}` : '')).filter(Boolean)] }
   const taskLine = (cfg) => { const n = taskNames(cfg); return n.length ? `${n.length} task${n.length === 1 ? '' : 's'} · ${n.join(', ')}` : 'No tasks on' }
 
   // ---------------------------------------------------------------- a whole setup: read it from the form, put it back
@@ -155,44 +165,70 @@
     return { missing }
   }
 
-  // ---------------------------------------------------------------- quick launch slots
+  // ---------------------------------------------------------------- launch slots
+  // A slot keeps the whole setup of a draft and, for its chip and "Launch now", the coin it was saved from (name, ticker, picture).
   const slotsRaw = () => { const a = read(QK, []); return [0, 1, 2].map((i) => (a[i] && a[i].snap ? a[i] : null)) }
   const setSlots = (a) => write(QK, a)
-  let hot = 0, menuFor = 0, renaming = 0
+  let hot = 0, menuFor = 0
+  const VIMG = { pump: '/assets/venues/pump.png', meteora: '/assets/venues/meteora.svg', float: '/assets/venues/float.png', elysium: '/assets/venues/elysium.svg', etchy: '/assets/venues/etchy.png' }
+  // a chip's muted line: dev buy, launch mode, tasks
+  const shortLine = (s) => { const v = s.venue || 'pump', m = v === 'pump' && MODES[s.fb?.mode], t = taskNames(s.tasks).length; return [+s.buy > 0 ? `dev ${+s.buy}` : 'no dev buy', m ? `${m}${s.fb.picked?.length ? ' ×' + s.fb.picked.length : ''}` : '', t ? `${t} task${t === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') }
+  const coinOf = (s) => s.coin || {}
   function paintSlots() {
     const box = $('qlBox'); if (!box) return
     const a = slotsRaw()
-    box.innerHTML = `<div class="ql-h">Quick launch<small>press 1 · 2 · 3</small></div>` + a.map((s, i) => {
-      const n = i + 1, ren = renaming === n
-      return `<div class="ql-s${s ? ' full' : ''}${hot === n ? ' hot' : ''}" role="button" tabindex="0" data-n="${n}" title="${s ? `Quick launch ${n}: a new draft with this setup` : `Quick launch ${n} is empty: save a setup here`}">
-        <kbd>${n}</kbd><span class="t">${ren ? `<input id="qlRen" maxlength="40" value="${esc(s?.name || '')}" spellcheck="false" autocomplete="off">` : `<b>${esc(s ? s.name : 'Empty')}</b><small>${esc(s ? summary(s.snap) : 'right-click to save a setup')}</small>`}</span>
-        <button type="button" class="m" data-menu="${n}" aria-label="Quick launch ${n} options" aria-expanded="${menuFor === n}">⋯</button></div>`
-    }).join('')
-    const r = $('qlRen'); if (r) { r.focus(); r.select() }
+    box.innerHTML = `<span class="ls-l">Launch slots</span><div class="ls-g">` + a.map((s, i) => {
+      const n = i + 1, c = s ? coinOf(s) : {}, tk = c.sym ? '$' + c.sym : s?.name || ''
+      if (!s) return `<div class="ls-s" role="button" tabindex="0" data-n="${n}" title="Slot ${n} is empty: click to save the open draft here (its setup, name, ticker and picture)"><kbd>${n}</kbd><span class="ls-add">+ Save draft</span><button type="button" class="m" data-menu="${n}" aria-label="Slot ${n} options" aria-expanded="${menuFor === n}">⋯</button></div>`
+      return `<div class="ls-s full${hot === n ? ' hot' : ''}" role="button" tabindex="0" data-n="${n}" title="${esc(`Slot ${n} · ${tk}\n${summary(s.snap)}\nClick (or press ${n}): a new draft with all of it`)}">
+        <kbd>${n}</kbd><span class="pic">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : `<i>${esc((c.sym || s.name || '?')[0].toUpperCase())}</i>`}</span>
+        <span class="t"><b>${esc(tk)}<img class="v" src="${VIMG[s.snap?.venue] || VIMG.pump}" alt="" title="${esc(VENUES[s.snap?.venue] || '')}"></b><small>${esc(shortLine(s.snap))}</small></span>
+        <button type="button" class="m" data-menu="${n}" aria-label="Slot ${n} options" aria-expanded="${menuFor === n}">⋯</button></div>`
+    }).join('') + `</div><span class="ls-k">keys <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span>`
   }
-  function save(n, name) {
+  // the open draft's coin, with a 64 px thumbnail for the chip
+  async function coinNow() {
+    const pic = typeof pic64 === 'string' ? pic64 : null, out = { name: ($('name')?.value || '').trim(), sym: ($('sym')?.value || '').trim().replace(/^\$+/, '').toUpperCase(), pic: pic && pic.length < 1_500_000 ? pic : null, thumb: null }
+    if (pic) try { const im = new Image(); im.src = pic; await im.decode(); const cv = document.createElement('canvas'); cv.width = cv.height = 64; const s = Math.min(im.width, im.height); cv.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 64, 64); out.thumb = cv.toDataURL('image/jpeg', 0.8) } catch {}
+    return out
+  }
+  async function save(n) {
     n = +n; if (!(n >= 1 && n <= 3)) return false
-    const snap = snapshot(); if (!snap) return false
-    const a = slotsRaw(), old = a[n - 1]
-    a[n - 1] = { name: (name || old?.name || autoName(snap)).slice(0, 40), at: Date.now(), snap }
-    setSlots(a); paintSlots(); toast(`Quick launch ${n} saved: ${summary(snap)}`); return true
+    const snap = snapshot(); if (!snap) { toast('Open a launch draft first, then save it into a slot', true); return false }
+    const coin = await coinNow(), a = slotsRaw()
+    a[n - 1] = { name: (coin.sym ? '$' + coin.sym : autoName(snap)).slice(0, 40), at: Date.now(), snap, coin }
+    setSlots(a); paintSlots(); toast(`Slot ${n} saved: ${coin.sym ? '$' + coin.sym + ' · ' : ''}${summary(snap)}`); return true
   }
   const autoName = (s) => { const v = VENUES[s.venue] || s.venue, m = s.venue === 'pump' && MODES[s.fb?.mode]; return `${v}${m ? ' ' + m.toLowerCase() : ''}${+s.buy > 0 ? ' ' + +s.buy : ''}` }
+  // the slot's coin into the new draft: name, ticker, picture
+  function applyCoin(c) {
+    const set = (id, v) => { const i = $(id); if (i && v && i.value !== v) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })) } }
+    set('name', c.name); set('sym', c.sym)
+    if (c.pic) try { pic64 = c.pic; const pv = $('pv'); if (pv) pv.innerHTML = `<img src="${c.pic}" alt="">`; if ($('pvX')) $('pvX').hidden = false; if (typeof saveDraft === 'function') saveDraft(); window.summary?.() } catch {}
+  }
   let busy = false
-  async function use(n) {
+  async function use(n, go) {
     n = +n; const s = slotsRaw()[n - 1]
-    if (!s) { toast(`Quick launch ${n} is empty. Right-click it to save the current setup there.`); return false }
+    if (!s) { toast(`Slot ${n} is empty: open a draft, then click the slot to save it there`); return false }
     if (busy || !window.DzzLaunches?.new) return false
     busy = true; closeMenu()
     try {
       if (!onLaunch()) { location.hash = 'launch'; await sleep(120) }
       window.DzzLaunches.new()
       await sleep(60)
-      const r = await applySnap(clone(s.snap))
+      const r = await applySnap(clone(s.snap)), c = coinOf(s)
+      applyCoin(c)
       hot = n; paintSlots()
-      const m = document.querySelector('#lcBack .lc-f .m'); if (m) { m.dataset.ql ||= m.textContent; m.textContent = `Quick launch ${n} · ${s.name} · add a name, ticker and picture` }
-      setTimeout(() => $('name')?.focus(), 30)
-      toast(r.missing ? `Quick launch ${n} loaded. ${r.missing} saved wallet${r.missing === 1 ? ' was' : 's were'} not found, check Launch mode.` : `Quick launch ${n} loaded: add a name, ticker and picture`, !!r.missing)
+      const ready = c.name && c.sym && c.pic
+      const m = document.querySelector('#lcBack .lc-f .m'); if (m) { m.dataset.ql ||= m.textContent; m.textContent = `Slot ${n} loaded${ready ? '' : ' · add what is missing: name, ticker, picture'}` }
+      if (go) {
+        if (!ready || typeof launch !== 'function') { toast(`Slot ${n} loaded, but it needs a name, ticker and picture before it can launch`, true); return true }
+        const ok = await (window.dzzAsk?.(`Launch $${c.sym} now?`, `A new launch from slot ${n}: ${summary(s.snap)}. It goes out as soon as you confirm.`, 'Launch now') ?? Promise.resolve(confirm(`Launch $${c.sym} now?`)))
+        if (ok) { if ($('lcBack') && !$('lcBack').hidden) $('lcDone')?.click(); launch() }
+        return true
+      }
+      setTimeout(() => $(ready ? 'name' : c.name ? 'sym' : 'name')?.focus(), 30)
+      toast(r.missing ? `Slot ${n} loaded. ${r.missing} saved wallet${r.missing === 1 ? ' was' : 's were'} not found, check Launch mode.` : `Slot ${n} loaded${ready ? ': ready to launch' : ''}`, !!r.missing)
       return true
     } finally { busy = false }
   }
@@ -202,52 +238,44 @@
   let menu = null
   const ICON = {
     use: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    go: '<svg viewBox="0 0 24 24"><path d="M12 3c3 2 5 5.5 5 9.5L15 16H9l-2-3.5C7 8.5 9 5 12 3z"/><path d="M9 16l-2 4 3-1.5M15 16l2 4-3-1.5"/><circle cx="12" cy="10" r="1.6"/></svg>',
     save: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
-    ren: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
     clr: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
   }
   function openMenu(n, x, y) {
     if (!menu) { menu = document.createElement('div'); menu.className = 'ql-menu'; menu.hidden = true; menu.setAttribute('role', 'menu'); document.body.appendChild(menu); menu.addEventListener('click', onMenu) }
-    const s = slotsRaw()[n - 1]; menuFor = n; paintSlots()
-    menu.innerHTML = `<div class="ql-lb">Quick launch ${n}${s ? ` · <span>${esc(s.name)}</span>` : ''}</div>${s ? `<div class="ql-sub">${esc(summary(s.snap))}</div>` : ''}
-      ${s ? `<button type="button" data-a="use">${ICON.use}New launch with this setup</button>` : ''}
-      <button type="button" data-a="save">${ICON.save}Save current setup here</button>
-      ${s ? `<button type="button" data-a="ren">${ICON.ren}Rename</button><hr><button type="button" data-a="clr" class="bad">${ICON.clr}Clear</button>` : ''}`
+    const s = slotsRaw()[n - 1], c = s ? coinOf(s) : {}; menuFor = n; paintSlots()
+    menu.innerHTML = `<div class="ql-lb">Slot ${n}${s ? ` · <span>${esc(c.sym ? '$' + c.sym : s.name)}</span>` : ''}</div>${s ? `<div class="ql-sub">${esc(summary(s.snap))}</div>` : '<div class="ql-sub">Empty. Saves the open draft: pad, pair, fees, dev buy, launch mode, links, tasks, and its name, ticker and picture.</div>'}
+      ${s ? `<button type="button" data-a="use">${ICON.use}Load</button><button type="button" data-a="go">${ICON.go}Launch now</button>` : ''}
+      <button type="button" data-a="save">${ICON.save}${s ? 'Replace with the current draft' : 'Save the current draft here'}</button>
+      ${s ? `<hr><button type="button" data-a="clr" class="bad">${ICON.clr}Clear</button>` : ''}`
     menu.hidden = false; menu.style.left = '0px'; menu.style.top = '0px'
     const r = menu.getBoundingClientRect()
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'
     menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 38)) + 'px'
     menu.querySelector('button')?.focus({ preventScroll: true })
   }
-  function closeMenu() { if (!menu || menu.hidden) return; menu.hidden = true; const n = menuFor; menuFor = 0; paintSlots(); if (n) document.querySelector(`.ql-s[data-n="${n}"] .m`)?.blur() }
+  function closeMenu() { if (!menu || menu.hidden) return; menu.hidden = true; const n = menuFor; menuFor = 0; paintSlots(); if (n) document.querySelector(`.ls-s[data-n="${n}"] .m`)?.blur() }
   function onMenu(e) {
     const b = e.target.closest('button[data-a]'); if (!b) return; const n = menuFor, a = b.dataset.a
     closeMenu()
     if (a === 'use') use(n)
+    if (a === 'go') use(n, true)
     if (a === 'save') save(n)
     if (a === 'clr') clear(n)
-    if (a === 'ren') { renaming = n; paintSlots() }
   }
-  function endRename(keep) {
-    const n = renaming; if (!n) return; const v = ($('qlRen')?.value || '').trim(); renaming = 0
-    if (keep && v) { const a = slotsRaw(); if (a[n - 1]) { a[n - 1].name = v.slice(0, 40); setSlots(a) } }
-    paintSlots()
-  }
+  // the dock: across the top of the Launch workspace, above the draft (the sidebar block it replaces is gone)
   function mountSlots() {
-    const nw = $('lxNew'); if (!nw || $('qlBox')) return
-    const box = document.createElement('div'); box.className = 'ql'; box.id = 'qlBox'; nw.after(box)
+    const main = document.querySelector('.lx-main'); if (!main || $('qlBox')) return
+    const box = document.createElement('div'); box.className = 'ls'; box.id = 'qlBox'; main.prepend(box)
     box.addEventListener('click', (e) => {
-      if (e.target.closest('#qlRen')) return
-      const m = e.target.closest('[data-menu]'); if (m) { e.stopPropagation(); const n = +m.dataset.menu; if (menuFor === n) return closeMenu(); const r = m.getBoundingClientRect(); return openMenu(n, r.right - 4, r.bottom + 4) }
-      const row = e.target.closest('.ql-s'); if (!row || renaming) return
-      const n = +row.dataset.n; slotsRaw()[n - 1] ? use(n) : (() => { const r = row.getBoundingClientRect(); openMenu(n, r.left + 30, r.bottom + 4) })()
+      const m = e.target.closest('[data-menu]'); if (m) { e.stopPropagation(); const n = +m.dataset.menu; if (menuFor === n) return closeMenu(); const r = m.closest('.ls-s').getBoundingClientRect(); return openMenu(n, r.left, r.bottom + 6) }
+      const row = e.target.closest('.ls-s'); if (!row) return
+      // a full slot opens a new draft with it; an empty one takes the open draft
+      const n = +row.dataset.n; slotsRaw()[n - 1] ? use(n) : save(n)
     })
-    box.addEventListener('contextmenu', (e) => { const row = e.target.closest('.ql-s'); if (!row) return; e.preventDefault(); openMenu(+row.dataset.n, e.clientX, e.clientY) })
-    box.addEventListener('keydown', (e) => {
-      if (e.target.id === 'qlRen') { if (e.key === 'Enter') { e.preventDefault(); endRename(true) } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endRename(false) } return }
-      const row = e.target.closest('.ql-s'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click() }
-    })
-    box.addEventListener('focusout', (e) => { if (e.target.id === 'qlRen') setTimeout(() => endRename(true), 0) })
+    box.addEventListener('contextmenu', (e) => { const row = e.target.closest('.ls-s'); if (!row) return; e.preventDefault(); openMenu(+row.dataset.n, e.clientX, e.clientY) })
+    box.addEventListener('keydown', (e) => { const row = e.target.closest('.ls-s'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click() } })
     paintSlots()
   }
 
@@ -340,7 +368,8 @@
     e.preventDefault(); use(+e.key)
   }, true)
   document.addEventListener('mousedown', (e) => { if (menu && !menu.hidden && !e.target.closest('.ql-menu, [data-menu]')) closeMenu() })
-  addEventListener('resize', closeMenu); addEventListener('scroll', closeMenu, true)
+  // only a scroll that moves the slots closes the menu (the Live screen's feeds scroll all the time)
+  addEventListener('resize', closeMenu); addEventListener('scroll', (e) => { const b = $('qlBox'); if (e.target === document || (b && e.target.contains?.(b))) closeMenu() }, true)
   // the footer note goes back to normal once the card closes
   function watchCard() {
     const back = $('lcBack'); if (!back || back._ql) return; back._ql = 1
@@ -352,8 +381,8 @@
   addEventListener('storage', (e) => { if (e.key === QK) paintSlots() })
 
   window.DzzQuickLaunch = {
-    slots: () => slotsRaw().map((s, i) => (s ? { n: i + 1, name: s.name, at: s.at, summary: summary(s.snap) } : null)),
-    use, save: (n, name) => save(n, name), clear: (n) => clear(+n),
+    slots: () => slotsRaw().map((s, i) => (s ? { n: i + 1, name: s.name, sym: s.coin?.sym || '', at: s.at, summary: summary(s.snap) } : null)),
+    use: (n) => use(n), launch: (n) => use(n, true), save: (n) => save(n), clear: (n) => clear(+n),
   }
   window.DzzTaskPresets = { list: () => presets().map((p) => ({ name: p.name, at: p.at, tasks: taskLine(p.tasks) })), load: loadPreset, save: (name) => savePreset(name), open: openPresets }
 })()

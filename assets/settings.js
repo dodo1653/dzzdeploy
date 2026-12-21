@@ -104,7 +104,7 @@
     user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.3 7-5.3s5.8 1.7 7 5.3"/>',
   }
   // ---------------------------------------------------------------- keybinds (BlockX-style): stored in dzz-keys, fired anywhere in the app
-  const KEY_ACTIONS = [['dump', 'Dump all', 'Every launch wallet sells all, now'], ['dev100', 'Dev sell 100%', 'The dev wallet sells everything'], ['devPct', 'Dev sell %', 'The dev wallet sells the share set below'], ['buyToggle', 'Buy task: start / pause', 'Pauses or resumes the running Buy task'], ['buyStop', 'Buy task: stop', 'Stops the Buy task for good']]
+  const KEY_ACTIONS = [['dump', 'Dump all', 'Every launch wallet sells all, now'], ['dev100', 'Dev sell 100%', 'The dev wallet sells everything'], ['devPct', 'Dev sell %', 'The dev wallet sells the share set below'], ['buyToggle', 'Buy task 1: start / pause', 'Starts, pauses or resumes the first Buy task'], ['buyStop', 'Buy task 1: stop', 'Stops the first Buy task for good'], ['buyToggle2', 'Buy task 2: start / pause', 'The same for the second Buy task'], ['buyStop2', 'Buy task 2: stop', 'Stops the second Buy task'], ['buyToggle3', 'Buy task 3: start / pause', 'The same for the third Buy task'], ['buyStop3', 'Buy task 3: stop', 'Stops the third Buy task']]
   const KK = 'dzz-keys'
   const keys = () => { try { return JSON.parse(localStorage.getItem(KK) || '{}') } catch { return {} } }
   const setKeys = (k) => { try { localStorage.setItem(KK, JSON.stringify(k)) } catch {} }
@@ -131,7 +131,7 @@
       if (typeof T.onKeyFallback === 'function' && T.onKeyFallback(a === 'dump' ? 'dump' : 'dev', pct) !== false) return void window.dzzToast?.(label + '…')
       return void window.dzzToast?.('No coin is running tasks or open on the Live screen', true)
     }
-    if (a === 'dump') T.dumpAll(false); else if (a === 'dev100' || a === 'devPct') T.devSell(pct); else if (a === 'buyToggle') T.pauseBuy(); else if (a === 'buyStop') T.stopBuy()
+    if (a === 'dump') T.dumpAll(false); else if (a === 'dev100' || a === 'devPct') T.devSell(pct); else if (/^buyToggle[23]?$/.test(a)) T.pauseBuy((+a.slice(9) || 1) - 1); else if (/^buyStop[23]?$/.test(a)) T.stopBuy((+a.slice(7) || 1) - 1)
     window.dzzToast?.(label + '…')
   }, true)
   const SECTIONS = [['look', 'Appearance', 'Theme, font, and how the app looks'], ['work', 'Workspace', 'How the app is laid out'], ['bell', 'Notifications', 'Toasts and sounds'], ['keys', 'Keybinds', 'Keys for fast actions while a coin is live'], ['net', 'Network', 'How dzz talks to Solana'], ['user', 'Account', 'Your profile and sign-in']]

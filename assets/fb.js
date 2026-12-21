@@ -11,7 +11,7 @@
   const RPC = 'https://solana-rpc.publicnode.com'
   const WHY = {
     dev: 'Only your dev buy goes in with the launch.',
-    first: 'Your wallets buy in the same block as the launch, all or nothing, before anyone else can. Up to 8 wallets as is, up to 24 with a launch table (its rent comes back).',
+    first: 'Your wallets buy in the same block as the launch, all or nothing, before anyone else can. Up to 4 wallets each buy in their own transaction (they show as different buyers), up to 8 two to a transaction, up to 24 with a launch table (its rent comes back).',
     blocks: 'The first group buys in the launch block, then each next group one block after another.',
     spread: 'The coin launches first, then your wallets buy one by one, a few seconds apart.',
   }
@@ -73,9 +73,12 @@
       try { plan = await PumpLaunch.plan({ devBuy: +$('buy').value || 0, buys: flat.map((x) => x.sol), feeBps: typeof feeBps === 'number' ? feeBps : 0 }) } catch (e) { $('fbCalc').innerHTML = `<p class="hint low">${esc(e.message || e)}</p>`; return }
       const usd = (typeof solUsd === 'number' && solUsd) || window.dzzSolUsd || 0, mcs = (s) => (usd ? '$' + ((s * usd) / 1000).toFixed(1) + 'K' : s.toFixed(1) + ' SOL')
       let i = 0
+      // transactions per group, as the kit sends them: each wallet its own while the bundle has room, packed only beyond that
+      const txs = (n, gi) => { const f = window.PumpLaunch?.bundleTxs; if (!f) return null; return gi === 0 && mode !== 'spread' ? f(n, n > 8 ? 6 : 2, 4) : f(n, 2, Math.ceil(Math.ceil(n / 2) / 5) * 5) }
+      const txWords = (n, gi) => { const t = txs(n, gi); if (!t) return ''; return ` · ${t.length} tx${t.length > 1 ? 's' : ''}${t.every((x) => x === 1) ? (n > 1 ? ', one each' : '') : ''}` }
       const rows = g.map((grp, gi) => {
         const rs = grp.map(() => plan.rows[i++]), sol = rs.reduce((a, r) => a + r.sol, 0), pct = rs.reduce((a, r) => a + r.pct, 0)
-        const lbl = mode === 'spread' ? `Buy ${gi + 1}` : mode === 'first' ? `First block · ${grp.length} wallet${grp.length > 1 ? 's' : ''}` : `Block ${gi + 1} · ${grp.length} wallet${grp.length > 1 ? 's' : ''}`
+        const lbl = mode === 'spread' ? `Buy ${gi + 1}` : mode === 'first' ? `First block · ${grp.length} wallet${grp.length > 1 ? 's' : ''}${txWords(grp.length, 0)}` : `Block ${gi + 1} · ${grp.length} wallet${grp.length > 1 ? 's' : ''}${txWords(grp.length, gi)}`
         return `<tr><td>${lbl}</td><td class="r">${sol.toFixed(3)}</td><td class="r">${pct.toFixed(2)}%</td><td class="r">${mcs(rs[rs.length - 1]?.mcSol || 0)}</td></tr>`
       })
       const extra = flat.length * ((window.PumpLaunch?.WALLET_COST || 4.2e6) / 1e9), buys = flat.reduce((a, x) => a + x.sol, 0)
@@ -90,7 +93,8 @@
         <div class="fbfig"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="var(--acc)" stroke-width="1.6"/></svg>
         <div><span>Your wallets need</span><b>${(buys + extra).toFixed(3)} SOL</b><small>${buys.toFixed(3)} to buy + ${extra.toFixed(3)} for their accounts and fees</small></div>
         <div><span>Sold right away, you'd lose about</span><b>${fees.toFixed(3)} SOL</b><small>pump.fun's fee in and out${table ? ' · a launch table holds ~0.015 SOL until it closes' : ''}</small></div>
-        <div><span>Curve filled</span><b>${plan.bondedPct.toFixed(1)}%</b><small>${firstN ? `${firstN} wallet${firstN > 1 ? 's' : ''} in the first block${firstN > 24 ? ' · too many: at most 24' : table ? ' · uses a launch table' : ''}` : 'no wallets in the first block'}</small></div></div>`
+        <div><span>Curve filled</span><b>${plan.bondedPct.toFixed(1)}%</b><small>${firstN ? `${firstN} wallet${firstN > 1 ? 's' : ''} in the first block${firstN > 24 ? ' · too many: at most 24' : table ? ' · uses a launch table' : ''}` : 'no wallets in the first block'}</small></div>
+        ${firstN && firstN <= 24 && txs(firstN, 0) ? (() => { const t = txs(firstN, 0); return `<div><span>Launch bundle</span><b>${1 + t.length} transactions</b><small>the launch, then ${t.every((x) => x === 1) ? `each wallet in its own` : t.join(' + ') + ' wallets'}</small></div>` })() : ''}</div>`
       try { summary() } catch {}
     }, 220)
   }
@@ -160,7 +164,7 @@
     for (let i = 0; i < rest.length; i++) {
       if (mode === 'spread' && i) await sleep((lo + Math.random() * (hi - lo)) * 1000)
       say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1 + (mode === 'blocks' ? 1 : 0)} of ${rest.length + (mode === 'blocks' ? 1 : 0)}: sending…`)
-      try { const r = await PumpLaunch.buyBundle({ mint, wallets: rest[i], slippage: 15, planned: true }); const bad = (r.results || []).filter((x) => !x.ok).length; ok++; if (bad) say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${bad} wallet${bad > 1 ? 's' : ''} of ${rest[i].length} did not land`) } catch (e) { bad++; say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${String(e.message || e).slice(0, 140)}`); await sleep(1500) }
+      try { const r = await (window.DzzTrade || PumpLaunch).buyBundle({ mint, wallets: rest[i], slippage: 15, planned: true }); const bad = (r.results || []).filter((x) => !x.ok).length; ok++; if (bad) say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${bad} wallet${bad > 1 ? 's' : ''} of ${rest[i].length} did not land`) } catch (e) { bad++; say(`${mode === 'spread' ? 'Spread buy' : 'Block'} ${i + 1}: ${String(e.message || e).slice(0, 140)}`); await sleep(1500) }
     }
     say(`Your wallets' buys after the launch: ${ok} landed${bad ? `, ${bad} did not` : ''}. Keep this tab open while they run.`)
     balances()
