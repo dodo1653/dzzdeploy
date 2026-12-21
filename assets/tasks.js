@@ -33,40 +33,44 @@
   // ---------------------------------------------------------------- the card
   const stEl = document.createElement('style')
   stEl.textContent = `
-/* Tasks card: the same type, rows, switches and fields as Settings */
-#tkCard { font-family: var(--ui); }
-.tk-card { display: grid; gap: 20px; }
-.tk-sec { display: grid; gap: 6px; }
-.tk-sec > h4 { margin: 0 0 4px; font: 500 12px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); }
-.tk-r { padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); transition: border-color .25s ease; }
+/* Tasks card: the same type, rows, switches and fields as Settings, packed tight (user 2026-12-21: too much scrolling):
+   one-line rows (the description is cut, full text on hover), Buy and Sell side by side when the card is wide */
+#tkCard { font-family: var(--ui); container-type: inline-size; }
+.tk-card { display: grid; gap: 12px; }
+.tk-cols { display: grid; gap: 12px; }
+@container (min-width: 720px) { .tk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .tk-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tk-sec { display: grid; gap: 4px; }
+.tk-sec > h4 { margin: 0 0 2px; font: 500 11px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-sec > h4 span { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; opacity: .8; }
+.tk-r { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); transition: border-color .25s ease; }
 .tk-r.on { border-color: rgba(var(--acc-rgb), .35); }
-.tk-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.tk-t { min-width: 0; } .tk-t b { display: block; font: 500 14px/20px var(--ui); color: var(--ink); } .tk-t small { display: block; margin-top: 2px; font: 400 12px/16px var(--ui); color: var(--t3); }
-.tk-sw { position: relative; width: 36px; height: 20px; flex: none; cursor: pointer; }
+.tk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tk-t { min-width: 0; } .tk-t b { display: block; font: 500 13.5px/18px var(--ui); color: var(--ink); }
+.tk-t small { display: block; font: 400 11.5px/16px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-sw { position: relative; width: 32px; height: 18px; flex: none; cursor: pointer; }
 .tk-sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .tk-sw i { position: absolute; inset: 0; border-radius: 999px; background: #2a2b30; transition: background .2s; }
-.tk-sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #9aa0a3; transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
-.tk-sw input:checked + i { background: var(--acc); } .tk-sw input:checked + i::after { transform: translateX(16px); background: #fff; }
+.tk-sw i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #9aa0a3; transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s; }
+.tk-sw input:checked + i { background: var(--acc); } .tk-sw input:checked + i::after { transform: translateX(14px); background: #fff; }
 .tk-sw input:focus-visible + i { box-shadow: 0 0 0 2px rgba(var(--acc-rgb), .5); }
-.tk-grid { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tk-grid { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+@container (min-width: 520px) and (max-width: 719px) { .tk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .tk-r.on .tk-grid, .tk-r.open .tk-grid { display: grid; }
-.tk-f { display: grid; gap: 6px; min-width: 0; align-content: start; } .tk-f.wide { grid-column: span 2; }
-.tk-f .l { font: 400 12px/16px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tk-in { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); box-sizing: border-box; min-width: 0; transition: border-color .2s; }
+.tk-f { display: grid; gap: 3px; min-width: 0; align-content: start; } .tk-f.wide { grid-column: span 2; }
+.tk-f .l { font: 400 11.5px/14px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-in { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); box-sizing: border-box; min-width: 0; transition: border-color .2s; }
 .tk-in:focus-within, .tk-f select:focus, .tk-run input:focus { border-color: rgba(var(--acc-rgb), .6); }
-.tk-in input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 400 14px/20px var(--ui); font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.tk-in input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 400 13px/18px var(--ui); font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .tk-in input::-webkit-inner-spin-button, .tk-in input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .tk-in input::placeholder, .tk-run input::placeholder { color: var(--t3); opacity: .7; }
-.tk-in em { flex: none; font: 400 12px/16px var(--ui); font-style: normal; color: var(--t3); }
-.tk-pair { display: flex; align-items: center; gap: 8px; } .tk-pair .tk-in { flex: 1; } .tk-pair > i { font: 400 12px/16px var(--ui); font-style: normal; color: var(--t3); }
-.tk-f select { width: 100%; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: #161618; color: var(--ink); font: 400 14px/20px var(--ui); outline: 0; box-sizing: border-box; }
-.tk-seg { display: inline-flex; gap: 4px; flex: none; }
-.tk-seg button { all: unset; cursor: pointer; height: 32px; min-width: 44px; padding: 0 12px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); background: #161618; color: var(--t2); font: 500 12px/30px var(--ui); text-align: center; transition: border-color .2s, color .2s; }
-.tk-seg button:hover { color: var(--ink); border-color: #3a3b40; } .tk-seg button.on { border-color: var(--acc); color: var(--ink); }
-.tk-run { display: flex; gap: 8px; align-items: center; margin-top: 12px; } .tk-run + .tk-run { margin-top: 8px; }
-.tk-run input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); color: var(--ink); font: 400 14px/20px var(--ui); outline: 0; box-sizing: border-box; }
-.tk-run .btn { height: 36px; min-width: 76px; justify-content: center; }
-.tk-live, .tk-buy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 8px; font: 400 13px/18px var(--ui); color: var(--t2); }
+.tk-in em { flex: none; font: 400 11.5px/14px var(--ui); font-style: normal; color: var(--t3); }
+.tk-pair { display: flex; align-items: center; gap: 6px; } .tk-pair .tk-in { flex: 1; } .tk-pair > i { font: 400 11.5px/14px var(--ui); font-style: normal; color: var(--t3); }
+.tk-f select { width: 100%; height: 32px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: #161618; color: var(--ink); font: 400 13px/18px var(--ui); outline: 0; box-sizing: border-box; }
+.tk-runs { display: grid; gap: 6px; }
+.tk-run { display: flex; gap: 6px; align-items: center; }
+.tk-run input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg, #0a0a0a); color: var(--ink); font: 400 13px/18px var(--ui); outline: 0; box-sizing: border-box; }
+.tk-run .btn { height: 32px; min-width: 64px; justify-content: center; }
+.tk-live, .tk-buy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; font: 400 13px/18px var(--ui); color: var(--t2); }
 .tk-live { background: rgba(var(--acc-rgb), .07); border: 1px solid rgba(var(--acc-rgb), .3); }
 .tk-buy { border: 1px solid var(--line); background: var(--s1); }
 .tk-live b, .tk-buy b { font: 500 13px/18px var(--ui); font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -74,11 +78,11 @@
 .tk-live .sp, .tk-buy .sp { flex: 1; } .tk-buy .btn[hidden] { display: none !important; }
 .tk-buy .bar { flex-basis: 100%; height: 3px; border-radius: 3px; background: #1f2024; overflow: hidden; } .tk-buy .bar i { display: block; height: 100%; background: var(--acc); transition: width .6s ease; }
 .tk-stat { display: grid; gap: 6px; } .tk-stat:not(:has(> :not([hidden]))) { display: none; }
-.tk-log { max-height: 140px; overflow: auto; font: 400 12px/18px var(--ui); font-variant-numeric: tabular-nums; color: var(--t3); } .tk-log:empty { display: none; }
+.tk-log { max-height: 96px; overflow: auto; font: 400 12px/18px var(--ui); font-variant-numeric: tabular-nums; color: var(--t3); } .tk-log:empty { display: none; }
 .tk-log div b { color: var(--t2); font-weight: 500; margin-right: 4px; } .tk-log a { color: var(--t3); }
 .tk-note { font: 400 12px/16px var(--ui); color: var(--t3); }
 .view[data-view="launch"] .lx-main { padding-bottom: 48px !important; }
-@media (max-width: 640px) { .tk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }`
+`
   document.head.appendChild(stEl)
   function cardHtml() {
     const c = cfg()
@@ -86,13 +90,13 @@
     const inp = (k, f, v, unit = '', ph = '') => `<span class="tk-in"><input type="number" step="any" min="0" data-t="${k}.${f}" value="${v}"${ph ? ` placeholder="${ph}"` : ''}>${unit ? `<em>${unit}</em>` : ''}</span>`
     const fld = (label, inner, wide) => `<label class="tk-f${wide ? ' wide' : ''}"><span class="l">${label}</span>${inner}</label>`
     const pair = (k, a, b, va, vb, unit) => `<span class="tk-pair">${inp(k, a, va, unit)}<i>to</i>${inp(k, b, vb, unit, 'same')}</span>`
-    const task = (k, title, sub, fields) => `<div class="tk-r${c[k].on ? ' on' : ''}"><div class="tk-top"><div class="tk-t"><b>${title}</b><small>${sub}</small></div>${sw(k)}</div><div class="tk-grid">${fields}</div></div>`
+    const task = (k, title, sub, fields) => `<div class="tk-r${c[k].on ? ' on' : ''}"><div class="tk-top"><div class="tk-t" title="${sub.replace(/"/g, '&quot;')}"><b>${title}</b><small>${sub}</small></div>${sw(k)}</div><div class="tk-grid">${fields}</div></div>`
     const sel = (k, f, opts) => `<select data-t="${k}.${f}">${opts.map(([v, t]) => `<option value="${v}"${c[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`
     return `<div class="card-h"><h3>Tasks</h3><span class="sub">run from the moment the coin is live, while this tab is open</span><span class="end"><button class="btn sm" id="tkDump" type="button" hidden>Dump all</button></span></div>
       <div class="tk-card">
         <div class="tk-stat"><div class="tk-live" id="tkLive" hidden><i></i><span id="tkTxt"></span><span class="sp"></span><button class="btn sm ghost" id="tkStop" type="button">Stop tasks</button></div>
         <div class="tk-buy" id="tkBuy" hidden></div><div class="tk-buy" id="tkCtoLive" hidden></div></div>
-        <div class="tk-sec"><h4>Buy</h4>
+        <div class="tk-cols"><div class="tk-sec"><h4>Buy</h4>
           ${task('snipe', 'Sniper', 'The wallets of a group buy together the moment the coin is live, in one Jito bundle', `
             ${fld('Wallets', `<select data-t="snipe.group">${groupOpts(c.snipe.group)}</select>`)}
             ${fld('SOL each', pair('snipe', 'each', 'max', c.snipe.each, c.snipe.max || '', ''), true)}
@@ -120,11 +124,11 @@
             ${fld('Sell back', inp('counter', 'pct', c.counter.pct, '%'))}
             ${fld('From market cap', inp('counter', 'fromK', c.counter.fromK, '$K'))}
             ${fld('Buys of at least', inp('counter', 'min', c.counter.min, 'SOL'))}`)}
-        </div>
-        <div class="tk-sec"><h4>Without launching</h4>
-          <div class="tk-r"><div class="tk-top"><div class="tk-t"><b>Run without launching</b><small>Start these tasks on a coin that is already live, or on the next coin a dev wallet creates (CTO)</small></div></div>
-            <div class="tk-run" id="tkRun"><input id="tkCa" placeholder="Coin address" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkGo" type="button">Start</button></div>
-            <div class="tk-run" id="tkCtoRow"><input id="tkCto" placeholder="Dev wallet to watch for an hour" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkWatch" type="button">Watch</button></div></div>
+        </div></div>
+        <div class="tk-sec"><h4>Without launching <span>tasks on a live coin, or on the next coin a dev wallet makes (CTO)</span></h4>
+          <div class="tk-r tk-wl"><div class="tk-runs">
+            <div class="tk-run" id="tkRun"><input id="tkCa" placeholder="Live coin address" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkGo" type="button">Start</button></div>
+            <div class="tk-run" id="tkCtoRow"><input id="tkCto" placeholder="Dev wallet to watch (CTO, 1 hour)" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkWatch" type="button">Watch</button></div></div></div>
         </div>
         <div class="tk-log" id="tkLog"></div>
       </div>`
