@@ -70,6 +70,7 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 #lcBody .mflow > .fl:has(#msnipe) { order: 2; flex: 1 1 calc(42% - 10px) !important; min-width: 0; }
 #lcBody .mflow > .fl:has(#mstart) { order: 3; flex-basis: 100% !important; }
 #lcBody .mflow > .fl:has(#mgrad) { order: 4; flex-basis: 100% !important; }
+#lcBody .mflow > .mc-row { order: 4; flex-basis: 100% !important; }
 #lcBody .mflow > .fl:has(#mpriv) { order: 5; flex: 1 1 calc(50% - 10px) !important; min-width: 0; }
 #lcBody .mflow > .fl.wide:has(#splitNote) { order: 6; flex: 1 1 calc(50% - 10px) !important; min-width: 0; }
 #lcBody .mflow > .fl { position: relative; }
