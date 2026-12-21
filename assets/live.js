@@ -2,7 +2,13 @@
 // your pump.fun launches goes live, when the Tasks runner starts on a coin, or for any coin you paste (DzzLive.open(mint)).
 //   Top       the coin, its market cap, how full the curve is, "Others": the SOL outside wallets put in (buys minus sells),
 //             and what your wallets did: Bought / Sold / Holding / PnL, in SOL and $
-//   Chart     market cap over time from the coin's trades, B / S marks on your own trades, your average buy and sell lines
+//   Chart     TradingView Lightweight Charts through DzzChart (assets/dzzchart.js): fixed-time candles (1s … 1d), market cap or
+//             price, in USD or the quote coin. A pump.fun coin's candles come from its own trades on the chain: the live feed plus
+//             a backfill to its creation (up to 1500 transactions), GeckoTerminal only for what is older; other coins from
+//             GeckoTerminal (candles for 1m and up, its last ~300 trades for the seconds). B / S marks on your own trades, your
+//             average buy / sell lines. Toolbar: timeframe, MCap / Price, USD / SOL (kept in dzz-chart), reset, image, full screen
+//   Any coin  any address or DexScreener / GeckoTerminal / pump.fun / Axiom / BlockX link opens here (DexScreener finds the
+//             chain): Solana pump.fun coins get the full screen; every other coin (EVM chains, Solana DEX coins) opens view only
 //   Activity  every trade, newest first: your wallets as named chips, everyone else by a short address, outside buys in the
 //             first blocks flagged
 //   Wallets   each of your wallets on this coin: SOL, tokens, share, value, one-click Buy (0.5 / 1 / 2 / 5 SOL, editable) and
@@ -18,7 +24,10 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P'
   const SUPPLY = 1e15, CURVE_TOKENS = 793_100_000_000_000, V_OFFSET = 279_900_000_000_000   // pump.fun: raw units, 6 decimals
-  const SAVE = 'dzz-live', CFGK = 'dzz-live-cfg'
+  const SAVE = 'dzz-live', CFGK = 'dzz-live-cfg', CHK = 'dzz-chart'
+  const TFS = [1, 5, 15, 60, 300, 900, 3600, 14400, 86400], tfLabel = (s) => (s < 60 ? s + 's' : s < 3600 ? s / 60 + 'm' : s < 86400 ? s / 3600 + 'h' : '1D')
+  const DEXN = { pumpfun: 'pump.fun', pumpswap: 'PumpSwap', raydium: 'Raydium', orca: 'Orca', meteora: 'Meteora', uniswap: 'Uniswap', pancakeswap: 'PancakeSwap', aerodrome: 'Aerodrome', sushiswap: 'SushiSwap', traderjoe: 'Trader Joe', camelot: 'Camelot', velodrome: 'Velodrome', baseswap: 'BaseSwap', launchlab: 'LaunchLab', moonshot: 'Moonshot', fourmeme: 'Four.meme', fluxbeam: 'FluxBeam', cetus: 'Cetus', stonfi: 'STON.fi', dedust: 'DeDust', sunpump: 'SunPump', sunswap: 'SunSwap' }
+  const dexName = (p) => (DEXN[p.dexId] || (p.dexId ? p.dexId[0].toUpperCase() + p.dexId.slice(1) : '')) + (p.labels?.length && /^v\d/.test(p.labels[0]) ? ' ' + p.labels[0] : '')
   const usd = () => window.dzzSolUsd || (typeof solUsd === 'number' && solUsd) || 0
   const short = (a) => (a ? a.slice(0, 4) + '…' + a.slice(-4) : '')
   const isMint = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(s || '').trim())
@@ -171,9 +180,17 @@
 .lv-l { min-width: 0; border-right: 1px solid #1f2024; }
 .lv-h { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; min-height: 30px; }
 .lv-h .lvc-sp { flex: 1; } .lv-h .lvc-mut { font: 400 12px var(--mono); color: #676e70; }
-.lv-cv { position: relative; height: 236px; margin: 0 6px 0 14px; } .lv-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lv-cv .lvc-em { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12.5px var(--ui); color: #676e70; pointer-events: none; }
-.lv-leg { font: 400 11.5px var(--mono); color: #676e70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lv-leg b { font-size: 11.5px; color: #c8ccce; font-weight: 500; margin-right: 6px; }
+.lv-cbox { display: flex; flex-direction: column; background: #121212; }
+.lv-cv { position: relative; height: 400px; border-top: 1px solid #1f2024; } .lv-cv > .lv-chart { position: absolute; inset: 0; }
+.lv-cv .lvc-em { position: absolute; inset: 0 0 24px; z-index: 5; display: grid; place-items: center; background: #121212; font: 400 12.5px var(--ui); color: #676e70; pointer-events: none; }
+.lv-cbox:fullscreen { height: 100vh; } .lv-cbox:fullscreen .lv-cv { flex: 1; height: auto; }
+.lv-chh { gap: 6px; flex-wrap: wrap; padding: 8px 14px; } .lv-chh .lv-seg button { padding: 2px 7px; } .lv-chh .lvc-mut { font: 400 11.5px var(--ui); }
+.lv-ib { all: unset; cursor: pointer; width: 26px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: #676e70; border: 1px solid #1f2024; background: #0a0a0a; }
+.lv-ib:hover { color: #f0f5f5; border-color: #34363c; } .lv-ib svg { width: 14px; height: 14px; }
+.lv-badge { display: inline-flex; align-items: center; padding: 0 7px; height: 18px; border-radius: 5px; border: 1px solid #1f2024; background: #0a0a0a; font: 500 11px/18px var(--ui) !important; color: #8a9093 !important; white-space: nowrap; align-self: center; }
+.lv-note { font: 400 12px var(--ui); color: #676e70; }
+.lv.lvc-view .lv-w, .lv.lvc-view #lvFilt { display: none; }
+.lv-r a.lvc-who { color: #c8ccce; } .lv-r a.lvc-who:hover { color: #f0f5f5; }
 .lv-w { border-top: 1px solid #1f2024; }
 .lv-tb { width: 100%; border-collapse: collapse; font: 400 12.5px var(--mono); }
 .lv-tb th { text-align: left; padding: 6px 6px; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; border-bottom: 1px solid #1f2024; white-space: nowrap; }
@@ -251,23 +268,28 @@
   }
   const ownOf = (tr) => S.own.get(tr.user) || S.own.get(tr.signer) || null
 
-  function fresh({ mint, sym = '', name = '', image = '', launch = false, createSig = '', launchSlot = null, dev = null, launchAddrs = [], extra = [], at = Date.now(), alertDone = false, groups = null }) {
-    return { mint, sym, name, image, launch, createSig, launchSlot, dev, launchAddrs: new Set(launchAddrs), extra, at, alertDone, groups: groups || taskGroups(),
+  const chSaved = () => { const c = lsGet(CHK, {}); return { unit: c.unit === 'price' ? 'price' : 'mc', cur: c.cur === 'native' ? 'native' : 'usd' } }
+  function fresh({ mint, sym = '', name = '', image = '', launch = false, createSig = '', launchSlot = null, dev = null, launchAddrs = [], extra = [], at = Date.now(), alertDone = false, groups = null, view = false, chain = 'solana' }) {
+    return { mint, sym, name, image, launch, createSig, launchSlot, dev, launchAddrs: new Set(launchAddrs), extra, at, alertDone, groups: groups || taskGroups(), view, chain, bf: null,
+      // the chart: timeframe (s), MC or price, USD or the quote coin; the coin's market data (DzzChart.feed) and the drawn chart
+      ch: { tf: 60, tfAuto: true, ...chSaved(), feed: null, api: null, keyM: '', keyL: '', keyT: '' },
       own: new Map(), trades: new Map(), order: [], pts: [], curve: null, hold: {}, bal: {}, busy: new Set(), track: new Set(launchAddrs),
       showAll: false, filter: 'all', src: { mint, first: true, createSig, until: null, retry: [] }, due: { feed: 0, curve: 0, hold: 0, bal: 0, own: 0 },
       inflight: {}, dirty: { head: true, chart: true, wal: true, act: true }, feedErr: 0, polls: 0, lastTrade: 0, alertShown: false, holdScanned: false }
   }
   function persist() {
     if (!S) return lsSet(SAVE, null)
+    if (S.view) return lsSet(SAVE, { mint: S.mint, view: true, chain: S.chain, at: S.at })
     lsSet(SAVE, { mint: S.mint, sym: S.sym, name: S.name, image: S.image && S.image.length < 2000 ? S.image : '', launch: S.launch, createSig: S.createSig, launchSlot: S.launchSlot, dev: S.dev ? { addr: S.dev.addr } : null, launchAddrs: [...S.launchAddrs], at: S.at, alertDone: S.alertDone, groups: S.groups })
   }
 
   // ---------------------------------------------------------------- open / close
   function open(mint, o = {}) {
     mint = String(mint || '').trim(); if (!isMint(mint)) return false
-    if (S?.mint === mint) { if (o.launch) Object.assign(S, { launch: true, createSig: o.createSig || S.createSig }); place(); return true }
+    if (S?.mint === mint && !S.view) { if (o.launch) Object.assign(S, { launch: true, createSig: o.createSig || S.createSig }); place(); return true }
     stopLoop(); dismissed.delete(mint)
-    S = fresh({ mint, ...o }); if (o.createSig) S.src.createSig = o.createSig
+    S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
+    startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, pump: true, supply: 1e9 })
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
     if (S.dev?.addr) { S.launchAddrs.add(S.dev.addr); S.track.add(S.dev.addr) }
@@ -277,13 +299,58 @@
     loopT = setInterval(loop, 1000); loop()
     return true
   }
+  // any other coin (another chain, or a Solana coin off pump.fun): view only, from public market data
+  function openView(r) {
+    const mint = r.token
+    if (S?.view && S.mint === mint) { place(); return true }
+    stopLoop(); dismissed.delete(mint)
+    S = fresh({ mint, view: true, chain: r.chain })
+    startFeed(S, { chain: r.chain, token: mint, pair: r.pair, poll: true })
+    build(); place(); persist()
+    loopT = setInterval(loop, 1000); loop()
+    return true
+  }
+  // the entry box: an address or a link, on any chain
+  async function openAny(input) {
+    const D = window.DzzChart?.data, p = D?.parse(input)
+    if (!p) { window.dzzToast?.('Paste a coin address or link first', true); return false }
+    let r = null; try { r = await D.resolve(p) } catch {}
+    if (!r) { if (p.family === 'sol' && isMint(p.address)) return open(p.address); window.dzzToast?.('No coin found at that address', true); return false }
+    if (r.chain === 'solana' && isMint(r.token)) {
+      // dzz trades pump.fun curve coins from your wallets: those get the full screen (a coin nobody lists yet too: it is new)
+      if (!r.pair || r.pair.dexId === 'pumpfun') return open(r.token, { res: r.pair ? r : null })
+      let c = null; try { c = window.PumpLaunch?.curveState ? await Promise.race([PumpLaunch.curveState(r.token), new Promise((ok) => setTimeout(() => ok(null), 5000))]) : null } catch {}
+      if (c) return open(r.token, { res: r })
+    }
+    return openView(r)
+  }
+  // the coin's market data: candles, and (view only) its price, figures and trades
+  function startFeed(s, o) {
+    if (!window.DzzChart) return
+    const f = (s.ch.feed = DzzChart.feed({ ...o, usd }))
+    f.on((what) => {
+      if (S !== s) return
+      if (what === 'pair') { const p = f.state.pair; if (p) { s.name ||= (p.baseToken?.name || '').trim(); s.sym ||= (p.baseToken?.symbol || '').trim(); s.image ||= p.info?.imageUrl || ''; s.dex = p }
+        if (s.ch.tfAuto && !s.view) { const t = pickTf(s); if (t !== s.ch.tf) { s.ch.tf = t; attach() } }
+        if (f.state.stable && s.ch.cur === 'native') { s.ch.cur = 'usd'; attach(true) }
+        paintTools(); s.dirty.head = s.dirty.chart = true; if (!s.view) persist() }
+      else if (what === 'trades' && s.view) paintRows(true)
+      else if (what === 'bars') s.dirty.chart = true
+    })
+    if (f.state.pair) { const p = f.state.pair; s.name ||= (p.baseToken?.name || '').trim(); s.sym ||= (p.baseToken?.symbol || '').trim(); s.image ||= p.info?.imageUrl || ''; s.dex = p }
+    if (f.state.stable) s.ch.cur = 'usd'
+    s.ch.tf = pickTf(s)
+    f.start()
+  }
+  // a coin younger than 10 minutes opens on 1s, others on the timeframe picked last (1m at first)
+  function pickTf(s) { const st = s.ch.feed?.state, saved = +lsGet(CHK, {}).tf, born = st?.born || (s.launch ? s.at : null), young = born ? Date.now() - born < 600e3 : !st?.pair; return young ? 1 : TFS.includes(saved) ? saved : 60 }
   function close() {
     if (!S) return
     dismissed.add(S.mint); stopLoop(); S = null; persist()
     if (P) { P.remove(); P = null }
     document.querySelector('.lx-main')?.classList.remove('lv-solo'); entries()
   }
-  const stopLoop = () => { clearInterval(loopT); loopT = 0 }
+  const stopLoop = () => { clearInterval(loopT); loopT = 0; if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
 
   // the coin's name, ticker and picture when it was opened from an address: the site's /api/caimg, else DAS getAsset
   async function meta() {
@@ -304,13 +371,20 @@
   // ---------------------------------------------------------------- the panel
   function build() {
     if (P) P.remove()
-    P = document.createElement('section'); P.className = 'lv'; P.id = 'lvPanel'
+    P = document.createElement('section'); P.className = 'lv' + (S.view ? ' lvc-view' : ''); P.id = 'lvPanel'
+    const bar2 = S.view ? `<div class="lv-bar2"><span id="lvStat"></span><span class="lvc-sp"></span><span class="lv-note">View only: dzz trades Solana coins</span></div><div id="lvAlert"></div>` : null
     P.innerHTML = `<div class="lv-top" id="lvTop"></div>
-      <div class="lv-bar2"><span id="lvStat"></span><span class="lv-sep2"></span><span class="lvc-lb">Dev</span><button type="button" class="lv-btn lvc-red" data-act="dev100">Dev sell 100%</button><span class="lv-dp"><button type="button" class="lv-btn" data-act="devpct">Dev sell</button><input id="lvDevPct" type="number" min="1" max="100" step="1" value="${cfg().devPct}"><i>%</i></span>
-        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button></div><div id="lvAlert"></div>
+      ${bar2 || `<div class="lv-bar2"><span id="lvStat"></span><span class="lv-sep2"></span><span class="lvc-lb">Dev</span><button type="button" class="lv-btn lvc-red" data-act="dev100">Dev sell 100%</button><span class="lv-dp"><button type="button" class="lv-btn" data-act="devpct">Dev sell</button><input id="lvDevPct" type="number" min="1" max="100" step="1" value="${cfg().devPct}"><i>%</i></span>
+        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button></div><div id="lvAlert"></div>`}
       <div class="lv-g"><div class="lv-l">
-          <div class="lv-h"><span class="lvc-lb">Chart</span><span class="lv-leg" id="lvLeg"></span><span class="lvc-sp"></span><span class="lvc-mut" id="lvStep"></span></div>
-          <div class="lv-cv" id="lvCv"><canvas id="lvCanvas"></canvas><div class="lvc-em" id="lvEm">Waiting for the first trades…</div></div>
+          <div class="lv-cbox" id="lvCbox"><div class="lv-h lv-chh"><span class="lv-seg" id="lvTf">${TFS.map((t) => `<button type="button" data-tf="${t}">${tfLabel(t)}</button>`).join('')}</span>
+            <span class="lv-seg" id="lvUnit"><button type="button" data-unit="mc">MCap</button><button type="button" data-unit="price">Price</button></span>
+            <span class="lv-seg" id="lvCur"><button type="button" data-cur="usd">USD</button><button type="button" data-cur="native">SOL</button></span>
+            <span class="lvc-sp"></span>
+            <button type="button" class="lv-ib" data-chart="reset" title="Reset the view"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.6-3.7"/><path d="M3 2.5v2.8h2.8"/></svg></button>
+            <button type="button" class="lv-ib" data-chart="shot" title="Save the chart as an image"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 5.2h2.6L6 3.5h4l1.4 1.7H14v7.3H2z"/><circle cx="8" cy="8.6" r="2.2"/></svg></button>
+            <button type="button" class="lv-ib" data-chart="full" title="Full screen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button></div>
+          <div class="lv-cv" id="lvCv"><div class="lv-chart" id="lvChart"></div><div class="lvc-em" id="lvEm">Loading candles…</div></div></div>
           <div class="lv-w"><div class="lv-h"><span class="lvc-lb">Wallets</span><span class="lvc-mut" id="lvWsum"></span><span class="lvc-sp"></span>
               <button type="button" class="lv-btn lvc-ghost" id="lvCfgB">Amounts</button><button type="button" class="lv-btn lvc-red" id="lvSellAll">Sell all</button></div>
             <div class="lv-cfg" id="lvCfg" hidden>Buy <input id="lvCfgBuy" spellcheck="false"> SOL · Sell <input id="lvCfgSell" spellcheck="false"> %</div>
@@ -318,12 +392,12 @@
             <div class="lv-more" id="lvMore"></div></div>
         </div>
         <div class="lv-a"><div class="lv-h"><span class="lvc-lb">Activity</span><span class="lv-seg" id="lvFilt"><button type="button" data-f="all" class="lvc-on">All</button><button type="button" data-f="own">Yours</button><button type="button" data-f="out">Outside</button></span><span class="lvc-sp"></span><span class="lvc-mut" id="lvAct"></span></div>
-          <div class="lv-ah"><span>Time</span><span>Side</span><span>Total ◎</span><span>MC</span><span>Trader</span><span></span></div>
+          <div class="lv-ah"><span>Time</span><span>Side</span><span>${S.view ? 'Total $' : 'Total ◎'}</span><span>MC</span><span>Trader</span><span></span></div>
           <div class="lv-rows" id="lvRows"></div></div>
       </div>`
     P.addEventListener('click', onClick)
     P.addEventListener('change', onCfg)
-    new ResizeObserver(() => { if (S) { S.dirty.chart = true; draw() } }).observe(P.querySelector('#lvCv'))
+    paintTools(); mountChart()
     paintHead(true); paintRows(true); paintWallets(true)
   }
   // in the launch workspace above the Tasks card; on its own at the top of the page when no draft is open (after a launch)
@@ -337,8 +411,9 @@
   }
   // "watch a live coin" boxes: in the workspace and on the empty page, hidden while a coin is on screen
   function entries() {
-    const mk = (id) => { const d = document.createElement('div'); d.className = 'lv-entry'; d.id = id; d.innerHTML = `<span class="lvc-lb">Live view</span><input placeholder="Paste any pump.fun coin address to watch its trades and trade it from your wallets" spellcheck="false" autocomplete="off"><button type="button" class="lv-btn">Open</button>`
-      const go = () => { const v = d.querySelector('input').value.trim(); if (!isMint(v)) { window.dzzToast?.('Paste a coin address first', true); return } d.querySelector('input').value = ''; open(v) }
+    const mk = (id) => { const d = document.createElement('div'); d.className = 'lv-entry'; d.id = id; d.innerHTML = `<span class="lvc-lb">Live view</span><input placeholder="Paste any coin address or link: pump.fun coins trade from your wallets, other chains open view only" spellcheck="false" autocomplete="off"><button type="button" class="lv-btn">Open</button>`
+      const go = async () => { const inp = d.querySelector('input'), btn = d.querySelector('button'), v = inp.value.trim(); if (!v) { window.dzzToast?.('Paste a coin address or link first', true); return } if (btn.disabled) return
+        btn.disabled = true; btn.textContent = 'Looking…'; try { if (await openAny(v)) inp.value = '' } finally { btn.disabled = false; btn.textContent = 'Open' } }
       d.querySelector('button').onclick = go; d.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') go() }); return d }
     const work = $('lxWork'), empty = $('lxEmpty')
     if (work && !$('lvEntryW')) { const g = work.querySelector('.lgrid'); if (g) work.insertBefore(mk('lvEntryW'), g) }
@@ -365,6 +440,7 @@
   }
   function paintHead(force) {
     if (!S || !P || (!force && !S.dirty.head)) return; S.dirty.head = false
+    if (S.view) return headView()
     const t = totals(), c = S.curve, u = usd(), prog = c?.tokensLeft != null ? Math.max(0, Math.min(100, (1 - c.tokensLeft / CURVE_TOKENS) * 100)) : null
     const usdl = (v) => (u ? `<small>${fUsd(v * u)}</small>` : '<small>&nbsp;</small>')
     const pc = t.pnl == null ? '' : t.pnl > 1e-9 ? 'lvc-up' : t.pnl < -1e-9 ? 'lvc-dn' : ''
@@ -402,6 +478,7 @@
   const passes = (tr) => S.filter === 'all' || (S.filter === 'own' ? !!tr.own : !tr.own)
   function paintRows(full, added) {
     const box = P?.querySelector('#lvRows'); if (!box || !S) return
+    if (S.view) return rowsView(box)
     const n = S.trades.size; P.querySelector('#lvAct').textContent = n ? `${n} trade${n === 1 ? '' : 's'}${S.feedErr > 2 ? ' · retrying' : ''}` : S.feedErr > 2 ? 'retrying' : ''
     if (full || !added) { const list = S.order.filter(passes).slice(0, 200); box.innerHTML = list.map((t) => rowHtml(t)).join('') + (list.length ? `<div class="lv-end">${S.src.first ? '' : S.launchSlot != null ? 'Start of the coin' : 'Older trades are not loaded'}</div>` : `<div class="lv-end">${S.polls ? 'No trades yet' : 'Loading trades…'}</div>`); return }
     // new trades only: added newest last, so each goes on top
@@ -409,22 +486,23 @@
     for (const tr of added) if (passes(tr)) box.insertAdjacentHTML('afterbegin', rowHtml(tr, true))
     const rows = box.querySelectorAll('.lv-r'); for (let i = 200; i < rows.length; i++) rows[i].remove()
   }
-  function addTrades(list) {
-    const added = []
+  function addTrades(list, old) {   // old: from the backfill (holdings already count them)
+    const added = [], ticks = []
     for (const tr of list) {
       if (S.trades.has(tr.id)) continue
       const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null
       S.trades.set(tr.id, tr); added.push(tr)
-      if (o) { S.track.add(o.addr); if (S.hold[o.addr] != null) S.hold[o.addr] = BigInt(Math.max(0, Number(S.hold[o.addr]) + (tr.buy ? tr.tok : -tr.tok))); S.due.hold = Math.min(S.due.hold, Date.now() + 2500) }
+      if (o) { S.track.add(o.addr); if (!old && S.hold[o.addr] != null) S.hold[o.addr] = BigInt(Math.max(0, Number(S.hold[o.addr]) + (tr.buy ? tr.tok : -tr.tok))); S.due.hold = Math.min(S.due.hold, Date.now() + 2500) }
       if (tr.mc0 == null && tr.vS && tr.vT) { const s0 = tr.buy ? tr.vS - tr.sol : tr.vS + tr.sol, t0 = tr.buy ? tr.vT + tr.tok : tr.vT - tr.tok; tr.mc0 = t0 > 0 && s0 > 0 ? (s0 * SUPPLY) / t0 : null }
-      if (tr.mc) S.pts.push({ t: tr.t, mc: tr.mc, mc0: tr.mc0, slot: tr.slot })
+      if (tr.mc) { S.pts.push({ t: tr.t, mc: tr.mc, mc0: tr.mc0, slot: tr.slot }); ticks.push({ id: tr.id, t: tr.t, pn: tr.mc / 1e9, p0n: tr.mc0 != null ? tr.mc0 / 1e9 : null, vn: tr.sol, sig: tr.sig, o: tr.slot }) }
       S.maxSol = Math.max(S.maxSol || 0, tr.sol)
     }
+    if (ticks.length) S.ch.feed?.addTicks(ticks)
     if (!added.length) return
     added.sort((a, b) => a.slot - b.slot || a.t - b.t)
     const newest = added[added.length - 1]
     // the newest trade carries the curve right after it
-    if (newest.mc && (!S.curveAt || newest.slot >= (S.curveSlot || 0))) { S.curve = { ...(S.curve || {}), mcSol: newest.mc, vS: newest.vS, vT: newest.vT, tokensLeft: newest.realTok ?? S.curve?.tokensLeft, realSol: newest.realSol ?? S.curve?.realSol }; S.curveSlot = newest.slot; S.curveAt = Date.now() }
+    if (!old && newest.mc && (!S.curveAt || newest.slot >= (S.curveSlot || 0))) { S.curve = { ...(S.curve || {}), mcSol: newest.mc, vS: newest.vS, vT: newest.vT, tokensLeft: newest.realTok ?? S.curve?.tokensLeft, realSol: newest.realSol ?? S.curve?.realSol }; S.curveSlot = newest.slot; S.curveAt = Date.now() }
     S.lastTrade = Math.max(S.lastTrade, newest.t)
     const top = S.order[0]
     S.order = [...S.trades.values()].sort((a, b) => b.slot - a.slot || b.t - a.t || (a.id < b.id ? 1 : -1))
@@ -458,7 +536,7 @@
     return { rows, rest: rest.filter((a) => !seen.has(a)).length }
   }
   function paintWallets(force) {
-    if (!S || !P || (!force && !S.dirty.wal)) return; S.dirty.wal = false
+    if (!S || !P || S.view || (!force && !S.dirty.wal)) return; S.dirty.wal = false
     const tb = P.querySelector('#lvWb'), { rows, rest } = walletRows(), C = cfg()
     const keyNow = rows.map((r) => r.sec + r.o.addr).join('|') + '#' + C.buys.join(',') + C.sells.join(',')
     if (tb.dataset.k !== keyNow) {
@@ -481,79 +559,146 @@
     P.querySelector('#lvMore').innerHTML = S.showAll ? `<button type="button" data-act="less">Show only wallets on this coin</button>` : rest ? `<button type="button" data-act="more">+ Show ${rest} more of your wallets to buy from</button>` : ''
   }
 
-  // ---------------------------------------------------------------- chart: market cap candles, your trades, your average lines
-  const STEPS = [1, 5, 15, 30, 60, 300, 900, 3600, 14400]
+  // ---------------------------------------------------------------- chart: DzzChart (TradingView Lightweight Charts) on the coin's feed
+  // The feed (assets/dzzchart.js) builds fixed-time candles from every trade it knows: this page's own trades from the chain (the
+  // live feed plus a backfill to the coin's creation) and GeckoTerminal for older history and for coins on other chains.
+  function mountChart() {
+    const s = S, el = q('lvChart'), em = q('lvEm')
+    if (!window.DzzChart) { em.textContent = 'The chart did not load'; return }
+    DzzChart.load().then(() => {
+      if (S !== s || !P || !P.contains(el)) return
+      try { s.ch.api?.destroy() } catch {}
+      s.ch.api = DzzChart.create(el, {}); em.hidden = true; s.ch.keyM = s.ch.keyL = s.ch.keyT = ''
+      attach(); s.dirty.chart = true; draw()
+    }).catch(() => { if (S === s) em.textContent = 'The chart did not load. Check the connection, then open the coin again.' })
+  }
+  // (re)connect the chart to the feed: a new timeframe resets the view, MC / price and USD / SOL keep it
+  function attach(keepView) {
+    const c = S?.ch; if (!c?.api || !c.feed) return
+    const F = DzzChart.fmt; c.api.setFormat(F, (v) => (c.cur === 'usd' ? '$' : '') + F(v))
+    c.api.attach(c.feed, c.unit + ':' + c.cur, DzzChart.resOf(c.tf), { keepView })
+    c.keyT = c.keyL = c.keyM = ''; S.dirty.chart = true
+  }
+  function paintTools() {
+    if (!P || !S) return; const c = S.ch, st = c.feed?.state
+    P.querySelectorAll('#lvTf [data-tf]').forEach((b) => b.classList.toggle('lvc-on', +b.dataset.tf === c.tf))
+    P.querySelectorAll('#lvUnit [data-unit]').forEach((b) => b.classList.toggle('lvc-on', b.dataset.unit === c.unit))
+    const nb = P.querySelector('#lvCur [data-cur=native]'); if (nb) { nb.textContent = st?.qsym || 'SOL'; nb.style.display = st?.stable ? 'none' : '' }
+    P.querySelectorAll('#lvCur [data-cur]').forEach((b) => b.classList.toggle('lvc-on', b.dataset.cur === c.cur))
+  }
+  // a toolbar click: timeframe, MCap / Price, USD / quote coin (remembered in dzz-chart)
+  function setChart(o) {
+    const s = S, c = s.ch; let tfNew = false, other = false
+    if (o.tf && o.tf !== c.tf) { c.tf = o.tf; c.tfAuto = false; tfNew = true }
+    if (o.unit && o.unit !== c.unit) { c.unit = o.unit; other = true }
+    if (o.cur && o.cur !== c.cur && !(c.feed?.state.stable && o.cur === 'native')) { c.cur = o.cur; other = true }
+    lsSet(CHK, { ...lsGet(CHK, {}), unit: c.unit, cur: c.cur, ...(o.tf ? { tf: c.tf } : {}) })
+    paintTools(); if (tfNew || other) attach(!tfNew); draw()
+  }
+  function chartAct(a) {
+    const c = S?.ch; if (!c?.api) return
+    if (a === 'reset') c.api.reset()
+    else if (a === 'shot') c.api.screenshot(`${S.sym || short(S.mint)}-${tfLabel(c.tf)}-${c.unit}`)
+    else if (a === 'full') { const box = q('lvCbox'); if (document.fullscreenElement) document.exitFullscreen?.(); else box?.requestFullscreen?.().catch(() => {}) }
+  }
   function draw() {
-    if (!S || !P || !S.dirty.chart) return; S.dirty.chart = false
-    const cv = P.querySelector('#lvCanvas'), box = P.querySelector('#lvCv'), W = box.clientWidth, H = box.clientHeight; if (!W || !H) return
-    const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr }
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H)
-    const pts = S.pts; P.querySelector('#lvEm').hidden = pts.length > 0
-    if (!pts.length) { P.querySelector('#lvLeg').textContent = ''; P.querySelector('#lvStep').textContent = ''; return }
-    const U = usd() || 1, unitUsd = !!usd(), t0 = pts[0].t, t1 = Math.max(pts[pts.length - 1].t, Math.min(Date.now(), pts[pts.length - 1].t + 3600e3)), span = (t1 - t0) / 1000
-    const step = STEPS.find((s) => span / s <= 90) || 14400, k0 = Math.floor(t0 / 1000 / step)
-    // candles: each opens where the one before closed
-    const cs = []; let prev = null
-    for (const p of pts) { const k = Math.floor(p.t / 1000 / step); let c = cs[cs.length - 1]; if (!c || c.k !== k) { const o = prev ?? p.mc0 ?? p.mc; c = { k, o, h: Math.max(o, p.mc), l: Math.min(o, p.mc), c: p.mc }; cs.push(c) } else { c.h = Math.max(c.h, p.mc); c.l = Math.min(c.l, p.mc); c.c = p.mc } prev = p.mc }
-    const T = totals(), axisW = 74, padT = 12, padB = 20, plotW = W - axisW - 4, plotH = H - padT - padB
-    const nSlots = cs[cs.length - 1].k - k0 + 1, slotW = Math.max(3, Math.min(14, plotW / Math.max(nSlots + 4, 36)))
-    const xOff = nSlots * slotW > plotW - 10 ? plotW - 10 - nSlots * slotW : 8, X = (k) => xOff + (k - k0 + 0.5) * slotW
-    let lo = Infinity, hi = -Infinity
-    for (const c of cs) if (X(c.k) > -slotW) { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h) }
-    for (const v of [T.avgBuy, T.avgSell]) if (v && v > lo * 0.6 && v < hi * 1.6) { lo = Math.min(lo, v); hi = Math.max(hi, v) }
-    if (hi - lo < hi * 0.02) { const m = (hi + lo) / 2 || 1; lo = m * 0.97; hi = m * 1.03 }
-    const pad = (hi - lo) * 0.1; lo -= pad; hi += pad
-    const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * plotH
-    const css = getComputedStyle(P), acc = (css.getPropertyValue('--acc') || '').trim() || '#5b6cf9', UP = '#6fdc9c', DN = '#ff7a6b'
-    const lab = (v) => (unitUsd ? fUsd(v * U) : fSol(v, 1))
-    // grid + price axis
-    const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), stepV = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw
-    g.font = '11px ' + (css.getPropertyValue('--mono').trim() || 'monospace'); g.textBaseline = 'middle'
-    const tagYs = [T.avgSell, T.avgBuy, cs[cs.length - 1].c].filter(Boolean).map(Y)
-    for (let v = Math.ceil(lo / stepV) * stepV; v <= hi; v += stepV) { const y = Math.round(Y(v)) + 0.5; g.strokeStyle = '#18191c'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(plotW, y); g.stroke(); if (tagYs.some((t) => Math.abs(t - y) < 13)) continue; g.fillStyle = '#575d60'; g.fillText(lab(v), plotW + 8, y) }
-    // time labels
-    g.fillStyle = '#575d60'; g.textBaseline = 'alphabetic'
-    const every = Math.max(1, Math.ceil(70 / slotW))
-    for (let k = k0; k <= cs[cs.length - 1].k; k += every) { const x = X(k); if (x < 20 || x > plotW - 30) continue; const d = new Date(k * step * 1000); g.fillText(step < 60 ? clock(d).slice(3) : clock(d).slice(0, 5), x - 16, H - 5) }
-    // candles
-    for (const c of cs) {
-      const x = X(c.k); if (x < -slotW || x > plotW) continue
-      const col = c.c >= c.o ? UP : DN, bw = Math.max(1, slotW * 0.68)
-      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1
-      g.beginPath(); g.moveTo(Math.round(x) + 0.5, Y(c.h)); g.lineTo(Math.round(x) + 0.5, Y(c.l)); g.stroke()
-      const y1 = Y(Math.max(c.o, c.c)), y2 = Y(Math.min(c.o, c.c)); g.fillRect(Math.round(x - bw / 2), y1, Math.round(bw), Math.max(1, y2 - y1))
+    if (!S || !P || !S.dirty.chart) return; const c = S.ch; if (!c.api) return
+    S.dirty.chart = false
+    const st = c.feed?.state || {}
+    const kt = [S.sym, c.unit, c.tf, c.cur, st.qsym].join('|')
+    if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : st.qsym || 'SOL'}`) }
+    c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
+    if (S.view) return
+    // your trades and your average buy / sell lines
+    const marks = []
+    for (const tr of S.trades.values()) if (tr.own) { const dev = !!S.dev?.addr && tr.own.addr === S.dev.addr; marks.push({ time: tr.t / 1000, kind: (dev ? 'dev' : '') + (tr.buy ? 'buy' : 'sell') }) }
+    const km = marks.map((m) => m.time + m.kind).join(',')
+    if (km !== c.keyM) { c.keyM = km; c.api.setMarkers(marks) }
+    const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9', qu = c.feed?.usd() || usd()
+    const cv = (mc) => (mc ? (c.unit === 'mc' ? mc : mc / 1e9) * (c.cur === 'usd' ? qu : 1) : null)   // MC in SOL for the whole 1e9 supply
+    const lines = [{ price: cv(T.avgBuy), title: 'Avg buy', color: acc }, { price: cv(T.avgSell), title: 'Avg sell', color: DzzChart.DN }].filter((l) => l.price > 0)
+    const kl = lines.map((l) => l.title + l.price.toPrecision(6)).join(',')
+    if (kl !== c.keyL) { c.keyL = kl; c.api.setLines(lines) }
+  }
+
+  // ---------------------------------------------------------------- the coin's history from the chain (pump.fun coins)
+  // Every signature on the mint, newest first, 1000 a page, back to the coin's creation or 1500 transactions (300 when the RPC
+  // takes no batches); each transaction's pump.fun TradeEvent is a trade: the candles are exact from the first trade. Older than
+  // that, GeckoTerminal's candles fill in. Tests replace DzzLive.source.history.
+  source.history = async function (s, add) {
+    const cap = () => (batchOk ? 1500 : 300), opt = { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }
+    let before, done = false, got = 0, oldest = null, gap = null   // gap: the newest transaction that could not be read
+    while (got < cap() && S === s && !gap) {
+      const opts = { limit: 1000, commitment: 'confirmed' }; if (before) opts.before = before
+      const sigs = (await rpc('getSignaturesForAddress', [s.mint, opts])) || []
+      if (!sigs.length) { done = got > 0; break }
+      before = sigs[sigs.length - 1].signature
+      const have = new Set([...s.trades.values()].map((t) => t.sig))
+      const take = sigs.slice(0, cap() - got), want = take.filter((x) => !x.err && !have.has(x.signature))
+      for (let i = 0; i < want.length && S === s; i += 100) {
+        const part = want.slice(i, i + 100), txs = await rpcMany(part.map((x) => ['getTransaction', [x.signature, opt]]))
+        if (txs.filter((t) => !t).length <= 10) for (let k = 0; k < part.length; k++) if (!txs[k]) { await new Promise((r) => setTimeout(r, 300)); try { txs[k] = await rpc('getTransaction', [part[k].signature, opt]) } catch {} }   // one more try each
+        const tr = []; part.forEach((x, k) => { if (txs[k]) tr.push(...parseTx(txs[k], x, s.mint)); else gap ||= x }); if (tr.length) add(tr)
+        if (gap) break
+      }
+      got += take.length; oldest = take[take.length - 1]
+      if (take.length < sigs.length) break
+      if (sigs.length < 1000) { done = true; break }
     }
-    // average lines + tags on the axis
-    const tag = (v, text, col, dash) => {
-      if (!v) return; const y = Math.round(Y(v)) + 0.5; if (y < padT - 2 || y > padT + plotH + 2) return
-      if (dash) { g.save(); g.setLineDash([4, 4]); g.strokeStyle = col; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(0, y); g.lineTo(plotW, y); g.stroke(); g.restore() }
-      g.font = '600 10.5px ' + (css.getPropertyValue('--ui').trim() || 'sans-serif'); const t = text ? text + ' ' + lab(v) : lab(v), tw = g.measureText(t).width + 10
-      g.fillStyle = col; g.fillRect(W - tw - 2, y - 8, tw, 16); g.fillStyle = '#0a0a0a'; g.textBaseline = 'middle'; g.fillText(t, W - tw + 3, y + 0.5)
-      if (text) { g.fillStyle = col; g.globalAlpha = 0.9; g.fillRect(W - tw - 2 - 3, y - 0.5, 3, 1); g.globalAlpha = 1 }
+    // the candles are exact only where every transaction was read: from just after a gap, else from the oldest one read
+    if (gap) return { from: gap.blockTime ? gap.blockTime * 1000 + 1000 : null, complete: false }
+    return { from: oldest?.blockTime ? oldest.blockTime * 1000 : null, complete: done, firstSlot: done ? oldest?.slot : null }
+  }
+  async function backfill(s) {
+    try {
+      const r = await (window.DzzLive?.source || source).history(s, (tr) => { if (S === s) addTrades(tr, true) })
+      if (S !== s || !r?.from) return
+      s.ch.feed?.setCover({ from: r.from, complete: r.complete })
+      if (r.firstSlot != null && s.launchSlot == null) { s.launchSlot = r.firstSlot; persist() }
+      paintRows(true)
+    } catch {} finally { if (S === s) s.bf = 'done' }
+  }
+
+  // ---------------------------------------------------------------- view only: the top and the trades
+  const usdF = (v) => (v == null || !isFinite(v) || !window.DzzChart ? '–' : (v < 0 ? '-$' : '$') + (Math.abs(v) < 1000 ? Math.abs(v).toFixed(Math.abs(v) >= 10 ? 0 : 2) : DzzChart.fmt(Math.abs(v))))
+  function headView() {
+    const s = S, c = s.ch, st = c.feed?.state || {}, p = st.pair || {}, D = window.DzzChart?.data, ex = D?.explorer(s.chain) || {}, F = window.DzzChart?.fmt || String
+    const mc = +p.marketCap || +p.fdv || null, pu = +p.priceUsd, pn = +p.priceNative, chg = p.priceChange?.h24, sym = s.sym ? '$' + s.sym : short(s.mint)
+    const dsu = p.url || `https://dexscreener.com/${s.chain}/${s.mint}`
+    const top = q('lvTop'), html = `<div class="lv-id"><span class="lv-pic">${s.image ? `<img src="${esc(s.image)}" alt="">` : esc((s.sym || s.name || '?')[0]?.toUpperCase() || '?')}</span>
+        <div class="lv-nm"><div class="lvc-t"><strong>${esc(s.name || sym)}</strong>${s.sym ? '<span>' + esc(sym) + '</span>' : ''}<span class="lv-badge">${esc(D?.chainName(s.chain) || s.chain)}${p.dexId ? ' · ' + esc(dexName(p)) : ''}</span></div>
+          <div class="lv-ca">${esc(short(s.mint))}<button type="button" data-act="copy">Copy</button><a href="${esc(dsu)}" target="_blank" rel="noopener">DexScreener ↗</a>${ex.token && ex.name !== 'DexScreener' ? `<a href="${esc(ex.token(s.mint))}" target="_blank" rel="noopener">${esc(ex.name)} ↗</a>` : ''}</div></div></div>
+      <div class="lv-st">
+        <div><span class="lvc-lb">Market cap</span><b>${usdF(mc)}</b><small>${p.fdv && p.marketCap && Math.abs(p.fdv - p.marketCap) > p.fdv * 0.01 ? 'FDV ' + usdF(+p.fdv) : '&nbsp;'}</small></div>
+        <div><span class="lvc-lb">Price</span><b>${pu > 0 ? '$' + esc(F(pu)) : '–'}</b><small>${pn > 0 && !st.stable ? esc(F(pn)) + ' ' + esc(st.qsym) : '&nbsp;'}</small></div>
+        <div><span class="lvc-lb">Liquidity</span><b>${usdF(p.liquidity?.usd)}</b><small>&nbsp;</small></div>
+        <div><span class="lvc-lb">24h volume</span><b>${usdF(p.volume?.h24)}</b><small>${p.txns?.h24 ? (p.txns.h24.buys + p.txns.h24.sells).toLocaleString() + ' trades' : '&nbsp;'}</small></div>
+        <div><span class="lvc-lb">24h change</span><b class="${chg > 0 ? 'lvc-up' : chg < 0 ? 'lvc-dn' : ''}">${chg == null ? '–' : (chg > 0 ? '+' : '') + (+chg).toFixed(2) + '%'}</b><small>&nbsp;</small></div>
+      </div>
+      <button type="button" class="lv-x" data-act="close" title="Close the live view">×</button>`
+    if (top._h !== html) { top.innerHTML = html; top._h = html }
+    const last = st.lastTrade, ago = last ? Math.max(0, Math.round((Date.now() - last) / 1000)) : null
+    const stat = `<span class="lv-live${st.pxAt ? '' : ' lvc-off'}"><i></i>${st.pxAt ? (ago != null ? 'Live · last trade ' + (ago < 60 ? ago + 's' : ago < 3600 ? Math.round(ago / 60) + 'm' : Math.round(ago / 3600) + 'h') + ' ago' : 'Live') : 'Loading…'}</span>`
+    const se = q('lvStat'); if (se._h !== stat) { se.innerHTML = stat; se._h = stat }
+  }
+  function rowsView(box) {
+    const st = S.ch.feed?.state || {}, L = st.trades || [], ex = window.DzzChart?.data.explorer(S.chain) || {}, max = L.reduce((a, t) => Math.max(a, t.vu || 0), 0)
+    P.querySelector('#lvAct').textContent = L.length ? `${L.length} trade${L.length === 1 ? '' : 's'}` : ''
+    const row = (t) => {
+      const w = Math.max(6, Math.min(100, (Math.log10(1 + (t.vu || 0)) / Math.log10(1 + (max || 1))) * 100))
+      const who = t.wallet ? (ex.addr ? `<a class="lvc-who" href="${esc(ex.addr(t.wallet))}" target="_blank" rel="noopener" title="${esc(t.wallet)}">${esc(t.wallet.slice(0, 4) + '…' + t.wallet.slice(-4))}</a>` : `<span class="lvc-who" title="${esc(t.wallet)}">${esc(short(t.wallet))}</span>`) : '<span class="lvc-who">–</span>'
+      return `<div class="lv-r ${t.buy ? 'lvc-buy' : 'lvc-sell'} lvc-out"><span>${clock(t.t)}</span><span class="lvc-sd ${t.buy ? 'lvc-up' : 'lvc-dn'}">${t.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${usdF(t.vu)}</span></span><span class="lvc-mc">${t.pu && st.supply ? usdF(t.pu * st.supply) : '–'}</span>${who}${ex.tx && t.sig ? `<a href="${esc(ex.tx(t.sig))}" target="_blank" rel="noopener" title="Open the transaction">↗</a>` : '<span></span>'}</div>`
     }
-    tag(T.avgSell, 'Avg sell', DN, true); tag(T.avgBuy, 'Avg buy', acc, true)
-    const last = cs[cs.length - 1].c; tag(last, '', '#c8ccce', false)
-    // B / S marks on your own trades
-    const stack = {}
-    for (const tr of S.trades.values()) {
-      if (!tr.own || !tr.mc) continue
-      const k = Math.floor(tr.t / 1000 / step), x = X(k); if (x < 0 || x > plotW) continue
-      const n = (stack[k + (tr.buy ? 'b' : 's')] = (stack[k + (tr.buy ? 'b' : 's')] || 0) + 1) - 1
-      const off = 12 + n * 13; let y = Y(tr.mc) + (tr.buy ? off : -off)
-      if (y > padT + plotH - 7) y = Y(tr.mc) - off; if (y < padT + 7) y = Y(tr.mc) + off
-      y = Math.min(padT + plotH - 7, Math.max(padT + 7, y))
-      g.beginPath(); g.arc(x, y, 6.5, 0, Math.PI * 2); g.fillStyle = tr.buy ? acc : DN; g.fill()
-      g.fillStyle = '#fff'; g.font = '700 9px ' + (css.getPropertyValue('--ui').trim() || 'sans-serif'); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(tr.buy ? 'B' : 'S', x, y + 0.5); g.textAlign = 'left'
-    }
-    const lc = cs[cs.length - 1], chg = cs[0].o ? ((lc.c - cs[0].o) / cs[0].o) * 100 : 0
-    P.querySelector('#lvLeg').innerHTML = `<b>${esc(S.sym ? '$' + S.sym : 'MC')}</b>O ${lab(lc.o)} H ${lab(lc.h)} L ${lab(lc.l)} C ${lab(lc.c)} <span class="${chg >= 0 ? 'lvc-up' : 'lvc-dn'}">${chg >= 0 ? '+' : ''}${chg.toFixed(1)}%</span>`
-    P.querySelector('#lvStep').textContent = (step < 60 ? step + 's' : step < 3600 ? step / 60 + 'm' : step / 3600 + 'h') + ' · market cap' + (unitUsd ? ' $' : ' SOL')
+    const html = L.slice(0, 200).map(row).join('') + `<div class="lv-end">${st.gtTried ? (L.length ? 'Recent trades from GeckoTerminal (last 24 h)' : 'No trades in the last 24 h') : 'Loading trades…'}</div>`
+    if (box._h !== html) { box.innerHTML = html; box._h = html }
   }
 
   // ---------------------------------------------------------------- the loop: one timer, everything on its own rate
   async function loop() {
     const s = S; if (!s) return
+    if (s.view) { if (!document.hidden) requestAnimationFrame(() => { if (S !== s) return; s.dirty.head = true; paintHead(); draw() }); return }
     const now = Date.now(), slow = document.hidden ? 3 : 1
+    if (!s.bf && s.polls) { s.bf = 'run'; backfill(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
     if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + 2000 * slow; feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
@@ -702,6 +847,8 @@
     const b = e.target.closest('[data-act]'), s = S; if (!s) return
     const f = e.target.closest('#lvFilt button'); if (f) { s.filter = f.dataset.f; P.querySelectorAll('#lvFilt button').forEach((x) => x.classList.toggle('lvc-on', x === f)); paintRows(true); return }
     const p = e.target.closest('#lvCsPct button'); if (p) { P.querySelectorAll('#lvCsPct button').forEach((x) => x.classList.toggle('lvc-on', x === p)); return }
+    const ct = e.target.closest('#lvTf [data-tf], #lvUnit [data-unit], #lvCur [data-cur]'); if (ct) return setChart({ tf: +ct.dataset.tf || 0, unit: ct.dataset.unit, cur: ct.dataset.cur })
+    const cb = e.target.closest('[data-chart]'); if (cb) return chartAct(cb.dataset.chart)
     if (e.target.id === 'lvSellAll') return sellAll()
     if (e.target.id === 'lvCfgB') { const c = cfg(), box = q('lvCfg'); box.hidden = !box.hidden; q('lvCfgBuy').value = c.buys.join(' '); q('lvCfgSell').value = c.sells.join(' '); return }
     if (!b) return
@@ -757,7 +904,10 @@
   function init() {
     hook()
     const saved = lsGet(SAVE, null)
-    if (saved?.mint && Date.now() - (saved.at || 0) < 864e5) { const own = ownMapLite(); open(saved.mint, { ...saved, dev: saved.dev ? { addr: saved.dev.addr, secret: own.get(saved.dev.addr) || null } : null }) }
+    if (saved?.mint && saved.view && Date.now() - (saved.at || 0) < 864e5) {
+      entries(); window.DzzChart?.data.resolve({ address: saved.mint, chain: saved.chain, kind: 'token', family: /^0x/.test(saved.mint) ? 'evm' : 'sol' }).then((r) => { if (r?.pair && !S) openView(r) }).catch(() => {})
+    }
+    else if (saved?.mint && Date.now() - (saved.at || 0) < 864e5) { const own = ownMapLite(); open(saved.mint, { ...saved, dev: saved.dev ? { addr: saved.dev.addr, secret: own.get(saved.dev.addr) || null } : null }) }
     else entries()
     setInterval(watch, 2000)
     const w = $('lxWork'); if (w) new MutationObserver(() => { if (S) place(); else entries() }).observe(w, { attributes: true, attributeFilter: ['hidden'] })
@@ -767,5 +917,5 @@
   addEventListener('hashchange', () => { if (location.hash.startsWith('#launch')) setTimeout(() => { place(); if (S) { S.dirty.chart = S.dirty.wal = S.dirty.head = true; draw() } }, 60) })
   addEventListener('resize', () => { if (S) { S.dirty.chart = true } })
 
-  window.DzzLive = { open: (mint, o) => open(mint, o || {}), close, source, state: () => S, _parseTx: parseTx }
+  window.DzzLive = { open: (mint, o) => open(mint, o || {}), view: openAny, close, source, state: () => S, _parseTx: parseTx }
 })()
