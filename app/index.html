@@ -740,6 +740,18 @@ body.pc-on { overflow: hidden; }
 .acc-sw[aria-checked="true"] { background: var(--acc); } .acc-sw[aria-checked="true"]::after { transform: translateX(18px); }
 .acc-sw:focus-visible { box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .35); } .acc-sw:disabled { opacity: .5; cursor: default; }
 @media (max-width: 640px) { .acc-sec .idrow, .acc-sec .wrow, .acc-row { flex-wrap: wrap; } .acc-sh { flex-wrap: wrap; } }
+
+/* Account wallets: a short list that scrolls inside its card (user 2026-12-21: no long page of wallets) */
+.acc-n { font: 500 12px var(--mono); font-style: normal; color: #676e70; margin-left: 6px; }
+#accWallets { max-height: 336px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #1a1b1e; scrollbar-width: thin; scrollbar-color: #2a2b30 transparent; }
+#accWallets .wrow { min-height: 52px; padding: 8px 20px; border-top: 1px solid #16171a; }
+#accWallets .wrow:first-child { border-top: 0; } #accWallets .wrow[hidden] { display: none; }
+#accWallets .wrow .wi { width: 32px; height: 32px; border-radius: 9px; } #accWallets .wrow .wi img { width: 17px; height: 17px; }
+#accWallets .wrow small { display: inline; margin-left: 10px; }
+#accWallets .wrow > div { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
+.acc-q { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 20px 12px; padding: 0 10px; border-radius: 8px; border: 1px solid #1f2024; background: #0a0a0b; color: #676e70; }
+.acc-q[hidden] { display: none; } .acc-q svg { width: 14px; height: 14px; flex: none; }
+.acc-q input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; color: #f0f5f5; font: 400 13px var(--ui); }
 </style>
 <link rel="stylesheet" href="/assets/glass.css?v=1">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -1080,11 +1092,6 @@ body.pc-on { overflow: hidden; }
             <div id="accIds"></div>
           </div>
           <div class="acc-sec">
-            <div class="acc-sh"><div><h3>Wallets</h3><p>Launches and creator fees from these wallets count on your dashboard.</p></div><span class="end"><button class="btn sm" id="accLink"><svg class="ic"><use href="/assets/icons.svg#plus"/></svg>Link this wallet</button></span></div>
-            <div id="accWallets"></div>
-            <p class="acc-note">To add another wallet, switch to it in your wallet app, then press Link this wallet and sign. A wallet that already had launches brings them along.</p>
-          </div>
-          <div class="acc-sec">
             <div class="acc-sh"><div><h3>Privacy</h3><p>What other people see.</p></div></div>
             <div class="acc-row"><div><b>Show me on the leaderboard</b><small id="accBoardP"></small></div><button class="acc-sw" id="accBoard" type="button" role="switch" aria-label="Show me on the leaderboard"></button></div>
           </div>
@@ -1092,6 +1099,12 @@ body.pc-on { overflow: hidden; }
             <div class="acc-sh"><div><h3>This browser</h3><p>Look and feel, and your session here.</p></div></div>
             <div class="acc-row"><div><b>Theme, font and background</b><small>Change them in Settings.</small></div><button class="btn sm" type="button" data-settings>Open settings</button></div>
             <div class="acc-row"><div><b>Sign out</b><small>Signs you out of dzz in this browser.</small></div><button class="btn sm ghost acc-out" id="accOutBtn"><svg class="ic"><use href="/assets/icons.svg#out"/></svg>Sign out</button></div>
+          </div>
+          <div class="acc-sec">
+            <div class="acc-sh"><div><h3>Wallets <i class="acc-n" id="accWN"></i></h3><p>Launches and creator fees from these wallets count on your dashboard.</p></div><span class="end"><button class="btn sm" id="accLink"><svg class="ic"><use href="/assets/icons.svg#plus"/></svg>Link this wallet</button></span></div>
+            <label class="acc-q" id="accWQ" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="accWQi" placeholder="Find a wallet by address" spellcheck="false" autocomplete="off"></label>
+            <div id="accWallets"></div>
+            <p class="acc-note">To add another wallet, switch to it in your wallet app, then press Link this wallet and sign. A wallet that already had launches brings them along.</p>
           </div>
         </div>
         <p class="amsg" id="amsg"></p>
@@ -2782,8 +2795,10 @@ summary(); stats()
       if (mine.length) return mine.map((i) => `<div class="idrow"><span class="ti ${k}">${icon}</span><div><b>${esc(NAMES[k])}</b><small>${esc(i.handle ? (k === 'x' ? '@' : '') + i.handle : i.name || 'connected')}</small></div><span class="end"><span class="st on">Connected</span>${canDrop ? `<button class="btn sm ghost" data-unid="${k}" data-sub="${esc(i.sub || '')}">Remove</button>` : ''}</span></div>`).join('')
       return `<div class="idrow off"><span class="ti ${k}">${icon}</span><div><b>${esc(NAMES[k])}</b><small>not connected</small></div><span class="end">${providers[k] ? `<button class="btn sm" data-conn="${k}">Connect</button>` : '<span class="st">soon</span>'}</span></div>`
     }).join('')
-    $('accWallets').innerHTML = p.wallets.length ? p.wallets.map((w) => `<div class="wrow"><span class="wi"><img src="/assets/chains/sol.png" alt=""></span><div><code>${short(w)}${typeof sol === 'string' && sol === w ? '<span class="st on">Connected now</span>' : ''}</code><small><a class="link" href="https://solscan.io/account/${esc(w)}" target="_blank" rel="noopener">solscan ↗</a></small></div><span class="end"><button class="btn sm ghost" data-copyw="${esc(w)}">Copy</button>${canDrop ? `<button class="btn sm ghost" data-unw="${esc(w)}">Remove</button>` : ''}</span></div>`).join('') : '<p class="hint">No wallets yet. Connect one in your wallet app and press Link this wallet.</p>'
+    $('accWallets').innerHTML = p.wallets.length ? p.wallets.map((w) => `<div class="wrow" data-w="${esc(w)}"><span class="wi"><img src="/assets/chains/sol.png" alt=""></span><div><code>${short(w)}${typeof sol === 'string' && sol === w ? '<span class="st on">Connected now</span>' : ''}</code><small><a class="link" href="https://solscan.io/account/${esc(w)}" target="_blank" rel="noopener">solscan ↗</a></small></div><span class="end"><button class="btn sm ghost" data-copyw="${esc(w)}">Copy</button>${canDrop ? `<button class="btn sm ghost" data-unw="${esc(w)}">Remove</button>` : ''}</span></div>`).join('') : '<p class="hint">No wallets yet. Connect one in your wallet app and press Link this wallet.</p>'
     $('accWallets').querySelectorAll('[data-copyw]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copyw); toast('Address copied') } catch { toast('Could not copy here', true) } }))
+    $('accWN').textContent = p.wallets.length || ''; $('accWQ').hidden = p.wallets.length < 7
+    $('accWQi').oninput = () => { const q = $('accWQi').value.trim().toLowerCase(); $('accWallets').querySelectorAll('.wrow').forEach((r) => (r.hidden = !!q && !r.dataset.w.toLowerCase().includes(q))) }
     $('accIds').querySelectorAll('[data-conn]').forEach((b) => (b.onclick = () => DzzAuth.oauth(b.dataset.conn, { link: true, back: location.origin + '/app#account' })))
     $('accIds').querySelectorAll('[data-unid]').forEach((b) => (b.onclick = async () => { if (!(await ask(`Remove ${NAMES[b.dataset.unid]}?`, `You won't be able to sign in with ${NAMES[b.dataset.unid]} until you connect it again.`))) return; try { await DzzAuth.unlinkIdentity(b.dataset.unid) } catch (e) { toast(e.message, true) } }))
     $('accWallets').querySelectorAll('[data-unw]').forEach((b) => (b.onclick = async () => { if (!(await ask(`Remove ${short(b.dataset.unw)}?`, 'Its launches and fees stop showing on this account until you link it again.'))) return; try { await DzzAuth.unlinkWallet(b.dataset.unw) } catch (e) { toast(e.message, true) } }))
