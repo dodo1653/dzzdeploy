@@ -6,9 +6,9 @@
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const KEY = 'dzz-settings'
-  const DEF = { font: 'geist', bgAnim: true, glass: false, sideCompact: false, nav: 'side', toasts: true, toastPos: 'bc' }
-  let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
+  const DEF = { font: 'geist', bgAnim: true, cards: 'pixels', glass: false, sideCompact: false, nav: 'side', toasts: true, toastPos: 'bc' }
+  let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {} S.glass = false   // see-through cards are gone (Card style replaces them)
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} dispatchEvent(new Event('dzz-settings')) }
   const FONTS = { geist: ['Geist (Default)', 'Geist', ''], inter: ['Inter', 'Inter', 'Inter:wght@400;500;600'], plex: ['IBM Plex Sans', 'IBM Plex Sans', 'IBM+Plex+Sans:wght@400;500;600'], dm: ['DM Sans', 'DM Sans', 'DM+Sans:wght@400;500;600'], space: ['Space Grotesk', 'Space Grotesk', 'Space+Grotesk:wght@400;500;600'] }
   const POS = { tl: 'Top left', tc: 'Top center', tr: 'Top right', bl: 'Bottom left', bc: 'Bottom center', br: 'Bottom right' }
 
@@ -143,7 +143,7 @@
       const T = window.DZZTheme?.themes || {}, curT = window.DZZTheme?.get?.().id
       return `<div class="ds-sec" data-words="theme colours colors"><h3>Theme</h3><div class="ds-themes">${Object.entries(T).map(([k, t]) => `<button type="button" class="ds-th${k === curT ? ' on' : ''}" data-theme="${k}" style="--c:${t.acc}"><span class="pv" style="background:${t.bg}"><i class="dot"></i><span class="ln"><i style="background:${t.dark ? '#e8e8e8' : '#222'}"></i><i style="background:${t.dark ? '#555' : '#aaa'}"></i></span><span class="ln" style="flex:0 0 22px"><i style="background:#4ed8be;width:100%"></i><i style="background:#f26d7e;width:100%"></i></span></span><span>${esc(t.name)}</span></button>`).join('')}</div></div>
         <div class="ds-sec"><h3>Typography</h3>${row('Font', 'The typeface across the app', `<select data-k="font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${S.font === k ? ' selected' : ''}>${f[0]}</option>`).join('')}</select>`, 'typeface geist inter')}</div>
-        <div class="ds-sec"><h3>Effects</h3>${row('Background animation', 'The moving pixels behind the pages', sw('bgAnim'))}${row('See-through cards', 'Cards and the sidebar let the background show through', sw('glass'), 'glass transparent')}</div>`
+        <div class="ds-sec"><h3>Effects</h3>${row('Background animation', 'The moving pixels behind the pages', sw('bgAnim'))}${row('Card style', 'Pixels: each card is a patch of the moving background. Solid: dark panels', `<select data-k="cards"><option value="pixels"${S.cards !== 'solid' ? ' selected' : ''}>Pixels</option><option value="solid"${S.cards === 'solid' ? ' selected' : ''}>Solid</option></select>`, 'cards glass solid pixels panels')}</div>`
     }
     if (id === 'work') {
       const card = (k, l, pv) => `<button type="button" class="ds-nv${S.nav === k ? ' on' : ''}" data-nav="${k}"><span class="pv">${pv}</span><b>${l}</b></button>`
