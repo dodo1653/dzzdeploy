@@ -7,3 +7,4 @@ tools/
 tools/look-pnl.mjs
 tools/look-prof.mjs
 tools/look-set.mjs
+tools/look-crop.mjs
