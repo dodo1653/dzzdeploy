@@ -1,50 +1,92 @@
-// dzz Trenches: Axiom's Pulse / BlockX's Trenches in dzz. Three live columns (New / Final stretch / Graduated) of every
-// Solana launchpad coin, plus a Trending table. One click opens a coin in the Live screen (chart, activity, your wallets);
-// the bolt button buys at once from the quick-buy dzz wallet(s) through DzzTrade (keys stay in this page).
+// dzz Trenches: Axiom's Pulse in dzz. Three live columns (New Pairs / Final Stretch / Migrated) of every Solana launchpad coin and a
+// Trending table; a click opens the coin's own page (assets/coinpage.js, #coin/<mint>); the bolt buys at once from the quick-buy
+// dzz wallet(s) through DzzTrade (keys stay in this page). Laid out like Axiom (user 2026-12-22: "exactly like Axiom"), with the
+// owner's own Axiom filters, display flags and hidden coins / devs as the defaults.
 //
-// DATA (all public, CORS open to any origin, read from the browser; checked 2026-12-22 from http://127.0.0.1:8840)
+// DATA (public, CORS open to any origin, read from the browser; checked 2026-12-22 from http://127.0.0.1:8840)
 //   Jupiter datapi (what jup.ag/pulse runs on; its app calls the same routes on api.jup.ag/_datapi):
 //     POST https://datapi.jup.ag/v1/assets/gems   body {recent|aboutToGraduate|graduated: {timeframe, ...filters}}
-//          -> {recent:{assets:[30]}, aboutToGraduate:{assets:[30]}, graduated:{assets:[30]}}  (30 per list, newest first /
-//          bonding % first / graduated first). Filters (jup.ag's own schema): launchpads[], minMcap/maxMcap, min/maxVolume<tf>,
-//          min/maxHolderCount, min/maxTokenAge (minutes), min/maxBondingCurve, min/maxTopHoldersPercentage, min/maxDevBalancePct,
-//          searchInclude/searchExclude (<= 5 words), hasSocials, onlyDexPaid.
-//          Polled: the New list every 2 s, all three lists every 6 s (gzip ~11 KB / ~29 KB), only while Trenches is on screen.
-//     GET  https://datapi.jup.ag/v1/assets/search?query=<mint,mint,...>   full asset rows (stats5m/1h/6h/24h, audit, holders,
-//          bondingCurve, graduatedPool) for up to 60 mints: the cards on screen are refreshed every 2.5 s (oldest first).
-//     GET  https://datapi.jup.ag/v2/assets/{toptrending|toptraded|toporganicscore}/{5m|1h|6h|24h}?limit=100[&launchpads=]
-//          the Trending table (every 12 s while it is shown): MC, priceChange, liquidity, volume, buys / sells, holders, fees,
-//          ctLikes / smartCtLikes, audit, dexPaidAt.
-//     GET  https://datapi.jup.ag/v2/charts/<mint>?interval=1_HOUR&candles=1000&type=mcap&quote=usd&to=<ms>   ATH market cap
-//          (highest hourly high, ~41 days) for the Trending rows on screen, fetched once each, 3 at a time.
-//     Asset fields used: id name symbol icon launchpad metaLaunchpad firstPool.createdAt graduatedPool graduatedAt bondingCurve
-//          mcap usdPrice liquidity holderCount fees dev twitter website telegram dexPaidAt organicScore stats*.{buyVolume,
-//          sellVolume,numBuys,numSells,numTraders,priceChange} audit.{topHoldersPercentage,devBalancePercentage,sniperPct,
-//          insiderPct,bundlerStats.holdingPct,botHoldersPercentage,devMints,devMigrations,mintAuthorityDisabled,
-//          freezeAuthorityDisabled,isSus}
-//   dzz stream (assets/dzzstream.js, our Worker): DzzStream.onNew = every pump.fun create (+ Bonk via PumpPortal, Meteora
-//     DBC when the Worker has a Helius key) ~0.3 s after the chain, before Jupiter lists it (Jupiter takes ~3-6 s); merged by
-//     mint. DzzStream.watch(mint) only while the pointer rests on a pump.fun card: its trades move MC / bonding at once.
-//   A new pump.fun coin's picture: its metadata JSON (the create's uri) until Jupiter has the icon.
-// Everything stops while the section or the tab is hidden. No fee / tip / slippage settings here: quick buy uses the trade
-// engine's own lowest landing tip and the Live screen's buy slippage (20 %).
-// Settings: localStorage 'dzz-trenches'. API: window.DzzTrenches { stats(), tokens(), refresh() }.
+//          -> {recent:{assets:[30]}, aboutToGraduate:{assets:[30]}, graduated:{assets:[30]}}. Filters (jup.ag's schema, sent
+//          server-side so the 30 coins already pass): launchpads[], min/maxMcap, min/maxVolume<tf>, min/maxHolderCount,
+//          min/maxTokenAge (minutes), min/maxBondingCurve, min/maxTopHoldersPercentage, min/maxDevBalancePct, min/maxFees (SOL),
+//          searchInclude/searchExclude (<= 5 words), hasSocials, onlyDexPaid. Everything else is filtered here.
+//          Polled: New every 1.5 s, all three every 4.5 s (gzip ~11 KB / ~29 KB), only while Trenches is on screen.
+//     GET  https://datapi.jup.ag/v1/assets/search?query=<mint,...>   full rows (stats5m/1h/6h/24h, audit, holders, bonding,
+//          graduatedPool) for up to 60 mints: the cards on screen every 2.5 s, then coins not yet seen in full.
+//     GET  https://datapi.jup.ag/v2/assets/{toptrending|toptraded|toporganicscore}/{5m|1h|6h|24h}?limit=100[&launchpads=]   Trending
+//     GET  https://datapi.jup.ag/v2/charts/<mint>?interval=1_HOUR&candles=1000&type=mcap&quote=usd   ATH market cap (Trending rows)
+//   dzz stream (assets/dzzstream.js): new pump.fun coins before Jupiter lists them, when the stream is on (paused 2026-12-22:
+//     Trenches runs on Jupiter alone then, and the status reads "Jupiter").
+// No fee / tip / slippage settings anywhere: quick buy uses the trade engine's lowest landing tip and the Live screen's 20 % buy slippage.
+// Settings: localStorage 'dzz-trenches' (v2), hidden coins / devs / keywords: 'dzz-trenches-hidden'.
+// API: window.DzzTrenches { stats(), tokens(), refresh(), open(mint), ingest(assets), hidden(), isHidden(t) }
 ;(() => {
   if (window.DzzTrenches) return
-  const API = 'https://datapi.jup.ag', KEY = 'dzz-trenches', CAP = 60, SOL_MINT = 'So11111111111111111111111111111111111111112'
-  const COLS = [['new', 'New'], ['final', 'Final stretch'], ['grad', 'Graduated']]
+  const API = 'https://datapi.jup.ag', KEY = 'dzz-trenches', HKEY = 'dzz-trenches-hidden', CAP = 60
+  const COLS = [['new', 'New Pairs'], ['final', 'Final Stretch'], ['grad', 'Migrated']]
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const num = (v) => (v === '' || v == null || !isFinite(+v) ? null : +v)
   const now = () => Date.now()
   const solUsd = () => window.dzzSolUsd || 0
 
+  // ---------------------------------------------------------------- the owner's Axiom settings (solV2Settings.pulseFilters, read 2026-12-22)
+  const AXIOM = {
+    newPairs: { excludeKeywords: ['narra', 'WRONG', 'INSANELY', 'genny', '?', '???', 'horny', 'claimed', 'CONFIRMED', 'READ', 'THIS IS', 'locked', 'correct', 'literally', 'kenzo', 'FOLLOWED', 'BUTT', 'porn'], protocolsOff: ['APad', 'Mayhem', 'Meteora DLMM Pro'] },
+    finalStretch: { ageMaxMinutes: 120, feesMinSol: 0.5, volumeMinUsd: 10000, botUsersMin: 15, marketCapMinUsd: 5000 },
+    migrated: { ageMaxMinutes: 480, feesMinSol: 1, volumeMinUsd: 50000, botUsersMin: 25, marketCapMinUsd: 20000, protocolsOff: ['Mayhem'] },
+    display: { useCompactLayout: true, useCirclePFP: false, showHiddenPulseTokens: false },
+    // the owner's 228 hidden coins and 4 hidden devs on Axiom
+    hiddenCa: [
+      '4Dj8m9vWqu779F1KDBUttvXM8YFm7U92SDpvjBNKtEiB 2anhKq7srLuvKDi63EyAPYyK71vSGeyTrVxTJRN4fc8N 4B8CdHPZ8ng1CtMP2Jk2W8wGAwJ5nJnap1deVsz2pump 8cWGfiHyKqxgLrLtkPt2NnLkSUV2JbcLBf4RN6Fapump 8WvWwttzaLfW1nbjx6wmYL5jozWpvy95WktAg5cipump 9HFUEab7sompLDPTAaTGkryMNGbtBaFMhHMVpJEBpump',
+      'FS1pBmZKp2Qw1atC64GoLamHstECAos9ot8bGPgDpump CXiFtcydRwRXhDp6YgUkzvjUvASFdbxHNRQfMCBfpump BFpPJXpAJuGWW1Uu1DtXzeL5j9hNU4uzkt3JGWjApump CqPkGMT8hM9RqyXLT3A26Ht7C82KpX1wfGQLNe9jpump 8cF5TrfQTQb1wtQosNPkRRPhfie2xKu8fGNMJuLdpump ERNtb8Y4AQ4wLEtQEwDn1PHhBDgTPQd7dfk4LqxQpump',
+      'HwST1cGy2TjUzNvgz6dma3imLVAvPHezrFmfhTZkpump Gn2zPsgHmsUJxBxXHPvhVtBpf3jv6G674qbM4kbVpump 4Qr4AzRRscfRX2saJHUiZDhPywQgobiiss1iBSNPpump BfmzcWW4AkQBDGYX4b75iZCUDdgwCr7RshsiqcX5pump 2pkr6bQnMP8jAAqFKW7orZHA783YhWaky3hZK8EUpump 832qVw3xrf8Hei76983JCQQGRkptdczPrvnYsn6Epump',
+      '2ZpnMkbDy1TzFDPn9VjgJ6YRrAFenWw15k3QYfRJpump EjxqTb8SdHrTkLVnCwKafLAiu93LBvTwrnFpcMfqpump CAxFHhj7Hn2HsGQMHWGkgm2aJp6oFh286wMAGJf1pump 7HRm6pJuHGU9rS2WqZM2ADowX912MVZCv5EnxURCpump AoRTCdbYnA8mL5Yg39HprGihp5cRR3Vbd1MYoAB9pump 23UxWL3roRxY7Z4gh8jwcUgbGY95NvxMMZ23SXnWpump',
+      'DmNiVcg3mgQGRccEAEEmuBdhRuCiF4i9dciUWdRfLoat 9Ds8Tq9ZTU7tUV23AQ1NXTWFndvo9wKduEdq9Knqpump 4yyJuDMSaGiaXJ5vh6qY9S1DqRkteAfWgbtppy2S1YhB DqYRxLot453B12UUnGLm2zeSWsTzj2p2rFZdS482pump 62sweM3Bfv8wVNvMH2DtDL21UcrUQzK4rj72b4cwpump EWyJ5Fe9HEPfHrHCqqvWiMB3FqWRfNMBjjQKTeGwpump',
+      'EaJ5kpqzUxX89nALppUGSTPXtnCCJRx5zvdDrHAYpump BLF1etBAaQk2krvN21WthobiMX4D6eeQn8t8yJorpump DvxDmSMm8T4EC6o1XifhxEqaL2bictbKJtC9Pn7Dpump HzkgYJrvT4odHT3TvTuxgU2nsx4Tzf2wPp568wwSpump 9yzP2yMRr6CPv44fxeZjiqDDRTPv23tgjUHbUdkApump E7VTj9cFnFvtxRAkh8hjy8dnJ7DdjifmSwdc9s5zpump',
+      'CeNtkpRC9mSc3QprF2BkbGESoYQSss4GS5YrafTBpump GQMcwB6j38mqs951Ajw7wAW3hfqgYkoE6ZDHWq4tpump A5xsAQhwGeKsNTKPiyB3jYydffWxPyzyWVodSA4hpump 4htgg1WaAis8nui7d5PrHiou6YyNykzzA35yA53Vpump GvqcmShTxuUAc3PcjPUQHHuECyyN5QwkKZeVH4bnpump 6GcoiRmCwT1rRmRbwXFSrtLJhnbZaCSLn82jJZxSpump',
+      'BCwsmaeid3PaPCEEF1wx2BHjfW2rJhLpU1TwqA6npump 7smnsneWsBMPZ4PDftadFBLf62SsH921BstHiM9wpump 7gM58APybg2K1rwXAjNcgALMizTMwFVShZBDvejqpump 4hEzYbCgqxwV9LwK9KTMESzkPyHEjgruRxP5ZFxPpump 7nB6UdqaY9HihqupRc88nLjpUFos2ivATbe96pjYLAP 9Bc5ddyjexVSz3X3UoiXMU5nmWXzn6bp6vwrYqXzpump',
+      '2UrabLWFd3dwSVVt6Q8SpRqi9NSkZJxKYxNqsP15pump ASMmCFjh5aWsF5WUTUw86dU3BKxmormM69kq48scpump HpKwoqZhkj6d9rsAA7z4YLwg6cyigEnR4Vk8NxDyQrjV 9uziz9LbnwZEwtChAC614hp3LXNUk2fcGAkYjCwqpump B6WrSLSVbF5iG5CTaRLp6U8yy8b9cspUXithjda3REAL 5p67byyQ9kQWmaWLd1GZwE3sAyhTW8UdCGqkvgh6zrKZ',
+      'EamKUccsfTiDM9448CxPxVdBgSDyBKNoK6R4jBWfpump Bu285zDv4vbt7zMVvQkGiecLu1m7nog9bpZXjeyJpump EKjdkz5igA2ByqoX5HNLn8B8MThJ8SURvvgRAqzcpump 7m45zGzRCEbsq5PURCvLbq9oVCbKpLe3RVaUfXjcpump EaVgE4Rrqh15vFX4jYgGJzbs48jWNqZ3vRnhAe7jpump 8raQ5kYTCxNq9a6T4x92WQMKE6mAHnuuXpUJ5FuYpump',
+      '3r9GPXC3pMv7Aokryh28VUKD7thocWhEZjxT7eUZAxvr 3umn1nKMJHoGpK3GydHodpEb3vcma6G7vdErE8B8pump 6gFZBiQyeDTLc34dS3y3NRHxu7bkxnZ3f7R82stvpump A4jXnWk1rDRDth6HmDASi45c89n1AguTHivAQPTVpump FbUXRcAWbnyfNYT11nc4BaZxHEJ8VABiPwyfwanbpump GC1tp5YNB8nkhwCWfVLAn1i4H5Kj525hifDbd9fapump',
+      '9Dzopvz8Y9pSByD5o77MDZkPqiNwyUqsRGHSSy2Jpump 6v1kBSPzK2LCA3hzLv7WNMsgEF735nTSLBwgQ15bpump 41CecU4A4P6GDSndyzFLqAZNMxgYXFommBbSDWaipump HDpzFc2YGdLihoyhTwdV65rLBDJ1ChQF1ijLyy9Rpump 82mseLFauphc2yutbaDGgViahquJ1jGVLpyof99xpump iBJQjPGUxwPoiumBMPKRoXsoeh36L8P498z4PwFpump',
+      'GMAp6RvRSPjcDH6ztoYizS8eqzGmc7cfn1EbrVd3pump Bnxt5x6cdhm53gUizGDVtzfY8TscKBhsS6E1NXUJpump v4GK8f24ZJJa5qLoTJ4mJ5d6jsNUXHScwGaRHdfpump HrkugCbWtaZ5Kf6eb7ejRSPtfrJxBqJEwTQSHQQgpump FryQiSLqU7NfPvpQJRiYrVuvRRW66uB4FLorrKmjpump 3pGmCpDCr2B6cZFhFJFtLrcMCadMvjV4dB9UGJyNpump',
+      'UqykpkcS7GHaJzw1pXfGy5t65KjS68tZtLeWpSHpump 95NAbTyZopHGJK9TuisJZUHKAZSqRoSB3JPfqAqHpump baQxEuzMJ69RExbkCGLSrdSueWXCfp4tbi4nKZQpvoy QaHANxvNq5Tfkq1EHAQ6cUd15xw7kukBQgkJHjMpump 3K6EUFoAE8zngTFMfPavqcMFhDqYTRemoaXYAjNPpump BkHP1Y3zYjcVfMeDNNZL9Av1Lo65nwAtmVdCCY27pump',
+      '77gLMe1DMax8pgjGwQYrm5DBGYzLWtiBTMQxM9Jcpump 5fttpHy4oaTsU42px1FgYXrHdcGsxdbRCAP1DCHspump CPH8CiCAx3fBe4qDiBAX3Jkd7kYoj6jXzZ6Dxwcnpump FScg2SAUTF645h6RhtBS5icytr7jKcfq3UDhXAfspump F7XVrC1i2zhS8i2V7VP9g3q4dPDELGwN7vWpK2vpvKco 8M9fWjuU6ZzG5YPcP1pfrcy9Bu6iLq87dNZ3uAqhZzPt',
+      '94ygGubtS2jZewsuPd13Gqfj4Wi3mh8iGGDpDSYzero EDi5uZ7tYqUHJBHHTc8wvGYCAhT8oiaYLFBsjmaKdV6N 9kYthcejuf6bnhEbDczPGQrDn6SC9LvgyYR2NnouDwr5 6cSsaPiTooJhLB1vWnFeXTYtJW2xuvY743Fm4LNXuEoJ FQf6tBeSWbiUYt5nQq3mVywGRFs2a8vNR5jqmNPfLoat J5KaoFZDRNa2Z1jj2Un9WgUcpmJifhhRAZqAPJVzpump',
+      'FUFu74Q3MM1Jwo1sR2SWyv8Fycn7zUXFxirtuXPaHqKo FXbv8ApLq3d5rfpxorjhuvJZMpXT7DjbTpiPCP31Zray AMpUd9GTQa3MdGK98iBkihW6k4iZviAtmgMgzJYdeipT 7jpc4ZZpDQLiWMYFZwKupUBRp8RXcedco5yry2F2FH18 EzZGEoewT3Wm2haLKD2gqAxnKMSdzd5kbCLjxzkDmMDX GtFVAV3oeaq6vMz815e63Mi8YX79ZBkspBcwG8jDnrdm',
+      'HDC6QWphg9exEU37UxaggQkCAKeRCs1zABpNNDatbeta DQerAJZdVxBWVkL8Ec6Jg1RLe8PwaGHqq47doFkcXRj 7GafYFE6EPKACMAajtfAt4PsezneFTkcTDe1rfc3aLbS GmEJGqyEjiYaafWsNaP2ZxZbzoKtbaTKHmTgNmapFbkU 5qJ7BGJWjoYm9xrrGjEETaVrYxWpaPq1VprmMYnK65Hy 7vYynd1NmHsuLW815giLfy6t2NjAo6J8916jJzkDEujg',
+      '7N7fK9wpN4AxRkHsJoBz58koR8KvibhU7SBBN998qq42 FGCBBYjSWufk5JFTShqT1shi5eFjAWwBBgvuMZErFZza 7m9DSrycLWzR8r2DDdwUaT14ehYToeZ1kuRfdt6MPteH 7hK74mohrBRGpnMF3AYDZnHi3956HKbP2h91TZ9xYoU4 B5aqaiWPaFyQWMg3p3mB6aAfakEW2RMD42VyXFi1ppXp 3KsnkPNfXzn4gRaxnnEqtx7CferLThRNnuhRrG4Gpump',
+      '1Sye55UsBM8r8XphB1xfT4wwHRBxkRJpXv14oD7pump GcQCyvEJBVjjVsLHtkudhMksXWfX6ZD5bJxp214opump 2pcwUDVNcL3P1WHRPxj9P7RkW9WYyr2ooBNCKgJ2pump 6ejcswpnVFPGVnupLFxLLCSWYgKRHBr8xAZSAAW6pump 91P1bLfpAhLVtZF4kuwGgKM3qiUZNMCNkZpVPKMcpump 5C4KKKoqkaaxwsWcBTW3G2zrStqzrVwoztgySTmLpump',
+      '4NgxkTkpWMa6rztKpdRLGNsRBbNyxx12kn97MvPwpump G4wWqsmXAaadNr1WaQrbjCxhnfmix8ngFTTHg6NEak7E GT8rZKrYFvF5W4uYqRbP8uHPT9FYvHUQ7rRPqKNzpump CaBd78sLYRrWTi2roPburWBkWJwdVRimqvMERYX9pump 5pYhdpmkHPFZh8NqMS18zavQVM88A5jiPvY2Yjeapump AYqrdNmsp2o3EDp37ut9aRdkTx9K8ikvEq4BxDqTpump',
+      '7mKix4jHkpq4UN1m7bgJKTS2mdnt9pgTCdkQYGVCY1qQ HMo5Fi1bxtGRo2G1wq5ZP1ZJyBTLxBPnv8GdoEqEpump 5mVaTUuH8JbeHJgtYWV4Cx4iUzzhMW58cQoomthrpump FyGDTJSS1U6F3kgiAxZZAppF1XyzoByg4gTPMcADpump HtQ9pqXYDArs83BP4pkTuPp9q6oaUzn2dPvhVzXQpump 2kv8MjwgrjgCYYnY8XRYqvCwog1odwvY1qcya943pump',
+      '2kAjj49K2bWnzDfZ8LQ7XrmFRWdovJyi8nC6NVV1pump 8svfExWi5beeCMEw7qJcyESWjGnstBtacJ4NjECzpump huHhXbnaDe8fq5YCoGjbr6DMnimx8KFpmKy2Q1RA8QJ 8iu7yisu8jM2DHbnqWBgGvC3MP8XvWNgChTkaUCTpump Br4QcT2XfmacEEvdxVE1CupJyU868HjPE7qfw7fDpump E34jN7HCA9HMxicogDF2pp46TxKJHRZqPDtZYJfyuzV1',
+      '12QViARZuCwnvpKxMf7LnWrHVrnwHoKNV8KJhH6wpump DkFDnFWQotBeCi5nGqg4S8D2xpYYCEY1hAJTXN4kpump 2U43DjrKviNnAthu3KtqMwqSPbi3w37usk6YSMPUhhYr AYRZEmGgDH9xzu9uHyVX8qi5zSzTYmpaBkQnZ97spump EyLykxEJvnBZBgHHDLF4Mqx9AaZcEwWSSBdGvuVspump 9f8hKnnu4aJ3bfaX9ecaga1ozS23xRqbCxVmY18dpump',
+      'Dkbos6U52J1Qoy2qi6hH5eaZ7HRMmmxuyMupNufApump EFUXB51cysVms5T4Qc8h8xGJL8CVGLKv3UHgDSLsguYU CN8tC8gLJeDR7npEh9RUx5oKZBw49rRVn51Sq2qApump 5DWneVX4nvMG1fLEfaXrdkbBZi4iRW8zi4onTpM9pump 7xJyitSgMkx9uM9Wxsc5bukhXaeRah7W4LwkL3nWkbH5 A6E6mZsjUaSMRfcwrvRAwVoyMB8oqo9qm2BUDmEA5P4W',
+      'PuT46cMoJyZVhmHE1R3bgrb5qNsN6X4Evg4AmQvzero CEEB4eAQod7Vj8V5WZczJX93r1DtgpYCahb651e4pump 5mvmiqDTDRu6UEyo3ux8MMsYZyd4SD77UiEJ4BHApump B66mwvBbt3SSvPGN5GZE8vYX4RxB6LHdW1znJUDfBGj9 39ERPhg3bdBDuAR8xAFv8Xed6KhksqXedXjjHaquzxnW 8mmg5nj8ertrGmTWLFiWZxS5aLUJFTrE4jYTaZoafart',
+      '8c62WBM3tiPLAHA5opCoFwFiFMvrEvoEDwAzqqhLTHiC B43vdHnvtyB4b1jhBwFTAwCvG9apTM8QZtcwEufpump 5baTSAMVEeoLYGtXwJdTDTR9UFQSptUwQU6mzhXcpump 6tVpgXm3HdkSEKeSV5WbZMody75DtUfUqefoF77Npump 6Kv1B8RoZ68dfRcJAeCFfx5EaEqnzVLGQJ2VpjJwpump 6Bz1K67hhZopPghj7oZTxMkWFR3ELzS3uouh73z6pump',
+      'AUf3HkHfE4wvu5j3HxTbXEAp1ys9o4oD3N9szZmYpump BpAtibYRbP89qSKj1ChzXruWeMqwMoo7AwqHMqeRFUQy 6MYNQANFzhWaBkTtLQiueWNmjwL4idZoEhMbiWwFpump 7hGMcQBks4GxayfNbQq3YTV7s13bsmAq9qbU5sDapump 4vT3e1wB8QVfs3epV79AfKhBvLok21yaT9rLVK3Qpump AtRy3tjEW5AQdu1nAShFKJMmMZsQb81ZwW9eutVSpump',
+      'GuaF9zGJxDPC9GeyJVg13E2ACuRuyoyZnQHKnzv8uUnd 21CGyqhaXbMdkjMcneHsmQt6ys8pP37ZzKub1qMtpump H232cTCSg3LyuD2Ghs8GTyXBEcMoJ2mYScQGZW8rKoxn 28VoCrUHLS21ELWhLKqrD6Mc8KvCEFGutUDcXN3xpump 43hzEaxAyfaYg6TrhEphYiRGxtqtAC6i9vvWfiFypump EbWijc1Z1voTc3hXSMNK3kk7o2csSwWdqw9zSxNYpump',
+      '3MUg38AY8Fc3piwH1u8zUy6C2J4F6J8CfoGbRryfpump c2ckeQsrPBJzuHaWg4snmEm8C773pTzvc6UQ4Dvpump HQb4xp2KnLaZLgtm6Lr4jt8FJ4kQwAtYrptb2X2ipump 2jez1bht7PAnzmoMdX36hY5VsYs2NtCdayo7Gugbpump 5JM8Dcp7Z8dqhv5aHdrghJmZETyASzWioNRSefhkZTFS FN2CShsSWF6UHiHtru8DKoA4aeNWK3GGYSaZCvSWvwDi',
+      '28U2zj9fCtF1k61iRJrKPPPpyjikrBibJ83APNqepump 5TdcFD99EEKUg2j9XyqxUZpn4bwznteRWVaTraA5pump FfAC7sJaBMpQmGxQa6ziuCDGPdVbie9biqGi1phcrSAq 9aLC1p2fLXjRP9ss5qEuAa5Mcx85LGSiNHTNy4pPXUKy 4PaBpgiDEyfU9BnMVfuk9HNSd9bCdGnm4LdF22cTpump 2aBtjzYf7kbyjSgbaK6XZwQwJhsUDRaVWKNZLM1WakH5',
+      'H6MAPZvqZeAAa8prjsJyfvuL8ncqowocYdCe5UYpnERb B7zZWaYGKRvkvFrEZR4tawfKQo5FHpbgLtzFei13KhZP DDMNY6WYDQGH5BM5yKb3p6vHx1cKwaVigAS6BXYCS6Z3 65uM2TRhJCJmFfKwY7mUPGGgpohRoPbvxZK3ZZBbrPi5 4JkrvS6heDQvXMQE43NSEoquVimHaf2QQdfrUHPtFMNp Ewv6bxyUveR2UaaM2ZxuL3iZC6atqX457Uv1HuCYpump',
+      'ApX3iYSW6LvNRfmjii9EWQehMHUK7DdHZJNdUYKypump 6eqwP75VSQBphDD61H6gPu9afTcaUSQywTWq9Pgppump 2ZTZkvMdBD6mLNRcbGXsJ97egLmX9tPWRLYsWxYzpump 4MW94JGCYauUXX7PmrQUTBsAKK8L3gWEHsrPmsUfpump Hpphh88aDbcXPcwM54heKcEhYqomJjse2AAh8S1npump EiM3h4mnZR9xuWysArnUSJoR577gWNxDfY2QLFTYpump',
+      '59ZDQGCSnABkmSHx5WZNQ2hR1NfK5q8nFYxxMwgcpump 8Tb6GxQByqYfq9R4rh2F5hYPVkNtrsDERMmWXBtFpump 4Af7NdNnJpb5zV872gJUiEx1wMYZk93fh5nFCymFpump 7W1deGGVW6H6sPYXdCDwUYHsFs5c1qnLMs49Z1B3kEbS C1CATjnXhzrbL3iJ9AmBhBcMogSdEFfoSTcb8a2Mpump BRQwnidVGUhwxVcd8iyWe45hRfF95iKBumsLk1hLpump',
+      'AVkKB8uX67k1UMHjx9MbmfcY65dGKWLYPxkUb6AXPDRx hW4D49PnPukMcpU26pKAU9Xm4SZshneC7WvN3fRpump Di9nv6edxX1hPfE9vuaHBVRvhJWyhn1d4ao6vNXHrU31 2zarg9Btxf2fzYkvZwnLCs6zm5tatmrYbQrijnEbpump HYgV18ZKQVCwkgPUWtX3qmikq8uSZvVgzciXcADKpump yGBgxLUUDyaLB2yHmLQZV2H72bRtNK7b6SQjc7zpump',
+      'EPLiVMvMQ47dwEZBxoMVqfSVEdf5HrzzcFACSJBJBBBB AevQraDZtzR9LWxZcmJMiKGqHHWW9JMbfy4ihqpNpump HScgBMFKFLQnN3LkU4mBmDTfrSiwzRzGT3ZM5a3apump BBMpZ9mse6hiG2SyWVBSgZFwNqRQSoZ8PaarMzvZpump GdYt524L1XmzqKo8eMgZrFvCxNeSBpengCRRcVGrwM5o HHrZEXcGnhepEtSE43RQXNK6u1W4rAWHy6RMqcwuyAvi',
+      '8iw7ZB8ykVfQKbbBzWS18TGdNFbu9JCL14yQgMvSBAGS 3o5hWZeZ9qgZyHPvD8mxCknTnakbaFYukMTcoD5H3Kbk nHx2gkYXwGW7gkKQyRqButjdJk3gWd41BovR9rWpump 6WLvAcdtSW2yixsJ96tWB3DGHbgQXL2zHrVMFZsmpump 9X3DR7dsDtXPLNKbEe7w5iebYQsyYsGGJaFNUWnhpump 6dULNa8LGuqRSbK4A3Vjn97ei47hTrM67nKb5UrMhkHS',
+      '2TsLpVnFWAWnPt9XkoqqFomS6CSFPrsj3oXeeRdfpump HeSRqgFdkU7fejEDQZWkPnT1unyvKqy2iDuQa6gBpump GyNu9snmc8t91iUSxXqgstnUXHpd6vjkAwNZnfu9onhG RC4Ji9VCWrPASFwFv9kHZcKPZENKrj4hg6JVEGwpump 9kNq1ruHeor6pY92AjcoC5RJxozSMvnuBfMX59GQpump HxTGBE2kV2K59GCCFuma9n7geFRYG2YyL4jvu941pump',
+    ].join(' '),
+    hiddenDev: '6wGEJf7nGPRgUqKoxgfKx6q443MoGmGKSu5Kw4F3UD9x E1hu6KhT4CERj2b5tpWcF5jZxFhWHR5FUdKqYjDLaxjW 6UwXahSnShqtvaug1reDc7AoW8d2ck276cgV5qNUfYYY E82PSUDW1PBJk4kRjUX4H2jStoGoivY8Jpa4ht4rKBBj',
+  }
+  // Axiom protocol names -> Jupiter launchpad keys (the rest are DEX pools Jupiter's launchpad lists never hold, or pads Jupiter doesn't list)
+  const AX_PAD = { Mayhem: 'pump.fun-mayhem', 'Pump V1': 'pump.fun', Bonk: 'letsbonk.fun', 'Meteora DBC': 'met-dbc', Bags: 'bags.fun', Believe: 'Believe', 'Jupiter Studio': 'jup-studio', Moonshot: 'moonshot', Boop: 'boop', LaunchLab: 'raydium-launchlab' }
+
   // ---------------------------------------------------------------- launchpads (Jupiter's keys)
   const PADS = [
-    ['pump.fun', 'pump.fun', '#58d68d'], ['met-dbc', 'Meteora DBC', '#f2753a'], ['letsbonk.fun', 'Bonk', '#f6a53c'],
-    ['raydium-launchlab', 'LaunchLab', '#8a7dff'], ['bags.fun', 'Bags', '#35d07f'], ['Believe', 'Believe', '#e8e8e8'],
-    ['jup-studio', 'Jup Studio', '#c7f284'], ['moonshot', 'Moonshot', '#dfff70'], ['boop', 'Boop', '#63b6ff'],
-    ['pump.fun-mayhem', 'Mayhem', '#ff6b6b'], ['stonkfun', 'StonkFun', '#6fd3ff'], ['heaven', 'Heaven', '#f5e6a8'],
+    ['pump.fun', 'Pump', '#58d68d'], ['pump.fun-mayhem', 'Mayhem', '#ff6b6b'], ['met-dbc', 'Meteora DBC', '#f2753a'], ['letsbonk.fun', 'Bonk', '#f6a53c'],
+    ['raydium-launchlab', 'LaunchLab', '#8a7dff'], ['bags.fun', 'Bags', '#35d07f'], ['Believe', 'Believe', '#e8e8e8'], ['jup-studio', 'Jup Studio', '#c7f284'],
+    ['moonshot', 'Moonshot', '#dfff70'], ['boop', 'Boop', '#63b6ff'], ['stonkfun', 'StonkFun', '#6fd3ff'], ['heaven', 'Heaven', '#f5e6a8'],
     ['dubdub', 'Anoncoin', '#b0b0b0'], ['time.fun', 'time.fun', '#ff9ad5'], ['cook.meme', 'cook.meme', '#ffb36b'],
   ]
   const PADMAP = new Map(PADS.map((p) => [p[0], p]))
@@ -55,40 +97,69 @@
   const STREAM_PAD = { pump: 'pump.fun', 'meteora-dbc': 'met-dbc', bonk: 'letsbonk.fun', launchlab: 'raydium-launchlab', raydium: 'raydium-launchlab' }
 
   // ---------------------------------------------------------------- settings
-  const DEF_F = () => ({ pads: [], kw: '', ex: '', mc: ['', ''], vol: ['', ''], hold: ['', ''], age: ['', ''], bc: ['', ''], top10: ['', ''], dev: ['', ''], snip: ['', ''], soc: { x: false, web: false, tg: false }, dexPaid: false, priced: false })
-  const DEF_COL = { new: DEF_F, final: () => ({ ...DEF_F(), hold: ['10', ''], age: ['', '720'], priced: true }), grad: () => ({ ...DEF_F(), priced: true }) }
-  const DEF = () => ({ amt: 0.5, wal: '', rows: 'normal', layout: 'cols', one: 'new', tab: 'pulse', finalAt: 70, sound: false, flash: false,
-    show: { mc: true, vol: true, fees: true, hold: true, tx: true, audit: true, soc: true, dev: true },
-    f: { new: DEF_COL.new(), final: DEF_COL.final(), grad: DEF_COL.grad() }, sort: { new: 'age', final: 'bc', grad: 'grad' },
+  const RANGES = ['mc', 'vol', 'hold', 'age', 'bc', 'top10', 'dev', 'snip', 'fees', 'traders']
+  const DEF_F = () => ({ pads: [], padsOff: [], kw: '', ex: '', ...Object.fromEntries(RANGES.map((k) => [k, ['', '']])), soc: { x: false, web: false, tg: false }, dexPaid: false, priced: false })
+  const padsOffOf = (l) => [...new Set((l || []).map((p) => AX_PAD[p]).filter(Boolean))]
+  const AXF = {
+    new: () => ({ ...DEF_F(), ex: AXIOM.newPairs.excludeKeywords.join(', '), padsOff: padsOffOf(AXIOM.newPairs.protocolsOff) }),
+    final: () => { const a = AXIOM.finalStretch; return { ...DEF_F(), age: ['', String(a.ageMaxMinutes)], fees: [String(a.feesMinSol), ''], vol: [String(a.volumeMinUsd / 1000), ''], traders: [String(a.botUsersMin), ''], mc: [String(a.marketCapMinUsd / 1000), ''], priced: true } },
+    grad: () => { const a = AXIOM.migrated; return { ...DEF_F(), age: ['', String(a.ageMaxMinutes)], fees: [String(a.feesMinSol), ''], vol: [String(a.volumeMinUsd / 1000), ''], traders: [String(a.botUsersMin), ''], mc: [String(a.marketCapMinUsd / 1000), ''], padsOff: padsOffOf(a.protocolsOff), priced: true } },
+  }
+  const SHOWS = [['mc', 'Market cap'], ['vol', 'Volume'], ['fees', 'Fees paid'], ['tx', 'Transactions'], ['hold', 'Holders'], ['traders', 'Traders'], ['soc', 'Socials'], ['devc', 'Dev creations'], ['devm', 'Dev migrations'], ['top10', 'Top 10 holders'], ['dev', 'Dev holding'], ['snip', 'Snipers'], ['ins', 'Insiders'], ['bund', 'Bundlers'], ['dex', 'Dex paid']]
+  const DEF_COLS = () => ({ new: { q: '', p: 0, amts: [0.25, 0.5, 1], hid: false }, final: { q: '', p: 0, amts: [0.25, 0.5, 1], hid: false }, grad: { q: '', p: 0, amts: [0.25, 0.5, 1], hid: false } })
+  const DEF = () => ({ v: 2, wal: '', layout: 'cols', one: 'new', tab: 'pulse', compact: AXIOM.display.useCompactLayout, circle: AXIOM.display.useCirclePFP, showHidden: AXIOM.display.showHiddenPulseTokens, sound: false, flash: false,
+    show: Object.fromEntries(SHOWS.map(([k]) => [k, true])), col: DEF_COLS(), finalAt: 70,
+    f: { new: AXF.new(), final: AXF.final(), grad: AXF.grad() }, sort: { new: 'age', final: 'bc', grad: 'grad' }, amt: 0.5,
     trend: { tf: '1h', cat: 'toptrending', pad: '', sort: {} } })
-  const S = (() => { const d = DEF(); try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return { ...d, ...s, show: { ...d.show, ...s.show }, f: { new: { ...d.f.new, ...s.f?.new }, final: { ...d.f.final, ...s.f?.final }, grad: { ...d.f.grad, ...s.f?.grad } }, sort: { ...d.sort, ...s.sort }, trend: { ...d.trend, ...s.trend } } } catch { return d } })()
+  const S = (() => {
+    const d = DEF()
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || '{}')
+      if (s.v !== 2) return { ...d, wal: s.wal || '', amt: s.amt || d.amt }   // v1 settings: keep the wallet, the rest starts from the Axiom preset
+      const col = DEF_COLS(); for (const k of Object.keys(col)) Object.assign(col[k], s.col?.[k] || {})
+      const f = {}; for (const [k] of COLS) f[k] = { ...DEF_F(), ...(s.f?.[k] || d.f[k]) }
+      return { ...d, ...s, show: { ...d.show, ...s.show }, col, f, sort: { ...d.sort, ...s.sort }, trend: { ...d.trend, ...s.trend } }
+    } catch { return d }
+  })()
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
+  if (S.v === 2) save()   // a v1 / first visit starts from the Axiom preset: keep it
+
+  // hidden coins / devs / keywords (like Axiom's hide, plus devs and words); the owner's Axiom lists come in on first use
+  const H = (() => {
+    let h = null; try { h = JSON.parse(localStorage.getItem(HKEY) || 'null') } catch {}
+    if (!h || !h.v) h = { v: 1, ca: AXIOM.hiddenCa.split(/\s+/).filter(Boolean), dev: AXIOM.hiddenDev.split(/\s+/).filter(Boolean), kw: [], from: 'axiom' }
+    return { ca: new Set(h.ca || []), dev: new Set(h.dev || []), kw: (h.kw || []).map(String) }
+  })()
+  const hsave = () => { try { localStorage.setItem(HKEY, JSON.stringify({ v: 1, ca: [...H.ca], dev: [...H.dev], kw: H.kw })) } catch {} }
+  try { if (!localStorage.getItem(HKEY)) hsave() } catch {}   // the owner's Axiom lists, kept from the first visit
+  const hiddenWhy = (t) => (H.ca.has(t.m) ? 'coin' : t.devAddr && H.dev.has(t.devAddr) ? 'dev' : H.kw.length && H.kw.some((w) => (t.name + ' ' + t.sym).toLowerCase().includes(w)) ? 'keyword' : '')
 
   // ---------------------------------------------------------------- formatting
   const fN = (n) => {
     const a = Math.abs(n)
     if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e11 ? 0 : a >= 1e10 ? 1 : 2) + 'B'
     if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e8 ? 0 : a >= 1e7 ? 1 : 2) + 'M'
-    if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e5 ? 0 : a >= 1e4 ? 1 : 2) + 'K'
+    if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e5 ? 0 : a >= 1e4 ? 1 : 2).replace(/\.0+$/, '') + 'K'
     return a >= 100 ? Math.round(n) + '' : a >= 1 ? n.toFixed(a >= 10 ? 1 : 2).replace(/\.0+$/, '') : a > 0 ? n.toPrecision(2) : '0'
   }
   const fU = (n) => (n == null || !isFinite(n) ? '—' : '$' + fN(n))
   const fI = (n) => (n == null || !isFinite(n) ? '—' : n >= 1e4 ? fN(n) : Math.round(n).toLocaleString('en-US'))
   const fP = (n) => (n == null || !isFinite(n) ? '' : (n >= 10 || n === 0 ? Math.round(n) : n.toFixed(1)) + '%')
-  const fS = (n) => (n == null || !isFinite(n) ? '—' : n >= 100 ? Math.round(n) + '' : n >= 1 ? n.toFixed(2) : n >= 0.01 ? n.toFixed(3) : n > 0 ? n.toPrecision(2) : '0')
+  const fS = (n) => (n == null || !isFinite(n) ? '—' : n >= 100 ? Math.round(n) + '' : n >= 1 ? n.toFixed(2).replace(/\.?0+$/, '') : n >= 0.01 ? n.toFixed(3).replace(/0+$/, '') : n > 0 ? n.toPrecision(2) : '0')
+  const fAmt = (n) => String(+(+n).toFixed(4))
   const fAge = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : s < 86400 * 60 ? Math.floor(s / 86400) + 'd' : Math.floor(s / 86400 / 30) + 'mo' }
-  const tier = (v, g, a) => (v == null ? '' : v < g ? 't-g' : v < a ? 't-a' : 't-r')
+  const red = (v, lim) => (v == null ? '' : v >= lim ? 't-r' : 't-g')   // Axiom's two-tone pills
   const short = (a) => (a ? a.slice(0, 4) + '…' + a.slice(-4) : '')
+  const xHandle = (u) => { const m = /^https?:\/\/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/?(?:\?.*)?$/.exec(u || ''); return m && !/^(i|home|search|intent)$/i.test(m[1]) ? m[1] : '' }
 
   // ---------------------------------------------------------------- the token store
-  const T = new Map()          // mint -> token
-  const dirty = new Set()      // mints whose numbers changed since the last frame
-  const stat = { streamNew: 0, jupNew: 0, delays: [], srvDelays: [], jupDelays: [], polls: 0, pollErr: 0, enrich: 0, updates: 0, start: now() }
-  function blank(m) { return { m, name: '', sym: '', icon: '', lp: '', created: 0, seen: now(), touched: now(), bc: null, grad: false, gradAt: 0, mc: null, mcSol: null, liq: null, vol: null, buys: null, sells: null, traders: null, chg: null, hold: null, top10: null, dev: null, snip: null, ins: null, bund: null, bots: null, devMints: null, devMig: null, fees: null, x: '', web: '', tg: '', dexPaid: false, devAddr: '', organic: null, quote: '', uri: '', j: null, srcS: false, srcJ: false, enrAt: 0, devTok0: 0, sus: false, pulse: false } }
+  const T = new Map(), dirty = new Set()
+  const stat = { streamNew: 0, jupNew: 0, delays: [], srvDelays: [], jupDelays: [], polls: 0, pollErr: 0, enrich: 0, updates: 0, start: now(), opens: 0 }
+  function blank(m) { return { m, name: '', sym: '', icon: '', lp: '', created: 0, seen: now(), touched: now(), bc: null, grad: false, gradAt: 0, mc: null, mcSol: null, liq: null, vol: null, buys: null, sells: null, traders: null, chg: null, hold: null, top10: null, dev: null, snip: null, ins: null, bund: null, bots: null, devMints: null, devMig: null, fees: null, x: '', web: '', tg: '', dexPaid: false, devAddr: '', organic: null, quote: '', uri: '', j: null, srcS: false, srcJ: false, full: false, enrAt: 0, devTok0: 0, sus: false, pulse: false } }
   const set = (t, k, v) => { if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) return; if (t[k] !== v) { t[k] = v; return true } }
   function fromJ(a, cat) {
     if (!a?.id) return null
-    let t = T.get(a.id), fresh = !t
+    let t = T.get(a.id); const fresh = !t
     if (!t) { t = blank(a.id); T.set(a.id, t); if (cat === 'recent') { stat.jupNew++; const c = Date.parse(a.firstPool?.createdAt || a.createdAt); if (c && now() - c < 120000) stat.jupDelays.push(now() - c) } }
     const au = a.audit || {}, st = a.stats24h || a.stats6h || a.stats1h || a.stats5m || null
     let ch = fresh
@@ -106,7 +177,8 @@
     ch = set(t, 'devMints', au.devMints) || ch; ch = set(t, 'devMig', au.devMigrations) || ch; ch = set(t, 'sus', !!au.isSus) || ch
     ch = set(t, 'fees', a.fees) || ch; ch = set(t, 'x', a.twitter || '') || ch; ch = set(t, 'web', a.website || '') || ch; ch = set(t, 'tg', a.telegram || '') || ch
     ch = set(t, 'dexPaid', !!a.dexPaidAt) || ch; ch = set(t, 'devAddr', a.dev || t.devAddr) || ch; ch = set(t, 'organic', a.organicScore) || ch
-    t.j = a; t.srcJ = true; t.touched = now(); if (cat === 'recent' || cat === 'final' || cat === 'graduated') t.pulse = true
+    t.j = { ...(t.j || {}), ...a }; t.srcJ = true; t.touched = now(); if (cat === null) t.full = true
+    if (cat === 'recent' || cat === 'final' || cat === 'graduated') t.pulse = true
     if (ch) { dirty.add(t.m); stat.updates++ }
     return t
   }
@@ -119,23 +191,21 @@
     if (fresh) { stat.streamNew++; if (x.t && !backlog) { stat.delays.push(Math.max(0, now() - x.t)); if (x.seen) stat.srvDelays.push(Math.max(0, x.seen - x.t)) } }
     t.name ||= x.name || ''; t.sym ||= x.symbol || ''; t.uri ||= x.uri || ''
     t.lp ||= STREAM_PAD[x.pool] || (/bonk/i.test(x.pool || '') ? 'letsbonk.fun' : /dbc|meteora/i.test(x.pool || '') ? 'met-dbc' : 'pump.fun')
-    t.created ||= x.t || now()
-    t.quote ||= x.quote || ''
+    t.created ||= x.t || now(); t.quote ||= x.quote || ''
     if (x.vTok && t.bc == null && /pump/.test(t.lp)) t.bc = Math.max(0, Math.min(100, (1 - (x.vTok - 279.9e12) / 793.1e12) * 100))
     if (x.mc && t.mc == null) { t.mcSol = x.mc; if (solUsd()) t.mc = x.mc * solUsd() }
     t.devAddr ||= x.creator || x.dev || ''
     if (x.devTok) { t.devTok0 = x.devTok; if (t.dev == null && x.supply) t.dev = (x.devTok / x.supply) * 100; if (t.hold == null) t.hold = 1; if (t.buys == null) t.buys = 1; if (t.sells == null) t.sells = 0; if (t.vol == null && x.devSol && solUsd()) t.vol = x.devSol * solUsd() }
     dirty.add(t.m)
-    if (fresh && /\/ipfs\/|ipfs\.io|pinata|pump\.fun/.test(t.uri) && !t.icon) metaQ.push(t.m), metaPump()   // other hosts mostly refuse CORS: Jupiter brings the picture
+    if (fresh && /\/ipfs\/|ipfs\.io|pinata|pump\.fun/.test(t.uri) && !t.icon) metaQ.push(t.m), metaPump()
     return t
   }
-  // a pump.fun coin's metadata JSON (picture + socials) for the minutes before Jupiter lists it
+  // a pump.fun coin's metadata JSON (picture + socials) for the seconds before Jupiter lists it
   const ipfs = (u) => String(u || '').replace(/^https?:\/\/(?:ipfs\.io|cloudflare-ipfs\.com|gateway\.pinata\.cloud|dweb\.link)\/ipfs\//, 'https://pump.mypinata.cloud/ipfs/')
   const metaQ = []; let metaRun = 0
   function metaPump() {
     while (metaRun < 4 && metaQ.length) {
-      const m = metaQ.shift(), t = T.get(m); if (!t || t.icon || !t.uri) continue
-      if (now() - t.created > 120000) continue
+      const m = metaQ.shift(), t = T.get(m); if (!t || t.icon || !t.uri || now() - t.created > 120000) continue
       metaRun++
       fetch(ipfs(t.uri), { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || typeof j !== 'object') return
@@ -153,27 +223,31 @@
   const kws = (s) => String(s || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean)
   const inR = (v, r, unknownOk) => { const lo = num(r?.[0]), hi = num(r?.[1]); if (lo == null && hi == null) return true; if (v == null) return lo == null && unknownOk; if (lo != null && v < lo) return false; if (hi != null && v > hi) return false; return true }
   const ageMin = (t) => (now() - (t.created || now())) / 60000
+  const K = (v) => (v != null ? v / 1000 : null)
   function pass(t, F) {
     if (F.pads?.length && !F.pads.includes(t.lp)) return false
+    if (F.padsOff?.length && F.padsOff.includes(t.lp)) return false
     const k = kws(F.kw), e = kws(F.ex), hay = (t.name + ' ' + t.sym).toLowerCase()
     if (k.length && !k.some((w) => hay.includes(w))) return false
     if (e.length && e.some((w) => hay.includes(w))) return false
     if (F.priced && t.mc == null) return false
-    if (!inR(t.mc != null ? t.mc / 1000 : null, F.mc, false) || !inR(t.vol != null ? t.vol / 1000 : null, F.vol, false) || !inR(t.hold, F.hold, false) || !inR(ageMin(t), F.age, true) || !inR(t.bc, F.bc, false)) return false
-    if (!inR(t.top10, F.top10, true) || !inR(t.dev, F.dev, true) || !inR(t.snip, F.snip, true)) return false
+    // a coin seen only in a list row (not yet in full) passes the ranges it can't answer, until its full row arrives
+    const ok = !t.full
+    if (!inR(K(t.mc), F.mc, false) || !inR(K(t.vol), F.vol, ok) || !inR(t.hold, F.hold, ok) || !inR(ageMin(t), F.age, true) || !inR(t.bc, F.bc, false)) return false
+    if (!inR(t.top10, F.top10, true) || !inR(t.dev, F.dev, true) || !inR(t.snip, F.snip, true) || !inR(t.fees, F.fees, ok) || !inR(t.traders, F.traders, ok)) return false
     if (F.soc?.x && !t.x) return false; if (F.soc?.web && !t.web) return false; if (F.soc?.tg && !t.tg) return false
     if (F.dexPaid && !t.dexPaid) return false
     return true
   }
-  // filters changed from the column's defaults (the badge on the funnel)
-  const nActive = (F, col) => { const d = (DEF_COL[col] || DEF_F)(); let n = 0; if (F.pads?.length) n++; if (F.kw) n++; if (F.ex) n++; for (const k of ['mc', 'vol', 'hold', 'age', 'bc', 'top10', 'dev', 'snip']) if ((F[k]?.[0] ?? '') !== d[k][0] || (F[k]?.[1] ?? '') !== d[k][1]) n++; if (F.soc?.x || F.soc?.web || F.soc?.tg) n++; if (F.dexPaid) n++; if (!!F.priced !== !!d.priced) n++; return n }
-  // the same filter as Jupiter request fields, so the 30 coins it sends are already the ones that pass
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const nActive = (F) => { let n = 0; if (F.pads?.length) n++; if (F.padsOff?.length) n++; if (F.kw) n++; if (F.ex) n++; for (const k of RANGES) if ((F[k]?.[0] ?? '') !== '' || (F[k]?.[1] ?? '') !== '') n++; if (F.soc?.x || F.soc?.web || F.soc?.tg) n++; if (F.dexPaid) n++; if (F.priced) n++; return n }
+  // the same filter as Jupiter request fields
   function serverF(F, tf) {
     const o = { timeframe: tf }
     const r = (k, lo, hi, mul = 1) => { const a = num(F[k]?.[0]), b = num(F[k]?.[1]); if (a != null) o[lo] = a * mul; if (b != null) o[hi] = b * mul }
     if (F.pads?.length) o.launchpads = F.pads
     r('mc', 'minMcap', 'maxMcap', 1000); r('vol', 'minVolume' + tf, 'maxVolume' + tf, 1000); r('hold', 'minHolderCount', 'maxHolderCount'); r('age', 'minTokenAge', 'maxTokenAge')
-    r('bc', 'minBondingCurve', 'maxBondingCurve'); r('top10', 'minTopHoldersPercentage', 'maxTopHoldersPercentage'); r('dev', 'minDevBalancePct', 'maxDevBalancePct')
+    r('bc', 'minBondingCurve', 'maxBondingCurve'); r('top10', 'minTopHoldersPercentage', 'maxTopHoldersPercentage'); r('dev', 'minDevBalancePct', 'maxDevBalancePct'); r('fees', 'minFees', 'maxFees')
     const k = kws(F.kw).slice(0, 5), e = kws(F.ex).slice(0, 5); if (k.length) o.searchInclude = k; if (e.length) o.searchExclude = e
     if (F.soc?.x || F.soc?.web || F.soc?.tg) o.hasSocials = true
     if (F.dexPaid) o.onlyDexPaid = true
@@ -181,15 +255,17 @@
     return o
   }
   let query = ''
-  const matchQ = (t) => { if (!query) return true; const q = query.toLowerCase(); return t.m === query || t.m.toLowerCase().includes(q) || t.sym.toLowerCase().includes(q) || t.name.toLowerCase().includes(q) }
+  const matchQ = (t, q = query) => { if (!q) return true; const s = q.toLowerCase(); return t.m === q || t.m.toLowerCase().includes(s) || t.sym.toLowerCase().includes(s) || t.name.toLowerCase().includes(s) }
   const colOf = (t) => (t.grad ? 'grad' : (t.bc ?? 0) >= (S.finalAt || 70) ? 'final' : 'new')
-  const SORTS = { age: ['Newest', (a, b) => b.created - a.created], bc: ['Bonding %', (a, b) => (b.bc ?? 0) - (a.bc ?? 0) || b.created - a.created], grad: ['Just graduated', (a, b) => (b.gradAt || b.created) - (a.gradAt || a.created)], mc: ['Market cap', (a, b) => (b.mc ?? -1) - (a.mc ?? -1)], vol: ['Volume', (a, b) => (b.vol ?? -1) - (a.vol ?? -1)], hold: ['Holders', (a, b) => (b.hold ?? -1) - (a.hold ?? -1)] }
+  const SORTS = { age: ['Newest', (a, b) => b.created - a.created], bc: ['Bonding %', (a, b) => (b.bc ?? 0) - (a.bc ?? 0) || b.created - a.created], grad: ['Just migrated', (a, b) => (b.gradAt || b.created) - (a.gradAt || a.created)], mc: ['Market cap', (a, b) => (b.mc ?? -1) - (a.mc ?? -1)], vol: ['Volume', (a, b) => (b.vol ?? -1) - (a.vol ?? -1)], hold: ['Holders', (a, b) => (b.hold ?? -1) - (a.hold ?? -1)] }
 
-  // ---------------------------------------------------------------- icons (one inline sprite)
+  // ---------------------------------------------------------------- icons (one inline sprite, shared with coinpage.js as #trxi-<name>)
   const ICONS = {
     hold: '<path d="M8.5 11a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM2.75 19.5c.6-3.2 2.9-5 5.75-5s5.15 1.8 5.75 5M15.5 4.8a3.2 3.2 0 0 1 0 6.1M17.6 14.7c1.9.6 3.2 2.3 3.6 4.8"/>',
+    user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.7-3.7 3.5-5.8 7.2-5.8s6.5 2.1 7.2 5.8"/>',
     top: '<path d="M4 19.5h16M6.5 16V11M10.5 16V7M14.5 16v-6M18.5 16V5"/>',
     dev: '<path d="M7 14.5h10v4.5a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4.5ZM7 14.5c-2.4-.3-3.6-2-3.4-3.8.2-1.9 2-3.2 3.9-2.8.4-2.3 2.3-3.9 4.5-3.9s4.1 1.6 4.5 3.9c1.9-.4 3.7.9 3.9 2.8.2 1.8-1 3.5-3.4 3.8M10 17h4"/>',
+    crown: '<path d="m3.5 8 4.3 3.6L12 5l4.2 6.6L20.5 8l-1.8 10H5.3L3.5 8Z"/>',
     snip: '<circle cx="12" cy="12" r="7.25"/><circle cx="12" cy="12" r="2.25"/><path d="M12 2.5v3.25M12 18.25v3.25M2.5 12h3.25M18.25 12h3.25"/>',
     ins: '<path d="M5 20.5V10a7 7 0 0 1 14 0v10.5l-2.35-1.6-2.3 1.6-2.35-1.6-2.35 1.6-2.3-1.6L5 20.5Z"/><circle cx="9.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="10.5" r=".9" fill="currentColor"/>',
     bund: '<path d="m12 3 8 4.2v9.6L12 21l-8-4.2V7.2L12 3Z"/><path d="m4 7.2 8 4.3 8-4.3M12 11.5V21"/>',
@@ -208,208 +284,216 @@
     back: '<path d="M14.5 6 8.5 12l6 6"/>',
     shield: '<path d="M12 3.2 5 5.8v5.4c0 4.3 2.9 7.9 7 9.6 4.1-1.7 7-5.3 7-9.6V5.8l-7-2.6Z"/><path d="m9 12 2.2 2.2L15.3 10"/>',
     chev: '<path d="m7 10 5 5 5-5"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', close: '<path d="m6.5 6.5 11 11m0-11-11 11"/>',
-    sound: '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
     flame: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-2.7 1.7-4.4 3.2-6 .8 1.3 1.6 2 2.6 2.3-.3-2.9.7-5.6 3-7.7.4 2.8 1.6 4.4 2.8 5.9 1 1.3 2.4 2.9 2.4 5.5 0 3.2-2.4 5.6-6 5.6Z"/>',
+    eyeoff: '<path d="M3.5 12s3-6 8.5-6c1.6 0 3 .5 4.2 1.2M20.5 12s-3 6-8.5 6c-1.6 0-3-.5-4.2-1.2"/><path d="M10 10a2.8 2.8 0 0 0 4 4M4 4l16 16"/>',
+    eye: '<path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.8"/>',
+    devoff: '<circle cx="10" cy="8" r="3.4"/><path d="M3.8 19.5c.6-3.4 3.2-5.4 6.2-5.4 1.2 0 2.3.3 3.2.9M15.5 15.5l5 5M20.5 15.5l-5 5"/>',
+    tag: '<path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1l8 8a1.4 1.4 0 0 1 0 2l-7.1 7.1a1.4 1.4 0 0 1-2 0l-8-8Z"/><circle cx="8" cy="8" r="1.4"/>',
+    tx: '<path d="M5 8h13l-3.5-3.5M19 16H6l3.5 3.5"/>',
+    traders: '<path d="M7 20v-5M12 20V9M17 20v-8M4.5 10 9 6l3.5 3L19 4"/>',
+    share: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/>',
+    star: '<path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.3 7.2 18.9l.9-5.4-3.9-3.8 5.4-.8L12 4Z"/>',
   }
   const ic = (n, cls = '') => `<svg class="trx-i ${cls}" viewBox="0 0 24 24"><use href="#trxi-${n}"/></svg>`
   const SOLM = '<img class="solm trx-sol" src="/assets/venues/sol.svg" alt="SOL">'
+  function sprite() {
+    if ($('trxSprite')) return
+    const sp = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sp.id = 'trxSprite'; sp.setAttribute('width', '0'); sp.setAttribute('height', '0'); sp.style.position = 'absolute'
+    sp.innerHTML = Object.entries(ICONS).map(([k, v]) => `<symbol id="trxi-${k}" viewBox="0 0 24 24">${v}</symbol>`).join(''); document.body.prepend(sp)
+  }
 
-  // ---------------------------------------------------------------- CSS
+  // ---------------------------------------------------------------- CSS (no entrance animations, no transitions: instant like Axiom)
   const CSS = `
-.view[data-view="trenches"] { padding-top: 14px; }
+.view[data-view="trenches"] { padding-top: 10px; animation: none !important; }
 html.trx-on .main { padding-bottom: 0 !important; }
-.trx { --tr-bg: #0c0c0e; --tr-b: #1c1d21; --tr-b2: #26282d; --tr-h: rgba(255,255,255,.035); --tr-g: #5fd99a; --tr-a: #f0be5e; --tr-r: #f2686a;
-  display: flex; flex-direction: column; gap: 10px; height: var(--trxh, calc(100vh - 120px)); min-height: 420px; font-variant-numeric: tabular-nums; }
 svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .trx-sol { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; margin-right: 3px; }
-.trx-top { display: flex; align-items: center; gap: 8px; min-height: 40px; flex-wrap: wrap; row-gap: 8px; }
+.trx { --tr-bg: #141418; --tr-hd: #18181c; --tr-b: #26262b; --tr-b2: #2c2c31; --tr-sep: #1c1c20; --tr-h: #19191e; --tr-pk: #ec397a; --tr-g: #2fd189; --tr-r: #f2546a; --tr-a: #f0be5e; --tr-bl: #5aa9ff;
+  display: flex; flex-direction: column; gap: 8px; height: var(--trxh, calc(100vh - 110px)); min-height: 420px; font-variant-numeric: tabular-nums; }
+.trx *, .trx-pop *, .trx-toast * { transition: none !important; animation: none; }
+.trx-top { display: flex; align-items: center; gap: 8px; min-height: 36px; flex-wrap: wrap; row-gap: 8px; }
 @media (min-width: 1100px) { .trx-top { flex-wrap: nowrap; } .trx-top > * { flex-shrink: 0; } .trx-top > .trx-q { flex-shrink: 1; } .trx-top > .trx-sp { flex: 1 1 0; } }
-/* one column: the cards tile across the width */
-.trx-cols.t-one .trx-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); }
-.trx-cols.t-one .trx-row { border-right: 1px solid var(--tr-b); }
-.trx-tabs { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--tr-b); border-radius: 9px; background: var(--tr-bg); }
-.trx-tabs button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--t3); font: 500 13px var(--ui); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.trx-tabs button:hover { color: var(--ink); } .trx-tabs button.t-on { background: rgba(255,255,255,.08); color: var(--ink); }
-.trx-q { position: relative; display: flex; align-items: center; flex: 0 1 270px; min-width: 150px; height: 36px; border: 1px solid var(--tr-b); border-radius: 9px; background: var(--tr-bg); color: var(--t3); }
+.trx-top h2 { margin: 0 6px 0 2px; font: 600 18px/24px var(--ui); color: var(--ink); letter-spacing: -.01em; }
+.trx-tabs { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); }
+.trx-tabs button { height: 28px; padding: 0 11px; border: 0; border-radius: 6px; background: none; color: var(--t3); font: 500 13px var(--ui); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.trx-tabs button:hover { color: var(--ink); } .trx-tabs button.t-on { background: #1c1d21; color: var(--ink); }
+.trx-q { position: relative; display: flex; align-items: center; flex: 0 1 260px; min-width: 140px; height: 32px; border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); color: var(--t3); }
 .trx-q:focus-within { border-color: rgba(var(--acc-rgb), .5); }
-.trx-q svg { margin: 0 8px 0 11px; } .trx-q input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 400 13px var(--ui); }
-.trx-q input::placeholder { color: var(--t3); } .trx-q kbd { margin-right: 8px; font: 500 11px var(--mono); color: var(--t3); border: 1px solid var(--tr-b2); border-radius: 5px; padding: 0 5px; line-height: 17px; }
+.trx-q svg { margin: 0 7px 0 10px; } .trx-q input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 400 13px var(--ui); }
+.trx-q input::placeholder { color: var(--t3); } .trx-q kbd { margin-right: 7px; font: 500 11px var(--mono); color: var(--t3); border: 1px solid var(--tr-b2); border-radius: 5px; padding: 0 5px; line-height: 17px; }
 .trx-sp { flex: 1; }
 .trx-st { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--ui); color: var(--t3); padding: 0 4px; white-space: nowrap; }
-.trx-st i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); } .trx-st.t-ok i { background: var(--tr-g); box-shadow: 0 0 0 3px rgba(95,217,154,.14); } .trx-st.t-warn i { background: var(--tr-a); }
-.trx-qbuy { display: inline-flex; align-items: center; height: 36px; border: 1px solid var(--tr-b); border-radius: 9px; background: var(--tr-bg); overflow: hidden; }
-.trx-qbuy > label { display: inline-flex; align-items: center; gap: 5px; padding: 0 4px 0 10px; color: rgb(var(--acc-rgb)); font: 500 12px var(--ui); }
-.trx-qbuy input { width: 58px; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 600 13px var(--ui); text-align: right; padding: 0 4px 0 0; }
-.trx-qbuy .solm { width: 13px; height: 13px; margin: 0 10px 0 2px; }
-.trx-qbuy > button { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-left: 1px solid var(--tr-b); background: none; color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; max-width: 190px; }
-.trx-qbuy > button:hover { color: var(--ink); background: var(--tr-h); } .trx-qbuy > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trx-qbuy > button.t-none span { color: var(--tr-a); }
-.trx-ib { height: 36px; min-width: 36px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--tr-b); border-radius: 9px; background: var(--tr-bg); color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
-.trx-ib:hover { color: var(--ink); border-color: var(--tr-b2); } .trx-ib.t-on { color: var(--ink); }
-.trx-seg { display: inline-flex; border: 1px solid var(--tr-b); border-radius: 9px; background: var(--tr-bg); padding: 3px; gap: 2px; }
-.trx-seg button { height: 28px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--t3); font: 500 12.5px var(--ui); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-.trx-seg button:hover { color: var(--ink); } .trx-seg button.t-on { background: rgba(255,255,255,.08); color: var(--ink); }
-.trx-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.trx-cols.t-one { grid-template-columns: minmax(0, 1fr); }
-.trx-cols.t-one .trx-col:not(.t-sel) { display: none; }
-.trx-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--tr-b); border-radius: 11px; background: var(--tr-bg); overflow: hidden; }
-.trx-ch { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--tr-b); }
-.trx-ch h3 { margin: 0; font: 600 13.5px var(--ui); color: var(--ink); letter-spacing: 0; white-space: nowrap; }
-.trx-ch .t-n { font: 500 11.5px var(--mono); color: var(--t3); }
-.trx-ch .trx-pz { display: none; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; background: rgba(240,190,94,.12); color: var(--tr-a); font: 500 11px var(--ui); }
-.trx-col.t-paused .trx-ch .trx-pz { display: inline-flex; }
-.trx-ch .trx-sp { flex: 1; }
-.trx-ch select { height: 26px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--t3); font: 500 12px var(--ui); padding: 0 4px; cursor: pointer; outline: 0; }
-.trx-ch select:hover { color: var(--ink); border-color: var(--tr-b2); } .trx-ch select option { background: #121316; color: var(--ink); }
-.trx-fb { position: relative; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--t3); cursor: pointer; }
+.trx-st i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); } .trx-st.t-ok i { background: var(--tr-g); } .trx-st.t-warn i { background: var(--tr-a); }
+.trx-ib { height: 32px; min-width: 32px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
+.trx-ib:hover { color: var(--ink); border-color: var(--tr-b2); } .trx-ib.t-on { color: var(--ink); border-color: var(--tr-b2); background: #141518; }
+.trx-ib .t-wn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; } .trx-ib.t-none .t-wn { color: var(--tr-a); }
+.trx-ib .t-wb { color: var(--ink); font-weight: 600; }
+.trx-seg { display: inline-flex; border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); padding: 2px; gap: 2px; }
+.trx-seg button { height: 26px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--t3); font: 500 12.5px var(--ui); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.trx-seg button:hover { color: var(--ink); } .trx-seg button.t-on { background: #1c1d21; color: var(--ink); }
+.trx-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); overflow: hidden; }
+.trx-cols.t-one { grid-template-columns: minmax(0, 1fr); } .trx-cols.t-one .trx-col:not(.t-sel) { display: none; }
+.trx-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--tr-b); }
+.trx-col:first-child, .trx-cols.t-one .trx-col { border-left: 0; }
+.trx-ch { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--tr-b); min-width: 0; background: var(--tr-hd); }
+.trx-ch h3 { margin: 0 4px 0 0; font: 600 14.5px var(--ui); color: var(--ink); letter-spacing: 0; white-space: nowrap; flex: none; }
+.trx-ch .t-cs { flex: 1 1 120px; min-width: 50px; height: 26px; border: 1px solid var(--tr-b2); border-radius: 13px; background: #101014; color: var(--ink); font: 400 12px var(--ui); padding: 0 8px; outline: 0; }
+.trx-ch .t-cs::placeholder { color: #5b6064; } .trx-ch .t-cs:focus { border-color: rgba(var(--acc-rgb), .5); }
+.trx-ch .t-ca { flex: none; display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--tr-b2); border-radius: 13px; background: #101014; padding: 0 0 0 7px; color: var(--t3); }
+.trx-ch .t-ca input { width: 38px; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 600 12px var(--ui); text-align: right; padding: 0 3px 0 2px; }
+.trx-ch .t-ca .solm { width: 11px; height: 11px; margin: 0 7px 0 1px; }
+.trx-ch .t-pp { flex: none; display: inline-flex; gap: 0; }
+.trx-ch .t-pp button { height: 24px; min-width: 22px; padding: 0 4px; border: 0; border-radius: 5px; background: none; color: var(--t3); font: 600 11.5px var(--ui); cursor: pointer; }
+.trx-ch .t-pp button:hover { color: var(--ink); } .trx-ch .t-pp button.t-on { color: var(--tr-pk); }
+.trx-ch .t-pz { display: none; align-items: center; height: 18px; padding: 0 4px; border-radius: 4px; background: rgba(240,190,94,.12); color: var(--tr-a); } .trx-col.t-paused .trx-ch .t-pz { display: inline-flex; }
+.trx-ch .t-pz svg.trx-i { width: 12px; height: 12px; }
+.trx-fb { position: relative; flex: none; width: 26px; height: 26px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--t3); cursor: pointer; padding: 0; }
 .trx-fb:hover, .trx-fb.t-on { color: var(--ink); background: rgba(255,255,255,.06); }
-.trx-fb b { position: absolute; top: 2px; right: 1px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: rgb(var(--acc-rgb)); color: var(--acc-ink, #000); font: 600 9px/13px var(--ui); }
-.trx-fb b:empty { display: none; }
-.trx-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #2a2c31 transparent; }
+.trx-fb b { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--tr-r); } .trx-fb b[hidden] { display: none; }
+.trx-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #26282d transparent; }
 .trx-empty { padding: 40px 20px; text-align: center; color: var(--t3); font: 400 12.5px var(--ui); }
-.trx-row { --pc: rgb(var(--acc-rgb)); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; height: var(--rh, 86px); padding: 0 12px; border-bottom: 1px solid var(--tr-b); cursor: pointer; contain: layout paint; content-visibility: auto; contain-intrinsic-size: auto var(--rh, 86px); }
-.trx-row:hover { background: var(--tr-h); }
-.trx[data-rows="compact"] { --rh: 68px; --pic: 42px; } .trx[data-rows="normal"] { --rh: 86px; --pic: 54px; } .trx[data-rows="large"] { --rh: 104px; --pic: 66px; }
-.trx-pic { position: relative; width: calc(var(--pic, 54px) + 8px); height: calc(var(--pic, 54px) + 8px); }
-.trx-pic svg.t-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.trx-pic svg.t-ring circle { fill: none; stroke-width: 2.2; }
-.trx-pic svg.t-ring .t-tk { stroke: rgba(255,255,255,.07); } .trx-pic svg.t-ring .t-pg { stroke: var(--pc); stroke-linecap: round; transition: stroke-dashoffset .5s ease; }
-.trx-pic .t-av { position: absolute; inset: 4px; border-radius: 50%; overflow: hidden; background: #16171a; display: grid; place-items: center; font: 600 15px var(--ui); color: var(--t3); }
-.trx-pic .t-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.trx-pic .t-pad { position: absolute; right: 0; bottom: 0; width: 17px; height: 17px; border-radius: 50%; background: #0c0c0e; border: 1.5px solid #0c0c0e; overflow: hidden; display: grid; place-items: center; font: 700 8px var(--ui); color: #000; }
-.trx-pic .t-pad img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
-.trx-mid { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.trx-mid .t-ln { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.trx-mid .t-lf { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; overflow: hidden; }
-.trx-mid .t-lf.t-wr { flex-wrap: wrap; row-gap: 20px; }
-.trx-mid .t-rg { flex: none; display: flex; align-items: center; gap: 9px; white-space: nowrap; color: var(--t3); font: 500 12px/16px var(--ui); }
-.trx-mid .t-rg b { color: var(--t2); font-weight: 600; }
-.trx-mid .t-rg > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.trx-mid .t-rg .solm { width: 11px; height: 11px; margin: 0 -1px 0 0; display: inline-block; vertical-align: 0; }
-.trx-mid .t-l1 { height: 20px; } .trx-mid .t-l2 { height: 16px; } .trx-mid .t-l2 .t-lf { height: 16px; } .trx-mid .t-l3 { height: 22px; } .trx-mid .t-l3 .t-lf { height: 20px; }
-.trx-mid .t-l1 .t-lf { gap: 7px; }
-.trx-mid .t-l1 .t-sym { font: 600 14px/20px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62%; flex: none; }
-.trx-mid .t-l1 .t-nm { font: 400 12.5px/20px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.trx-mid .t-l1 .t-cp { flex: none; width: 20px; height: 20px; display: none; place-items: center; border: 0; border-radius: 5px; background: none; color: var(--t3); cursor: pointer; padding: 0; }
-.trx-row:hover .t-l1 .t-cp { display: inline-grid; } .trx-mid .t-l1 .t-cp:hover { color: var(--ink); background: rgba(255,255,255,.07); } .trx-mid .t-l1 .t-cp.t-ok { color: var(--tr-g); display: inline-grid; }
-.trx-mid .t-rg.t-mc { font: 500 12px/20px var(--ui); gap: 5px; } .trx-mid .t-rg.t-mc b { font: 600 15px/20px var(--ui); color: var(--ink); transition: color .3s; }
-.trx-mid .t-rg.t-mc b.trx-up { color: var(--tr-g); } .trx-mid .t-rg.t-mc b.trx-dn { color: var(--tr-r); }
-.trx-mid .t-l2 .t-lf { color: var(--t3); font: 500 12px/16px var(--ui); white-space: nowrap; }
-.trx-mid .t-l2 .t-age { color: var(--tr-g); font-weight: 600; } .trx-mid .t-l2 .t-age.t-old { color: var(--t2); font-weight: 500; }
-.trx-mid .t-l2 .t-soc { display: inline-flex; gap: 7px; align-items: center; } .trx-mid .t-l2 .t-soc:empty { display: none; }
-.trx-mid .t-l2 .t-soc a { color: var(--t3); display: inline-grid; place-items: center; } .trx-mid .t-l2 .t-soc a:hover { color: var(--ink); }
-.trx-mid .t-l2 .t-soc svg.trx-i { width: 13px; height: 13px; }
-.trx-mid .t-k { display: inline-flex; align-items: center; gap: 4px; } .trx-mid .t-k b { color: var(--t2); font-weight: 600; } .trx-mid .t-k svg.trx-i { width: 13px; height: 13px; }
-.trx-mid .t-k.t-devm.t-mig, .trx-mid .t-k.t-devm.t-mig b { color: rgb(var(--acc-rgb)); }
-.trx-mid .t-v b, .trx-mid .t-f b { color: var(--t2); }
-.trx-mid .t-txb { display: inline-flex; align-items: center; gap: 5px; } .trx-mid .t-txb i { position: relative; width: 30px; height: 3px; border-radius: 2px; background: rgba(242,104,106,.8); overflow: hidden; } .trx-mid .t-txb i b { position: absolute; inset: 0 auto 0 0; background: var(--tr-g); }
-.trx-mid .t-pills { gap: 4px; }
-.trx-p { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px 0 5px; border-radius: 5px; font: 600 11px/20px var(--ui); color: var(--t2); background: rgba(255,255,255,.045); white-space: nowrap; flex: none; }
-.trx-p svg.trx-i { width: 12px; height: 12px; }
-.trx-p.t-g { color: var(--tr-g); background: rgba(95,217,154,.09); } .trx-p.t-a { color: var(--tr-a); background: rgba(240,190,94,.1); } .trx-p.t-r { color: var(--tr-r); background: rgba(242,104,106,.1); }
-.trx-p.t-dex { color: rgb(var(--acc-rgb)); background: rgba(var(--acc-rgb), .1); font-size: 10.5px; letter-spacing: .3px; padding: 0 6px; }
-.trx-qb { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 22px; min-width: 50px; padding: 0 9px 0 7px; border: 0; border-radius: 11px; background: rgb(var(--acc-rgb)); color: var(--acc-ink, #000); font: 600 12px/22px var(--ui); cursor: pointer; flex: none; }
+.trx [hidden] { display: none !important; }
+/* the card (Axiom compact) */
+.trx-row { --pc: rgb(var(--acc-rgb)); --pic: 56px; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; align-items: start; height: var(--rh, 96px); padding: 9px 10px 0 10px; border-bottom: 1px solid var(--tr-sep); cursor: pointer; contain: layout paint; content-visibility: auto; contain-intrinsic-size: auto var(--rh, 96px); user-select: none; }
+.trx-row:hover { background: var(--tr-h); } .trx-list, .trx-cols, .trx-trend { background: var(--tr-bg); }
+.trx[data-compact="1"] .trx-row { --rh: 96px; --pic: 56px; } .trx[data-compact="0"] .trx-row { --rh: 116px; --pic: 70px; } .trx[data-compact="0"] .t-mid { gap: 8px; }
+.trx-row.t-hidden { opacity: .45; }
+.t-picw { display: flex; flex-direction: column; align-items: center; gap: 3px; width: calc(var(--pic) + 4px); }
+.t-pic { position: relative; width: calc(var(--pic) + 4px); height: calc(var(--pic) + 4px); }
+.t-pic svg.t-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.t-pic svg.t-ring rect, .t-pic svg.t-ring circle { fill: none; stroke-width: 2; } .t-pic svg.t-ring .t-tk { stroke: rgba(255,255,255,.08); } .t-pic svg.t-ring .t-pg { stroke: var(--pc); }
+.t-pic .t-av { position: absolute; inset: 3px; border-radius: 4px; overflow: hidden; background: #16171a; display: grid; place-items: center; font: 600 15px var(--ui); color: var(--t3); }
+.trx[data-circle="1"] .t-pic .t-av { border-radius: 50%; }
+.t-pic .t-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.t-pic .t-pad { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #141418; border: 1.5px solid #141418; overflow: hidden; display: grid; place-items: center; }
+.t-pic .t-pad img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.t-picw .t-cas { font: 500 10.5px/12px var(--ui); color: #55585e; white-space: nowrap; max-width: calc(var(--pic) + 14px); overflow: hidden; text-overflow: ellipsis; }
+.t-mid { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.t-ln { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.t-lf { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.t-lf.t-wr { flex-wrap: wrap; row-gap: 20px; }
+.t-rg { flex: none; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: #6c7175; font: 500 12px/16px var(--ui); }
+.t-l1 { height: 20px; } .t-l2 { height: 18px; } .t-l2 .t-lf { height: 18px; } .t-l3 { height: 14px; } .t-l4 { height: 22px; } .t-l4 .t-lf { height: 22px; }
+.t-l1 .t-lf { gap: 6px; }
+.t-sym { font: 600 15px/20px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%; flex: none; }
+.t-nm { font: 400 12.5px/20px var(--ui); color: #6c7175; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.t-hb { flex: none; width: 20px; height: 20px; display: none; place-items: center; border: 0; border-radius: 4px; background: none; color: #6c7175; cursor: pointer; padding: 0; }
+.trx-row:hover .t-hb { display: inline-grid; } .t-hb:hover { color: var(--ink); background: rgba(255,255,255,.08); } .t-hb.t-ok { color: var(--tr-g); display: inline-grid; }
+.t-hb svg.trx-i { width: 13px; height: 13px; }
+.t-vm { font: 500 12px/20px var(--ui); color: #6c7175; } .t-vm b { font: 600 13.5px/20px var(--ui); color: var(--ink); } .t-vm .t-mcb { color: #4ea2ff; font-size: 14.5px; } .t-vm span + span { margin-left: 6px; }
+.t-l2 .t-lf { color: #8a8f93; font: 500 12.5px/18px var(--ui); white-space: nowrap; gap: 9px; }
+.t-age { color: var(--tr-g); font-weight: 600; } .t-age.t-old { color: #8a8f93; font-weight: 500; }
+.t-soc { display: inline-flex; gap: 7px; align-items: center; } .t-soc:empty { display: none; }
+.t-soc a { color: #8a8f93; display: inline-grid; place-items: center; } .t-soc a:hover { color: var(--ink); }
+.t-soc svg.trx-i { width: 14px; height: 14px; }
+.t-k { display: inline-flex; align-items: center; gap: 3px; } .t-k b { color: #d4d7d9; font-weight: 600; } .t-k svg.trx-i { width: 13px; height: 13px; }
+.t-k.t-devm b, .t-k.t-devm { color: var(--tr-a); } .t-k.t-devm.t-mig b, .t-k.t-devm.t-mig { color: #f6c453; }
+.t-l3 { font: 500 11.5px/15px var(--ui); color: var(--tr-bl); white-space: nowrap; overflow: hidden; } .t-l3 a { color: var(--tr-bl); text-decoration: none; } .t-l3 a:hover { text-decoration: underline; }
+.t-pills { gap: 5px; }
+.trx-p { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 7px; border-radius: 11px; font: 600 12.5px/22px var(--ui); color: #8a8f93; background: #1b1b20; white-space: nowrap; flex: none; }
+.trx-p svg.trx-i { width: 13px; height: 13px; }
+.trx-p.t-g { color: var(--tr-g); } .trx-p.t-r { color: var(--tr-r); } .trx-p.t-a { color: var(--tr-a); }
+.trx-p.t-dex { color: var(--tr-g); background: rgba(47,209,137,.1); }
+.trx-qb { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 24px; min-width: 48px; padding: 0 9px 0 7px; border: 0; border-radius: 12px; background: rgb(var(--acc-rgb)); color: var(--acc-ink, #000); font: 600 12px/24px var(--ui); cursor: pointer; flex: none; }
 .trx-qb svg.trx-i { width: 12px; height: 12px; } .trx-qb:hover { filter: brightness(1.12); } .trx-qb:disabled { opacity: .55; cursor: progress; }
-.trx[data-rows="compact"] .trx-mid { gap: 4px; } .trx[data-rows="compact"] .t-pills { visibility: hidden; } .trx[data-rows="compact"] .trx-mid .t-l3 { height: 20px; } .trx[data-rows="compact"] .trx-qb { height: 20px; }
-.trx[data-rows="large"] .trx-mid { gap: 9px; }
-.trx-row.t-fl { animation: trxfl 1.4s ease-out; } @keyframes trxfl { from { background: rgba(var(--acc-rgb), .16); } to { background: transparent; } }
-.trx.no-mc .trx-mid .t-mc, .trx.no-vol .trx-mid .t-v, .trx.no-fees .trx-mid .t-f, .trx.no-hold .trx-mid .t-hold, .trx.no-tx .trx-mid .t-txb, .trx.no-soc .trx-mid .t-soc, .trx.no-dev .trx-mid .t-devm { display: none !important; } .trx.no-audit .trx-mid .t-pills { visibility: hidden; }
+.trx-row .t-tx { color: #8a8f93; } .trx-row .t-tx b { color: #d4d7d9; }
+.trx.t-no-mc .t-mcs, .trx.t-no-vol .t-vs, .trx.t-no-fees .t-fs, .trx.t-no-tx .t-tx, .trx.t-no-hold .t-hold, .trx.t-no-traders .t-trd, .trx.t-no-soc .t-soc, .trx.t-no-devc .t-devm, .trx.t-no-top10 [data-p="top"], .trx.t-no-dev [data-p="dev"], .trx.t-no-snip [data-p="snip"], .trx.t-no-ins [data-p="ins"], .trx.t-no-bund [data-p="bund"], .trx.t-no-dex [data-p="dex"] { display: none !important; }
+.trx-row.t-fl { background: rgba(var(--acc-rgb), .1); }
 /* popovers */
-.trx-pop { position: fixed; z-index: 70; min-width: 240px; max-width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; padding: 12px; border: 1px solid #26282d; border-radius: 12px; background: #111214; box-shadow: 0 24px 60px -18px rgba(0,0,0,.85); color: var(--ink); font: 400 13px var(--ui); }
-.trx-pop h4 { margin: 0 0 8px; font: 500 11.5px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); }
-.trx-pop .t-sec + .t-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid #1d1f23; }
+.trx-pop { position: fixed; z-index: 70; min-width: 240px; max-width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; padding: 12px; border: 1px solid #26282d; border-radius: 10px; background: #101113; box-shadow: 0 24px 60px -18px rgba(0,0,0,.85); color: var(--ink); font: 400 13px var(--ui); }
+.trx-pop h4 { margin: 0 0 8px; font: 500 11.5px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); display: flex; justify-content: space-between; align-items: center; }
+.trx-pop h4 small { text-transform: none; letter-spacing: 0; font: 400 11.5px var(--ui); color: var(--t3); }
+.trx-pop .t-sec + .t-sec { margin-top: 13px; padding-top: 11px; border-top: 1px solid #1d1f23; }
 .trx-pop .t-pads { display: flex; flex-wrap: wrap; gap: 5px; }
-.trx-pop .t-pads button, .trx-pop .t-chips button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 6px; border: 1px solid #24262b; border-radius: 7px; background: #0d0e10; color: var(--t2); font: 500 12px var(--ui); cursor: pointer; }
-.trx-pop .t-chips button { padding: 0 10px; }
-.trx-pop .t-pads button img { width: 16px; height: 16px; border-radius: 50%; } .trx-pop .t-pads button.t-on, .trx-pop .t-chips button.t-on { border-color: rgba(var(--acc-rgb), .55); color: var(--ink); background: rgba(var(--acc-rgb), .1); }
+.trx-pop .t-pads button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 6px; border: 1px solid #24262b; border-radius: 7px; background: #0d0e10; color: var(--t2); font: 500 12px var(--ui); cursor: pointer; }
+.trx-pop .t-pads button.t-plain { padding: 0 10px; }
+.trx-pop .t-pads button img { width: 16px; height: 16px; border-radius: 50%; }
+.trx-pop .t-pads button.t-on { border-color: rgba(47,209,137,.5); color: var(--ink); background: rgba(47,209,137,.08); }
+.trx-pop .t-pads button.t-off { border-color: rgba(242,84,106,.45); color: #9a9ea2; background: rgba(242,84,106,.06); text-decoration: line-through; }
 .trx-pop .t-kw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.trx-pop input.t-t { width: 100%; height: 32px; box-sizing: border-box; padding: 0 9px; border: 1px solid #24262b; border-radius: 7px; background: #0b0c0e; color: var(--ink); font: 400 12.5px var(--ui); outline: 0; }
-.trx-pop input.t-t:focus { border-color: rgba(var(--acc-rgb), .5); }
-.trx-pop .t-rg { display: grid; grid-template-columns: 92px 1fr 1fr; gap: 6px 6px; align-items: center; }
-.trx-pop .t-rg span { color: var(--t2); font: 500 12px var(--ui); }
+.trx-pop input.t-t, .trx-pop textarea.t-t { width: 100%; height: 32px; box-sizing: border-box; padding: 0 9px; border: 1px solid #24262b; border-radius: 7px; background: #0b0c0e; color: var(--ink); font: 400 12.5px var(--ui); outline: 0; }
+.trx-pop textarea.t-t { height: 64px; padding: 6px 9px; resize: vertical; }
+.trx-pop input.t-t:focus, .trx-pop textarea.t-t:focus { border-color: rgba(var(--acc-rgb), .5); }
+.trx-pop .t-rg { display: grid; grid-template-columns: 118px 1fr 1fr; gap: 6px; align-items: center; }
+.trx-pop .t-rg span { color: var(--t2); font: 500 12px/14px var(--ui); } .trx-pop .t-rg span small { display: block; color: var(--t3); font: 400 10.5px var(--ui); }
 .trx-pop .t-act { display: flex; gap: 8px; justify-content: space-between; margin-top: 14px; }
 .trx-pop .t-act button { height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid #26282d; background: #16171a; color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
 .trx-pop .t-act button.t-pri { background: rgb(var(--acc-rgb)); border-color: transparent; color: var(--acc-ink, #000); font-weight: 600; }
-.trx-pop .t-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
+.trx-pop .t-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
 .trx-pop .t-opt input { accent-color: rgb(var(--acc-rgb)); width: 15px; height: 15px; }
+.trx-pop .t-grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
 .trx-pop .t-wl { display: grid; gap: 2px; max-height: 300px; overflow: auto; }
 .trx-pop .t-wl button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 9px; height: 36px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--t2); font: 500 12.5px var(--ui); text-align: left; cursor: pointer; }
 .trx-pop .t-wl button:hover { background: rgba(255,255,255,.05); color: var(--ink); } .trx-pop .t-wl button.t-on { color: var(--ink); background: rgba(var(--acc-rgb), .1); }
 .trx-pop .t-wl button i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #3a3d44; } .trx-pop .t-wl button.t-on i { border: 4px solid rgb(var(--acc-rgb)); }
 .trx-pop .t-wl button em { font-style: normal; color: var(--t3); font: 400 11.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trx-pop .t-wl button small { color: var(--t3); font: 500 11.5px var(--ui); }
-.trx-pop .t-note { margin-top: 10px; color: var(--t3); font: 400 11.5px/16px var(--ui); }
-.trx-pop .t-note a { color: var(--t2); }
+.trx-pop .t-note { margin-top: 8px; color: var(--t3); font: 400 11.5px/16px var(--ui); } .trx-pop .t-note a { color: var(--t2); }
+.trx-pop .t-hl { display: grid; gap: 2px; max-height: 190px; overflow: auto; margin-top: 6px; }
+.trx-pop .t-hl div { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 4px 0 8px; border-radius: 6px; font: 400 12px var(--mono); color: var(--t2); } .trx-pop .t-hl div:hover { background: rgba(255,255,255,.04); }
+.trx-pop .t-hl div span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .trx-pop .t-hl div em { font: 500 10.5px var(--ui); font-style: normal; color: var(--t3); text-transform: uppercase; }
+.trx-pop .t-hl button, .trx-pop .t-mini { border: 1px solid #26282d; background: #16171a; color: var(--t2); border-radius: 6px; height: 24px; padding: 0 8px; font: 500 11.5px var(--ui); cursor: pointer; }
+.trx-pop .t-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 /* trending */
-.trx-trend { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--tr-b); border-radius: 11px; background: var(--tr-bg); overflow: hidden; }
+.trx-trend { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--tr-b); border-radius: 8px; background: var(--tr-bg); overflow: hidden; }
 .trx-trend[hidden], .trx-cols[hidden] { display: none; }
-.trx-th { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--tr-b); }
-.trx-th h3 { margin: 0 6px 0 0; font: 600 13.5px var(--ui); color: var(--ink); }
+.trx-th { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--tr-b); }
+.trx-th h3 { margin: 0 6px 0 0; font: 600 14px var(--ui); color: var(--ink); }
 .trx-th select { height: 30px; border: 1px solid var(--tr-b); border-radius: 8px; background: #0d0e10; color: var(--t2); font: 500 12.5px var(--ui); padding: 0 8px; outline: 0; }
-.trx-tw { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #2a2c31 transparent; }
+.trx-tw { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #26282d transparent; }
 .trx-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font: 500 12.5px var(--ui); color: var(--t2); }
-.trx-tbl th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 10px; background: #0f1012; border-bottom: 1px solid var(--tr-b); font: 500 11.5px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: var(--t3); text-align: right; white-space: nowrap; cursor: pointer; user-select: none; }
-.trx-tbl th:first-child, .trx-tbl th.t-l { text-align: left; } .trx-tbl th:hover { color: var(--ink); } .trx-tbl th.t-s { color: var(--ink); } .trx-tbl th.t-s::after { content: ' ↓'; color: rgb(var(--acc-rgb)); } .trx-tbl th.t-s.t-asc::after { content: ' ↑'; }
+.trx-tbl th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 10px; background: #0e0f11; border-bottom: 1px solid var(--tr-b); font: 500 11.5px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: var(--t3); text-align: right; white-space: nowrap; cursor: pointer; user-select: none; }
+.trx-tbl th:first-child, .trx-tbl th.t-l { text-align: left; } .trx-tbl th:hover { color: var(--ink); } .trx-tbl th.t-s { color: var(--ink); } .trx-tbl th.t-s::after { content: ' \\2193'; color: rgb(var(--acc-rgb)); } .trx-tbl th.t-s.t-asc::after { content: ' \\2191'; }
 .trx-tbl th.t-ns { cursor: default; } .trx-tbl th.t-ns:hover { color: var(--t3); }
 .trx-tbl td { height: 52px; padding: 0 10px; border-bottom: 1px solid var(--tr-b); text-align: right; white-space: nowrap; }
 .trx-tbl tr:hover td { background: var(--tr-h); cursor: pointer; }
 .trx-tbl td.t-rk { width: 28px; color: var(--t3); font: 500 11.5px var(--mono); text-align: left; }
 .trx-tbl td.t-tk { text-align: left; } .trx-tk { display: flex; align-items: center; gap: 10px; min-width: 210px; }
-.trx-tk .t-av { width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #16171a; flex: none; position: relative; display: grid; place-items: center; color: var(--t3); font: 600 12px var(--ui); }
-.trx-tk .t-av img { width: 100%; height: 100%; object-fit: cover; } .trx-tk .t-av .t-pad { position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #0c0c0e; background: #0c0c0e; overflow: hidden; } .trx-tk .t-av .t-pad img { border-radius: 50%; }
+.trx-tk .t-av { width: 34px; height: 34px; border-radius: 5px; overflow: hidden; background: #16171a; flex: none; position: relative; display: grid; place-items: center; color: var(--t3); font: 600 12px var(--ui); }
+.trx-tk .t-av img { width: 100%; height: 100%; object-fit: cover; }
 .trx-tk div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .trx-tk b { font: 600 13.5px var(--ui); color: var(--ink); } .trx-tk span { display: flex; align-items: center; gap: 7px; color: var(--t3); font: 400 12px var(--ui); max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .trx-tk span a { color: var(--t3); display: inline-grid; } .trx-tk span a:hover { color: var(--ink); }
 .trx-tbl td b { color: var(--ink); font-weight: 600; } .trx-tbl .trx-up { color: var(--tr-g); } .trx-tbl .trx-dn { color: var(--tr-r); } .trx-tbl .t-sub { display: block; font: 500 11px var(--ui); margin-top: 1px; }
-.trx-tbl .t-bs { color: var(--t3); } .trx-tbl .t-bs .trx-up, .trx-tbl .t-bs .trx-dn { font-weight: 500; }
-.trx-tbl td .trx-p { margin-left: 3px; }
+.trx-tbl .t-bs { color: var(--t3); }
+.trx-tbl td .trx-p { margin-left: 3px; height: 20px; }
 .trx-tbl td.t-qb { width: 70px; }
 /* toasts */
 .trx-toasts { position: fixed; right: 16px; bottom: 42px; z-index: 320; display: flex; flex-direction: column; gap: 8px; width: 340px; max-width: calc(100vw - 32px); pointer-events: none; }
-.trx-toast { pointer-events: auto; padding: 11px 12px; border: 1px solid #26282d; border-radius: 11px; background: #111214; box-shadow: 0 18px 44px -16px rgba(0,0,0,.8); color: var(--ink); font: 500 12.5px var(--ui); transition: opacity .2s, transform .2s; }
+.trx-toast { pointer-events: auto; padding: 11px 12px; border: 1px solid #26282d; border-radius: 10px; background: #111214; box-shadow: 0 18px 44px -16px rgba(0,0,0,.8); color: var(--ink); font: 500 12.5px var(--ui); }
 .trx-toast .t-hd { display: flex; align-items: center; gap: 8px; } .trx-toast .t-hd i { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--acc-rgb)); flex: none; }
-.trx-toast.t-ok .t-hd i { background: var(--tr-g); } .trx-toast.t-err .t-hd i { background: var(--tr-r); } .trx-toast.t-pend .t-hd i { animation: trxbl 1s ease-in-out infinite; }
-@keyframes trxbl { 50% { opacity: .3; } }
+.trx-toast.t-ok .t-hd i { background: #2fd189; } .trx-toast.t-err .t-hd i { background: #f2546a; }
 .trx-toast .t-hd span { flex: 1; min-width: 0; } .trx-toast .t-hd button { border: 0; background: none; color: var(--t3); cursor: pointer; padding: 0; width: 18px; height: 18px; display: grid; place-items: center; }
-.trx-toast .t-hd a { color: var(--t2); font: 500 11.5px var(--mono); text-decoration: none; } .trx-toast .t-hd a:hover { color: var(--ink); }
+.trx-toast .t-hd a { color: var(--t2); font: 500 11.5px var(--mono); text-decoration: none; }
+.trx-toast li svg.trx-i, .trx-toast .t-hd svg.trx-i { width: 13px; height: 13px; flex: none; }
 .trx-toast ul { list-style: none; margin: 8px 0 0; padding: 8px 0 0 15px; border-top: 1px solid #1d1f23; display: grid; gap: 4px; }
-.trx-toast li svg.trx-i { width: 13px; height: 13px; flex: none; } .trx-toast .t-hd svg.trx-i { width: 13px; height: 13px; }
-.trx-toast li { display: flex; gap: 8px; align-items: center; color: var(--t2); font: 400 12px var(--ui); } .trx-toast li b { font-weight: 500; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .trx-toast li .t-ok { color: var(--tr-g); } .trx-toast li .t-err { color: var(--tr-r); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trx-toast.t-bye { opacity: 0; transform: translateY(6px); }
-.trx-back { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px 0 7px; margin-right: 2px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.03); color: var(--t2); font: 500 12.5px var(--ui); cursor: pointer; }
-.trx-back:hover { color: var(--ink); border-color: var(--line2, #333); } .trx-back svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.trx-back[hidden] { display: none; }
-/* coin page opened from Trenches: no Launches list, no launch slots, the Live panel across the page */
-html.trx-coin .view[data-view="launch"] .lx { grid-template-columns: minmax(0, 1fr) !important; }
-html.trx-coin .view[data-view="launch"] .lx-side, html.trx-coin #qlBox { display: none !important; }
-html.trx-coin .view[data-view="launch"] #lvPanel { width: auto !important; max-width: none !important; }
-html.trx-coin .topbar .crumb { display: none !important; }
-@media (max-width: 1100px) { .trx-q { width: 200px; } .trx-st span { display: none; } }
-@media (max-width: 860px) { .trx-cols { grid-template-columns: minmax(0, 1fr); } .trx-cols .trx-col:not(.t-sel) { display: none; } .trx-q { width: 100%; max-width: none; order: 5; } }
+.trx-toast li { display: flex; gap: 8px; align-items: center; color: var(--t2); font: 400 12px var(--ui); } .trx-toast li b { font-weight: 500; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .trx-toast li .t-ok { color: #2fd189; } .trx-toast li .t-err { color: #f2546a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 860px) { .trx-cols { grid-template-columns: minmax(0, 1fr); } .trx-cols .trx-col:not(.t-sel) { display: none; } .trx-q { flex-basis: 100%; order: 5; } }
 `
 
   // ---------------------------------------------------------------- DOM
   let root = null, colsEl = null, trendEl = null, built = false
-  const C = {}   // column key -> { el, list, body, rows: Map, vis: Set, paused, io, n, fb }
+  const C = {}   // column key -> { el, list, body, rows: Map, vis: Set, paused, io, fb, cs, amt }
   function build() {
     if (built) return true
     const view = document.querySelector('.view[data-view="trenches"]'); if (!view) return false
     built = true
     const st = document.createElement('style'); st.id = 'trxCss'; st.textContent = CSS; document.head.append(st)
-    const sp = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sp.setAttribute('width', '0'); sp.setAttribute('height', '0'); sp.style.position = 'absolute'
-    sp.innerHTML = Object.entries(ICONS).map(([k, v]) => `<symbol id="trxi-${k}" viewBox="0 0 24 24">${v}</symbol>`).join(''); document.body.prepend(sp)
+    sprite()
     view.innerHTML = `<div class="trx" id="trx">
       <div class="trx-top">
+        <h2>Pulse</h2>
         <div class="trx-tabs" id="trxTabs"><button type="button" data-tab="pulse">${ic('cols')}Pulse</button><button type="button" data-tab="trending">${ic('flame')}Trending</button></div>
-        <label class="trx-q">${ic('search')}<input id="trxQ" placeholder="Search name, ticker or paste a CA" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
+        <label class="trx-q">${ic('search')}<input id="trxQ" placeholder="Search by name, ticker or CA" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
         <div class="trx-seg" id="trxOne" hidden>${COLS.map(([k, l]) => `<button type="button" data-one="${k}">${l}</button>`).join('')}</div>
         <div class="trx-sp"></div>
         <span class="trx-st" id="trxSt" title="Live feed"><i></i><span>Connecting</span></span>
-        <div class="trx-qbuy" title="Quick buy: the bolt on every coin buys this much at once"><label for="trxAmt" title="Quick buy amount (SOL)">${ic('bolt')}</label><input id="trxAmt" inputmode="decimal" autocomplete="off" spellcheck="false">${SOLM.replace('trx-sol', '')}<button type="button" id="trxWal">${ic('wallet')}<span>Pick wallet</span>${ic('chev')}</button></div>
-        <button type="button" class="trx-ib" id="trxDisp" title="Display options">${ic('sliders')}Display</button>
+        <button type="button" class="trx-ib" id="trxDisp" title="Display">${ic('list')}Display</button>
+        <button type="button" class="trx-ib" id="trxHid" title="Show hidden coins">${ic('eyeoff')}</button>
+        <button type="button" class="trx-ib" id="trxWal" title="Quick-buy wallets">${ic('wallet')}<span class="t-wn">Pick wallet</span><span class="t-wb" id="trxWalBal"></span>${ic('chev')}</button>
         <div class="trx-seg" id="trxLay" title="Layout"><button type="button" data-lay="cols" title="Three columns">${ic('cols')}</button><button type="button" data-lay="one" title="One column">${ic('list')}</button></div>
       </div>
-      <div class="trx-cols" id="trxCols">${COLS.map(([k, l]) => `<section class="trx-col" data-col="${k}"><header class="trx-ch"><h3>${l}</h3><span class="t-n" data-n>0</span><span class="trx-pz">${ic('pause')}Paused</span><span class="trx-sp"></span><select data-sort title="Sort">${Object.entries(SORTS).filter(([s]) => s !== 'grad' || k === 'grad').map(([s, [lab]]) => `<option value="${s}">${lab}</option>`).join('')}</select><button type="button" class="trx-fb" data-filter="${k}" title="Filters">${ic('filter')}<b></b></button></header><div class="trx-list"><div class="trx-body"></div><div class="trx-empty" hidden>Waiting for coins…</div></div></section>`).join('')}</div>
+      <div class="trx-cols" id="trxCols">${COLS.map(([k, l]) => `<section class="trx-col" data-col="${k}"><header class="trx-ch"><h3>${l}</h3><span class="t-pz" title="Paused while the pointer is on the list">${ic('pause')}</span><input class="t-cs" placeholder="Search by ticker or name" spellcheck="false" autocomplete="off"><label class="t-ca" title="Quick-buy amount (SOL) for this column">${ic('bolt')}<input inputmode="decimal" autocomplete="off" spellcheck="false">${SOLM.replace('trx-sol', '')}</label><span class="t-pp">${[0, 1, 2].map((i) => `<button type="button" data-p="${i}" title="Amount preset ${i + 1}">P${i + 1}</button>`).join('')}</span><button type="button" class="trx-fb" data-hid="${k}" title="Show hidden coins in this column">${ic('eyeoff')}</button><button type="button" class="trx-fb" data-filter="${k}" title="Filters">${ic('filter')}<b hidden></b></button></header><div class="trx-list"><div class="trx-body"></div><div class="trx-empty" hidden>Waiting for coins…</div></div></section>`).join('')}</div>
       <div class="trx-trend" id="trxTrend" hidden>
         <div class="trx-th"><h3>Trending</h3><div class="trx-seg" id="trxCat"><button type="button" data-cat="toptrending">Trending</button><button type="button" data-cat="toptraded">Top volume</button><button type="button" data-cat="toporganicscore">Organic</button></div>
           <div class="trx-seg" id="trxTf">${['5m', '1h', '6h', '24h'].map((x) => `<button type="button" data-tf="${x}">${x}</button>`).join('')}</div>
@@ -420,36 +504,51 @@ html.trx-coin .topbar .crumb { display: none !important; }
     root = $('trx'); colsEl = $('trxCols'); trendEl = $('trxTrend')
     for (const [k] of COLS) {
       const el = colsEl.querySelector(`[data-col="${k}"]`), list = el.querySelector('.trx-list')
-      const c = C[k] = { k, el, list, body: el.querySelector('.trx-body'), empty: el.querySelector('.trx-empty'), rows: new Map(), vis: new Set(), paused: false, n: el.querySelector('[data-n]'), fb: el.querySelector('.trx-fb b'), total: 0 }
+      const c = C[k] = { k, el, list, body: el.querySelector('.trx-body'), empty: el.querySelector('.trx-empty'), rows: new Map(), vis: new Set(), paused: false, fb: el.querySelector('[data-filter] b'), cs: el.querySelector('.t-cs'), amt: el.querySelector('.t-ca input'), total: 0, scroll: 0 }
       c.io = new IntersectionObserver((es) => { for (const e of es) { const r = e.target._r; if (!r) continue; if (e.isIntersecting) { c.vis.add(r.m); if (r.stale) { r.stale = false; const t = T.get(r.m); if (t) patch(r, t) } } else c.vis.delete(r.m) } }, { root: list, rootMargin: '160px 0px' })
-      el.querySelector('[data-sort]').value = S.sort[k]
-      el.querySelector('[data-sort]').onchange = (e) => { S.sort[k] = e.target.value; save(); kick(true, true) }
       list.addEventListener('pointerenter', () => { c.paused = true; el.classList.add('t-paused') })
       list.addEventListener('pointerleave', () => { c.paused = false; el.classList.remove('t-paused'); kick(true) })
-      // one listener per column for every card
-      list.addEventListener('click', onRowClick)
+      // a pointer already resting on the list (back from a coin, a list that grew under it) pauses it too
+      list.addEventListener('pointermove', () => { if (!c.paused) { c.paused = true; el.classList.add('t-paused') } }, { passive: true })
+      list.addEventListener('pointerdown', onDown)
       list.addEventListener('pointerover', onRowOver)
-      list.addEventListener('pointerout', onRowOut)
+      c.cs.value = S.col[k].q || ''
+      c.cs.addEventListener('input', () => { S.col[k].q = c.cs.value.trim(); save(); kick(true, true) })
+      c.cs.addEventListener('keydown', (e) => { if (e.key === 'Escape') { c.cs.value = ''; S.col[k].q = ''; save(); kick(true, true); c.cs.blur() } })
+      c.amt.addEventListener('change', () => { const v = +String(c.amt.value).replace(',', '.'); const cc = S.col[k]; if (v > 0 && v < 1000) { cc.amts[cc.p] = +v.toFixed(4); save() } paintColHead(k); paintQb(k) })
+      c.amt.addEventListener('keydown', (e) => { if (e.key === 'Enter') c.amt.blur() })
+      el.querySelector('.t-pp').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; S.col[k].p = +b.dataset.p; save(); paintColHead(k); paintQb(k) }
+      el.querySelector('[data-hid]').onclick = () => { S.col[k].hid = !S.col[k].hid; save(); paintColHead(k); kick(true, true) }
     }
+    // a click anywhere on a card opens the coin: handled on pointerup with the card remembered from pointerdown, so a card
+    // re-drawn between press and release (live numbers, a new picture) still opens (v1 sometimes lost those clicks)
+    document.addEventListener('pointerup', onUp, true)
+    document.addEventListener('click', (e) => { if (e.target.closest?.('.trx-row') && !e.target.closest('a')) e.preventDefault() }, true)
     wireTop()
     paintTop()
     return true
   }
+  const colAmt = (k) => { const c = S.col[k] || S.col.new; return +c.amts[c.p] || 0 }
+  function paintColHead(k) {
+    const c = C[k], cc = S.col[k]
+    if (document.activeElement !== c.amt) c.amt.value = fAmt(colAmt(k))
+    c.el.querySelectorAll('.t-pp [data-p]').forEach((b) => b.classList.toggle('t-on', +b.dataset.p === cc.p))
+    const hb = c.el.querySelector('[data-hid]'); hb.classList.toggle('t-on', !!cc.hid); hb.innerHTML = ic(cc.hid ? 'eye' : 'eyeoff'); hb.title = cc.hid ? 'Showing hidden coins here (click to hide them again)' : 'Show hidden coins in this column'
+    c.fb.hidden = !nActive(S.f[k])
+  }
 
   // ---------------------------------------------------------------- the toolbar
   function wireTop() {
-    $('trxTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; save(); paintTop(); if (active) { if (S.tab === 'trending') trendLoad(); kick(true) } }
+    $('trxTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; save(); paintTop(); if (active) { if (S.tab === 'trending') trendLoad(true); kick(true, true) } }
     const q = $('trxQ')
     q.addEventListener('input', () => { query = q.value.trim(); kick(true, true); if (S.tab === 'trending') trendPaint() })
     q.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { q.value = ''; query = ''; q.blur(); kick(true); trendPaint() }
-      if (e.key === 'Enter') { const v = q.value.trim(); if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) { openCoin(T.get(v) || { m: v }); q.value = ''; query = ''; kick(true) } else { const first = [...T.values()].find((t) => matchQ(t)); if (first) openCoin(first) } }
+      if (e.key === 'Escape') { q.value = ''; query = ''; q.blur(); kick(true, true); trendPaint() }
+      if (e.key === 'Enter') { const v = q.value.trim(); if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) { openCoin(v); q.value = ''; query = '' } else { const first = [...T.values()].find((t) => t.pulse && matchQ(t) && (!hiddenWhy(t) || S.showHidden)); if (first) openCoin(first.m) } }
     })
-    const a = $('trxAmt'); a.value = S.amt
-    a.addEventListener('change', () => { const v = +String(a.value).replace(',', '.'); if (v > 0 && v < 1000) { S.amt = +v.toFixed(4); save() } a.value = S.amt; paintQb() })
-    a.addEventListener('keydown', (e) => { if (e.key === 'Enter') a.blur() })
     $('trxWal').onclick = (e) => walletPop(e.currentTarget)
     $('trxDisp').onclick = (e) => displayPop(e.currentTarget)
+    $('trxHid').onclick = () => { S.showHidden = !S.showHidden; save(); paintTop(); kick(true, true); trendPaint() }
     $('trxLay').onclick = (e) => { const b = e.target.closest('[data-lay]'); if (!b) return; S.layout = b.dataset.lay; save(); paintTop() }
     $('trxOne').onclick = (e) => { const b = e.target.closest('[data-one]'); if (!b) return; S.one = b.dataset.one; save(); paintTop() }
     colsEl.addEventListener('click', (e) => { const f = e.target.closest('[data-filter]'); if (f) { e.stopPropagation(); filterPop(f, f.dataset.filter) } })
@@ -462,7 +561,7 @@ html.trx-coin .topbar .crumb { display: none !important; }
       S.trend.sort[S.trend.tf] = !cur || cur.k !== k ? { k, d: -1 } : cur.d === -1 ? { k, d: 1 } : null   // high -> low -> feed order
       save(); trendPaint()
     }
-    $('trxTBody').addEventListener('click', onTrendClick)
+    $('trxTBody').addEventListener('pointerdown', onDown)
     $('trxTBody').addEventListener('pointerover', (e) => { const b = e.target.closest('.trx-qb'); if (b) prewarm(b.closest('tr')?.dataset.m) })
     document.addEventListener('keydown', (e) => {
       if (!active) return
@@ -473,8 +572,8 @@ html.trx-coin .topbar .crumb { display: none !important; }
     document.addEventListener('pointerdown', (e) => { if (pop && !pop.contains(e.target) && !e.target.closest('[data-filter],#trxWal,#trxDisp')) closePop() }, true)
   }
   function paintTop() {
-    root.dataset.rows = S.rows
-    for (const k of Object.keys(S.show)) root.classList.toggle('no-' + k, !S.show[k])
+    root.dataset.compact = S.compact ? '1' : '0'; root.dataset.circle = S.circle ? '1' : '0'
+    for (const [k] of SHOWS) root.classList.toggle('t-no-' + k, !S.show[k])
     $('trxTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.tab === S.tab))
     const pulse = S.tab !== 'trending'
     colsEl.hidden = !pulse; trendEl.hidden = pulse
@@ -483,10 +582,11 @@ html.trx-coin .topbar .crumb { display: none !important; }
     const one = S.layout === 'one' || innerWidth <= 860
     colsEl.classList.toggle('t-one', S.layout === 'one'); $('trxOne').hidden = !pulse || !one
     $('trxOne').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.one === S.one))
-    for (const [k] of COLS) { C[k].el.classList.toggle('t-sel', k === S.one); const n = nActive(S.f[k], k); C[k].fb.textContent = n ? n : '' }
+    for (const [k] of COLS) { C[k].el.classList.toggle('t-sel', k === S.one); paintColHead(k) }
     $('trxCat').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.cat === S.trend.cat))
     $('trxTf').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.tf === S.trend.tf))
-    paintWal(); paintQb()
+    const hb = $('trxHid'); hb.classList.toggle('t-on', S.showHidden); hb.innerHTML = ic(S.showHidden ? 'eye' : 'eyeoff') + (H.ca.size + H.dev.size + H.kw.length ? `<span>${H.ca.size + H.dev.size + H.kw.length}</span>` : ''); hb.title = S.showHidden ? 'Hidden coins are shown (dimmed). Click to hide them' : 'Show hidden coins'
+    paintWal(); for (const [k] of COLS) paintQb(k)
   }
   // the quick-buy wallets: one dzz wallet ('w:<address>') or a wallet group ('g:<name>')
   const solWallets = () => { try { return ((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => w?.publicKey && w.secretKey && !w.bridge && !w.archived) } catch { return [] } }
@@ -497,15 +597,20 @@ html.trx-coin .topbar .crumb { display: none !important; }
     if (S.wal.startsWith('g:')) { const g = S.wal.slice(2); return ws.filter((w) => w.group === g) }
     return []
   }
+  let balAt = 0, balTot = null
   function paintWal() {
     const b = $('trxWal'); if (!b) return
-    const ws = picked(), sp = b.querySelector('span')
+    const ws = picked(), sp = b.querySelector('.t-wn')
     b.classList.toggle('t-none', !ws.length)
     sp.textContent = !ws.length ? (S.wal ? 'Wallet missing' : 'Pick wallet') : S.wal.startsWith('g:') ? `${S.wal.slice(2)} · ${ws.length}` : (ws[0].name || short(ws[0].publicKey))
+    $('trxWalBal').innerHTML = ws.length && balTot != null ? SOLM + fS(balTot) : ''
+    if (ws.length && now() - balAt > 30000) { balAt = now(); balances(ws.map((w) => w.publicKey)).then((m) => { const v = Object.values(m); balTot = v.length ? v.reduce((a, x) => a + x, 0) : null; $('trxWalBal').innerHTML = balTot != null ? SOLM + fS(balTot) : '' }) }
   }
-  let qbHtml = ''
-  const fAmt = (n) => String(+(+n).toFixed(4))
-  function paintQb() { qbHtml = ic('bolt') + fAmt(S.amt); for (const c of Object.values(C)) for (const r of c.rows.values()) if (r.qb._v !== qbHtml) { r.qb._v = qbHtml; r.qb.innerHTML = qbHtml } trendPaint() }
+  function paintQb(k) {
+    const h = ic('bolt') + fAmt(colAmt(k)), c = C[k]; if (!c) return
+    c.qbHtml = h
+    for (const r of c.rows.values()) if (r.qb._v !== h) { r.qb._v = h; r.qb.innerHTML = h }
+  }
 
   // ---------------------------------------------------------------- popovers
   let pop = null, popFor = null
@@ -515,45 +620,48 @@ html.trx-coin .topbar .crumb { display: none !important; }
     pop = document.createElement('div'); pop.className = 'trx-pop'; pop.innerHTML = html; if (w) pop.style.width = w + 'px'
     document.body.append(pop); popFor = anchor; anchor.classList.add('t-on')
     const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight
-    let x = Math.min(innerWidth - pw - 12, Math.max(12, r.right - pw)), y = r.bottom + 6
+    const x = Math.min(innerWidth - pw - 12, Math.max(12, r.right - pw)); let y = r.bottom + 6
     if (y + ph > innerHeight - 40) y = Math.max(12, innerHeight - 40 - ph)
     pop.style.left = x + 'px'; pop.style.top = y + 'px'
     return pop
   }
+  const RLAB = { mc: ['Market cap', '$K'], vol: ['Volume 24h', '$K'], fees: ['Fees paid', 'SOL, by traders'], traders: ['Traders 24h', 'Axiom: bot users'], hold: ['Holders', ''], age: ['Age', 'minutes'], bc: ['Bonding curve', '%'], top10: ['Top 10 holders', '%'], dev: ['Dev holding', '%'], snip: ['Snipers', '%'] }
   function filterPop(anchor, k) {
     if (popFor === anchor) return closePop()
-    const F = JSON.parse(JSON.stringify(S.f[k]))
-    const rows = [['mc', 'Market cap', '$K'], ['vol', 'Volume 24h', '$K'], ['hold', 'Holders', ''], ['age', 'Age', 'min'], ['bc', 'Bonding', '%'], ['top10', 'Top 10', '%'], ['dev', 'Dev holds', '%'], ['snip', 'Snipers', '%']]
+    const F = JSON.parse(JSON.stringify(S.f[k])), ax = same(S.f[k], AXF[k]())
+    const padState = (pk) => (F.pads.includes(pk) ? 't-on' : F.padsOff.includes(pk) ? 't-off' : '')
     const p = openPop(anchor, `
-      <div class="t-sec"><h4>Launchpads</h4><div class="t-pads">${PADS.map(([pk, l]) => `<button type="button" data-pad="${esc(pk)}" class="${F.pads.includes(pk) ? 't-on' : ''}"><img src="${esc(padLogo(pk))}" alt="" onerror="this.style.visibility='hidden'">${esc(l)}</button>`).join('')}</div></div>
+      <div class="t-sec"><h4>Launchpads <small>click: only · again: off · again: any</small></h4><div class="t-pads">${PADS.map(([pk, l]) => `<button type="button" data-pad="${esc(pk)}" class="${padState(pk)}"><img src="${esc(padLogo(pk))}" alt="" onerror="this.style.visibility='hidden'">${esc(l)}</button>`).join('')}</div>
+        <div class="t-note">From your Axiom: DEX pools off (Pump AMM, Raydium, Orca, Meteora DLMM / AMM, PancakeSwap): Jupiter's lists here hold launchpad coins only. APad, Hostile, Send.fun, Wavebreak and the quote "other" filter have no Jupiter field.</div></div>
       <div class="t-sec"><h4>Keywords</h4><div class="t-kw"><input class="t-t" data-kw placeholder="Include: cat, ai" value="${esc(F.kw)}"><input class="t-t" data-ex placeholder="Exclude: rug, test" value="${esc(F.ex)}"></div></div>
-      <div class="t-sec"><h4>Ranges</h4><div class="t-rg">${rows.map(([rk, l, u]) => `<span>${l}${u ? ` <small style="color:var(--t3)">${u}</small>` : ''}</span><input class="t-t" data-r="${rk}" data-i="0" placeholder="Min" inputmode="decimal" value="${esc(F[rk][0])}"><input class="t-t" data-r="${rk}" data-i="1" placeholder="Max" inputmode="decimal" value="${esc(F[rk][1])}">`).join('')}</div></div>
-      <div class="t-sec"><h4>Must have</h4><div class="t-chips t-pads"><button type="button" data-soc="x" class="${F.soc.x ? 't-on' : ''}">${ic('x')}X</button><button type="button" data-soc="web" class="${F.soc.web ? 't-on' : ''}">${ic('web')}Website</button><button type="button" data-soc="tg" class="${F.soc.tg ? 't-on' : ''}">${ic('tg')}Telegram</button><button type="button" data-dex class="${F.dexPaid ? 't-on' : ''}">Dex paid</button><button type="button" data-priced class="${F.priced ? 't-on' : ''}" title="Hide coins Jupiter has no price for (mostly dead or spam graduations)">A price</button></div></div>
-      ${k === 'final' ? `<div class="t-sec"><h4>Final stretch starts at</h4><div class="t-chips t-pads">${[50, 60, 70, 80, 90].map((v) => `<button type="button" data-fa="${v}" class="${S.finalAt === v ? 't-on' : ''}">${v}%</button>`).join('')}</div></div>` : ''}
-      <div class="t-act"><button type="button" data-reset>Reset</button><button type="button" class="t-pri" data-apply>Apply</button></div>`, 400)
-    p.querySelectorAll('.trx-i').forEach((s) => s.classList.add('sm'))
+      <div class="t-sec"><h4>Ranges</h4><div class="t-rg">${Object.entries(RLAB).map(([rk, [l, u]]) => `<span>${l}${u ? `<small>${u}</small>` : ''}</span><input class="t-t" data-r="${rk}" data-i="0" placeholder="Min" inputmode="decimal" value="${esc(F[rk][0])}"><input class="t-t" data-r="${rk}" data-i="1" placeholder="Max" inputmode="decimal" value="${esc(F[rk][1])}">`).join('')}</div></div>
+      <div class="t-sec"><h4>Must have</h4><div class="t-pads"><button type="button" class="t-plain ${F.soc.x ? 't-on' : ''}" data-soc="x">${ic('x')}X</button><button type="button" class="t-plain ${F.soc.web ? 't-on' : ''}" data-soc="web">${ic('web')}Website</button><button type="button" class="t-plain ${F.soc.tg ? 't-on' : ''}" data-soc="tg">${ic('tg')}Telegram</button><button type="button" class="t-plain ${F.dexPaid ? 't-on' : ''}" data-dex>Dex paid</button><button type="button" class="t-plain ${F.priced ? 't-on' : ''}" data-priced title="Hide coins Jupiter has no price for (mostly dead or spam graduations)">A price</button></div></div>
+      ${k === 'final' ? `<div class="t-sec"><h4>Final Stretch starts at</h4><div class="t-pads">${[50, 60, 70, 80, 90].map((v) => `<button type="button" class="t-plain ${S.finalAt === v ? 't-on' : ''}" data-fa="${v}">${v}%</button>`).join('')}</div></div>` : ''}
+      <div class="t-act"><span style="display:flex;gap:6px"><button type="button" data-axiom title="The filters from your Axiom account">${ax ? 'My Axiom filters' : 'Use my Axiom filters'}</button><button type="button" data-clear>Clear all</button></span><button type="button" class="t-pri" data-apply>Apply</button></div>`, 440)
     let fa = S.finalAt
     p.onclick = (e) => {
-      const pb = e.target.closest('[data-pad]'); if (pb) { const v = pb.dataset.pad; F.pads = F.pads.includes(v) ? F.pads.filter((x) => x !== v) : [...F.pads, v]; pb.classList.toggle('t-on'); return }
+      const pb = e.target.closest('[data-pad]'); if (pb) { const v = pb.dataset.pad; if (F.pads.includes(v)) { F.pads = F.pads.filter((x) => x !== v); F.padsOff.push(v) } else if (F.padsOff.includes(v)) F.padsOff = F.padsOff.filter((x) => x !== v); else F.pads.push(v); pb.className = padState(v); return }
       const sb = e.target.closest('[data-soc]'); if (sb) { F.soc[sb.dataset.soc] = !F.soc[sb.dataset.soc]; sb.classList.toggle('t-on'); return }
-      if (e.target.closest('[data-priced]')) { F.priced = !F.priced; e.target.closest('[data-priced]').classList.toggle('t-on'); return }
       if (e.target.closest('[data-dex]')) { F.dexPaid = !F.dexPaid; e.target.closest('[data-dex]').classList.toggle('t-on'); return }
+      if (e.target.closest('[data-priced]')) { F.priced = !F.priced; e.target.closest('[data-priced]').classList.toggle('t-on'); return }
       const fb = e.target.closest('[data-fa]'); if (fb) { fa = +fb.dataset.fa; p.querySelectorAll('[data-fa]').forEach((x) => x.classList.toggle('t-on', x === fb)); return }
-      if (e.target.closest('[data-reset]')) { S.f[k] = DEF_COL[k](); if (k === 'final') S.finalAt = 70; save(); closePop(); paintTop(); kick(true, true); gemsNow(); return }
+      const done = () => { save(); closePop(); paintTop(); kick(true, true); gemsNow() }
+      if (e.target.closest('[data-axiom]')) { S.f[k] = AXF[k](); if (k === 'final') S.finalAt = 70; return done() }
+      if (e.target.closest('[data-clear]')) { S.f[k] = DEF_F(); return done() }
       if (e.target.closest('[data-apply]')) {
         F.kw = p.querySelector('[data-kw]').value.trim(); F.ex = p.querySelector('[data-ex]').value.trim()
         p.querySelectorAll('[data-r]').forEach((i) => { const v = i.value.trim().replace(',', '.'); F[i.dataset.r][+i.dataset.i] = v === '' || !isFinite(+v) ? '' : v })
-        S.f[k] = F; if (k === 'final') S.finalAt = fa; save(); closePop(); paintTop(); kick(true, true); gemsNow()
+        S.f[k] = F; if (k === 'final') S.finalAt = fa; done()
       }
     }
-    p.addEventListener('keydown', (e) => { if (e.key === 'Enter') p.querySelector('[data-apply]').click() })
+    p.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') p.querySelector('[data-apply]').click() })
   }
   function walletPop(anchor) {
     if (popFor === anchor) return closePop()
     const ws = solWallets(), gs = groups()
     const p = openPop(anchor, `<div class="t-sec"><h4>Quick buy from</h4>${ws.length ? `<div class="t-wl">${gs.map((g) => `<button type="button" data-w="g:${esc(g)}" class="${S.wal === 'g:' + g ? 't-on' : ''}"><i></i><span>${esc(g)} <em>group</em></span><small>${ws.filter((w) => w.group === g).length} wallets</small></button>`).join('')}${ws.map((w) => `<button type="button" data-w="w:${esc(w.publicKey)}" class="${S.wal === 'w:' + w.publicKey ? 't-on' : ''}"><i></i><span>${esc(w.name || short(w.publicKey))} <em>${esc(short(w.publicKey))}</em></span><small data-bal="${esc(w.publicKey)}"></small></button>`).join('')}</div>` : `<div class="t-note" style="margin-top:0">No dzz wallets in this browser yet. Make or import some on the <a href="#wallets">Wallets</a> page, then pick one here.</div>`}
       <div class="t-note">Quick buy signs with dzz wallets kept in this browser, so a click buys at once. Phantom asks for every transaction in a pop-up, so it can't quick buy.</div></div>`, 340)
-    p.onclick = (e) => { const b = e.target.closest('[data-w]'); if (!b) return; S.wal = b.dataset.w; save(); paintWal(); closePop() }
+    p.onclick = (e) => { const b = e.target.closest('[data-w]'); if (!b) return; S.wal = b.dataset.w; save(); balAt = 0; balTot = null; paintWal(); closePop(); window.DzzCoin?.walletChanged?.() }
     balances(ws.map((w) => w.publicKey)).then((m) => { if (pop !== p) return; for (const el of p.querySelectorAll('[data-bal]')) { const v = m[el.dataset.bal]; if (v != null) el.innerHTML = SOLM + fS(v) } })
   }
   async function balances(addrs) {
@@ -568,29 +676,58 @@ html.trx-coin .topbar .crumb { display: none !important; }
   }
   function displayPop(anchor) {
     if (popFor === anchor) return closePop()
-    const M = [['mc', 'Market cap'], ['vol', 'Volume'], ['fees', 'Fees paid'], ['hold', 'Holders'], ['tx', 'Transactions'], ['audit', 'Audit pills'], ['soc', 'Socials'], ['dev', 'Dev launches']]
-    const p = openPop(anchor, `<div class="t-sec"><h4>Card size</h4><div class="t-chips t-pads">${[['compact', 'Compact'], ['normal', 'Comfortable'], ['large', 'Large']].map(([v, l]) => `<button type="button" data-rows="${v}" class="${S.rows === v ? 't-on' : ''}">${l}</button>`).join('')}</div></div>
-      <div class="t-sec"><h4>Show</h4>${M.map(([k, l]) => `<label class="t-opt">${l}<input type="checkbox" data-show="${k}" ${S.show[k] ? 'checked' : ''}></label>`).join('')}</div>
-      <div class="t-sec"><h4>New coins</h4><label class="t-opt">Flash new rows<input type="checkbox" data-o="flash" ${S.flash ? 'checked' : ''}></label><label class="t-opt">Sound on a new coin<input type="checkbox" data-o="sound" ${S.sound ? 'checked' : ''}></label></div>`, 280)
-    p.onclick = (e) => { const b = e.target.closest('[data-rows]'); if (b) { S.rows = b.dataset.rows; p.querySelectorAll('[data-rows]').forEach((x) => x.classList.toggle('t-on', x === b)); save(); paintTop() } }
-    p.onchange = (e) => { const s = e.target.dataset.show, o = e.target.dataset.o; if (s) S.show[s] = e.target.checked; if (o) { S[o] = e.target.checked; if (o === 'sound' && S.sound) blip(true) } save(); paintTop() }
+    const p = openPop(anchor, `<div class="t-sec"><h4>Layout</h4>
+        <label class="t-opt">Compact layout<input type="checkbox" data-o="compact" ${S.compact ? 'checked' : ''}></label>
+        <label class="t-opt">Round pictures<input type="checkbox" data-o="circle" ${S.circle ? 'checked' : ''}></label>
+        <label class="t-opt">Show hidden coins<input type="checkbox" data-o="showHidden" ${S.showHidden ? 'checked' : ''}></label></div>
+      <div class="t-sec"><h4>Metrics</h4><div class="t-grid2">${SHOWS.map(([k, l]) => `<label class="t-opt">${l}<input type="checkbox" data-show="${k}" ${S.show[k] ? 'checked' : ''}></label>`).join('')}</div></div>
+      <div class="t-sec"><h4>New coins</h4><label class="t-opt">Highlight new rows<input type="checkbox" data-o="flash" ${S.flash ? 'checked' : ''}></label><label class="t-opt">Sound on a new coin<input type="checkbox" data-o="sound" ${S.sound ? 'checked' : ''}></label></div>
+      <div class="t-sec"><h4>Hidden <small>${H.ca.size} coins · ${H.dev.size} devs · ${H.kw.length} words</small></h4>
+        <div class="t-row" style="margin-top:0"><input class="t-t" data-hkw placeholder="Hide every coin named like…" style="flex:1;min-width:0"><button type="button" class="t-mini" data-addkw>Hide word</button></div>
+        <div class="t-hl" data-hlist></div>
+        <div class="t-row"><button type="button" class="t-mini" data-hexp>Export</button><button type="button" class="t-mini" data-himp>Import</button><button type="button" class="t-mini" data-hclr>Clear all</button></div>
+        <textarea class="t-t" data-hio hidden placeholder='Paste {"ca":[…],"dev":[…],"kw":[…]} or one address per line, then Import again' style="margin-top:6px"></textarea></div>`, 400)
+    const list = () => {
+      const rows = [...[...H.kw].map((w) => ['kw', w]), ...[...H.dev].map((d) => ['dev', d]), ...[...H.ca].reverse().map((c) => ['ca', c])]
+      p.querySelector('[data-hlist]').innerHTML = rows.slice(0, 400).map(([kind, v]) => { const t = kind === 'ca' ? T.get(v) : null; return `<div><em>${kind === 'ca' ? 'coin' : kind === 'dev' ? 'dev' : 'word'}</em><span>${esc(t?.sym ? '$' + t.sym + ' · ' + short(v) : kind === 'kw' ? v : short(v))}</span><button type="button" data-unhide="${esc(kind + ':' + v)}">Unhide</button></div>` }).join('') || '<div><span>Nothing hidden</span></div>'
+    }
+    list()
+    p.onchange = (e) => { const s = e.target.dataset.show, o = e.target.dataset.o; if (s) S.show[s] = e.target.checked; if (o) { S[o] = e.target.checked; if (o === 'sound' && S.sound) blip(true) } save(); paintTop(); if (o === 'showHidden') { kick(true, true); trendPaint() } }
+    p.onclick = (e) => {
+      const u = e.target.closest('[data-unhide]'); if (u) { const [kind, ...v] = u.dataset.unhide.split(':'); unhide(kind, v.join(':')); list(); return }
+      if (e.target.closest('[data-addkw]')) { const v = p.querySelector('[data-hkw]').value.trim().toLowerCase(); if (v) { hideKw(v); p.querySelector('[data-hkw]').value = ''; list() } return }
+      const io = p.querySelector('[data-hio]')
+      if (e.target.closest('[data-hexp]')) { io.hidden = false; io.value = JSON.stringify({ ca: [...H.ca], dev: [...H.dev], kw: H.kw }); io.select(); try { navigator.clipboard.writeText(io.value) } catch {} window.dzzToast?.('Hidden list copied'); return }
+      if (e.target.closest('[data-himp]')) {
+        if (io.hidden || !io.value.trim()) { io.hidden = false; io.focus(); return }
+        let n = 0; try { const j = JSON.parse(io.value); for (const c of j.ca || j.hidden?.ca || []) { if (!H.ca.has(c)) n++; H.ca.add(c) } for (const d of j.dev || j.hidden?.dev || []) { if (!H.dev.has(d)) n++; H.dev.add(d) } for (const w of j.kw || []) if (!H.kw.includes(w)) { H.kw.push(String(w).toLowerCase()); n++ } }
+        catch { for (const a of io.value.split(/[\s,]+/)) if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) && !H.ca.has(a)) { H.ca.add(a); n++ } }
+        hsave(); io.value = ''; io.hidden = true; list(); paintTop(); kick(true, true); trendPaint(); window.dzzToast?.(`${n} added to the hidden list`); return
+      }
+      if (e.target.closest('[data-hclr]')) { if (!confirm('Unhide every coin, dev and word?')) return; H.ca.clear(); H.dev.clear(); H.kw.length = 0; hsave(); list(); paintTop(); kick(true, true); trendPaint() }
+    }
   }
+  function hideCoin(m) { H.ca.add(m); hsave(); afterHide() }
+  function hideDev(d) { if (!d) return; H.dev.add(d); hsave(); afterHide() }
+  function hideKw(w) { w = String(w || '').trim().toLowerCase(); if (!w || H.kw.includes(w)) return; H.kw.push(w); hsave(); afterHide() }
+  function unhide(kind, v) { if (kind === 'ca') H.ca.delete(v); else if (kind === 'dev') H.dev.delete(v); else { const i = H.kw.indexOf(v); if (i >= 0) H.kw.splice(i, 1) } hsave(); afterHide() }
+  function afterHide() { for (const c of Object.values(C)) { c.paused = false; c.el.classList.remove('t-paused') } paintTop(); kick(true, true); trendPaint() }
 
   // ---------------------------------------------------------------- rows
-  const RING = 2 * Math.PI * 29
-  function makeRow(t) {
+  function makeRow(t, c) {
     const el = document.createElement('div'); el.className = 'trx-row'
-    el.innerHTML = `<div class="trx-pic"><svg class="t-ring" viewBox="0 0 62 62"><circle class="t-tk" cx="31" cy="31" r="29"/><circle class="t-pg" cx="31" cy="31" r="29" stroke-dasharray="${RING.toFixed(2)}" stroke-dashoffset="${RING.toFixed(2)}"/></svg><div class="t-av"></div><i class="t-pad"></i></div>
-      <div class="trx-mid">
-        <div class="t-ln t-l1"><div class="t-lf"><span class="t-sym"></span><span class="t-nm"></span><button type="button" class="t-cp" title="Copy address">${ic('copy')}</button></div><div class="t-rg t-mc"><span>MC</span><b></b></div></div>
-        <div class="t-ln t-l2"><div class="t-lf t-wr"><span class="t-age"></span><span class="t-k t-hold" title="Holders">${ic('hold')}<b></b></span><span class="t-soc"></span><span class="t-k t-devm" title="">${ic('dev')}<b></b></span></div><div class="t-rg"><span class="t-v">V <b></b></span><span class="t-f">F ${SOLM}<b></b></span></div></div>
-        <div class="t-ln t-l3"><div class="t-lf t-wr t-pills"><span class="trx-p" data-p="top" title="Top 10 holders">${ic('top')}<b></b></span><span class="trx-p" data-p="dev" title="Dev holds">${ic('dev')}<b></b></span><span class="trx-p" data-p="snip" title="Snipers hold">${ic('snip')}<b></b></span><span class="trx-p" data-p="ins" title="Insiders hold">${ic('ins')}<b></b></span><span class="trx-p" data-p="bund" title="Bundlers hold">${ic('bund')}<b></b></span><span class="trx-p t-dex" data-p="dex" title="DexScreener profile paid">DEX</span></div><div class="t-rg"><span class="t-txb" title="Transactions (24 h): buys / sells">TX <b></b><i><b></b></i></span><button type="button" class="trx-qb" title="Quick buy"></button></div></div>
+    el.innerHTML = `<div class="t-picw"><div class="t-pic"><svg class="t-ring" viewBox="0 0 70 70"></svg><div class="t-av"></div><i class="t-pad"></i></div><span class="t-cas"></span></div>
+      <div class="t-mid">
+        <div class="t-ln t-l1"><div class="t-lf"><span class="t-sym"></span><span class="t-nm"></span><button type="button" class="t-hb" data-act="copy" title="Copy address">${ic('copy')}</button><button type="button" class="t-hb" data-act="hide" title="Hide this coin">${ic('eyeoff')}</button><button type="button" class="t-hb" data-act="hidedev" title="Hide every coin of this dev">${ic('devoff')}</button><button type="button" class="t-hb" data-act="hidekw" title="Hide coins named like this">${ic('tag')}</button></div><div class="t-rg t-vm"><span class="t-vs">V <b></b></span><span class="t-mcs">MC <b class="t-mcb"></b></span></div></div>
+        <div class="t-ln t-l2"><div class="t-lf t-wr"><span class="t-age"></span><span class="t-soc"></span><span class="t-k t-hold" title="Holders">${ic('hold')}<b></b></span><span class="t-k t-trd" title="Traders (24 h)">${ic('traders')}<b></b></span><span class="t-k t-tx" title="Transactions (24 h): buys / sells">${ic('tx')}<b></b></span><span class="t-k t-devm" title="">${ic('crown')}<b></b></span></div><div class="t-rg"><span class="t-fs" title="Fees paid by traders">F ${SOLM}<b></b></span></div></div>
+        <div class="t-ln t-l3"></div>
+        <div class="t-ln t-l4"><div class="t-lf t-wr t-pills"><span class="trx-p" data-p="top" title="Top 10 holders">${ic('user')}<b></b></span><span class="trx-p" data-p="dev" title="Dev holds">${ic('dev')}<b></b></span><span class="trx-p" data-p="snip" title="Snipers hold">${ic('snip')}<b></b></span><span class="trx-p" data-p="ins" title="Insiders hold">${ic('ins')}<b></b></span><span class="trx-p" data-p="bund" title="Bundlers hold">${ic('bund')}<b></b></span><span class="trx-p t-dex" data-p="dex" title="DexScreener profile paid">Paid</span></div><div class="t-rg"><button type="button" class="trx-qb" data-act="buy" title="Quick buy"></button></div></div>
       </div>`
     const q = (s) => el.querySelector(s), pills = {}
     for (const p of el.querySelectorAll('[data-p]')) pills[p.dataset.p] = p
-    const r = { m: t.m, el, stale: false, ring: q('.t-pg'), av: q('.t-av'), pad: q('.t-pad'), sym: q('.t-sym'), nm: q('.t-nm'), age: q('.t-age'), soc: q('.t-soc'), hold: q('.t-hold b'), tx: q('.t-txb > b'), txbar: q('.t-txb i b'), devm: q('.t-devm'), devmb: q('.t-devm b'), pills, mc: q('.t-mc b'), vol: q('.t-v b'), fee: q('.t-f b'), qb: q('.trx-qb'), last: {} }
+    const r = { m: t.m, el, stale: false, ring: q('.t-ring'), av: q('.t-av'), pad: q('.t-pad'), cas: q('.t-cas'), sym: q('.t-sym'), nm: q('.t-nm'), age: q('.t-age'), soc: q('.t-soc'), hold: q('.t-hold b'), trd: q('.t-trd b'), tx: q('.t-tx b'), devm: q('.t-devm'), devmb: q('.t-devm b'), l3: q('.t-l3'), pills, mc: q('.t-mcb'), vol: q('.t-vs b'), fee: q('.t-fs b'), qb: q('.trx-qb'), last: {} }
     el._r = r; el.dataset.m = t.m
-    r.qb._v = qbHtml; r.qb.innerHTML = qbHtml
+    r.qb._v = c?.qbHtml || ''; r.qb.innerHTML = r.qb._v
     return r
   }
   const txt = (el, v) => { if (el._v !== v) { el._v = v; el.textContent = v } }
@@ -599,47 +736,51 @@ html.trx-coin .topbar .crumb { display: none !important; }
     const L = r.last
     if (L.icon !== t.icon || L.sym0 !== (t.sym || t.name)) {
       L.icon = t.icon; L.sym0 = t.sym || t.name
-      if (t.icon) { const im = new Image(); im.decoding = 'async'; im.loading = 'lazy'; im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onerror = () => { r.av.innerHTML = avatar(t) }; im.src = t.icon; r.av.replaceChildren(im) } else r.av.innerHTML = avatar(t)
+      if (t.icon) { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.referrerPolicy = 'no-referrer'; im.draggable = false; im.onerror = () => { r.av.innerHTML = avatar(t) }; im.src = t.icon; r.av.replaceChildren(im) } else r.av.innerHTML = avatar(t)
     }
     if (L.lp !== t.lp) {
       L.lp = t.lp; r.el.style.setProperty('--pc', padColor(t.lp)); r.pad.title = padName(t.lp)
-      const u = padLogo(t.lp); r.pad.innerHTML = u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : ''
+      const u = padLogo(t.lp); r.pad.innerHTML = u ? `<img src="${esc(u)}" alt="" draggable="false" onerror="this.remove()">` : ''
       r.pad.style.background = padColor(t.lp)
     }
-    const bc = t.grad ? 100 : t.bc ?? 0, off = (RING * (1 - bc / 100)).toFixed(1)
-    if (L.off !== off) { L.off = off; r.ring.setAttribute('stroke-dashoffset', off); r.el.title = t.grad ? 'Graduated' : `Bonding ${bc.toFixed(1)}%` }
-    txt(r.sym, t.sym || '—'); txt(r.nm, t.name || '')
-    const sk = (t.x ? 'x' : '') + '|' + (t.web ? 'w' : '') + '|' + (t.tg ? 't' : '')
-    if (L.sk !== sk) { L.sk = sk; r.soc.innerHTML = (t.x ? `<a href="${esc(t.x)}" target="_blank" rel="noopener" title="${/\/status\//.test(t.x) ? 'Post on X' : 'X'}">${ic('x')}</a>` : '') + (t.web ? `<a href="${esc(t.web)}" target="_blank" rel="noopener" title="Website">${ic('web')}</a>` : '') + (t.tg ? `<a href="${esc(t.tg)}" target="_blank" rel="noopener" title="Telegram">${ic('tg')}</a>` : '') }
-    txt(r.hold, t.hold == null ? '—' : fI(t.hold))
-    const b = t.buys || 0, s = t.sells || 0, n = b + s
-    txt(r.tx, n ? fI(n) : '0'); const w = n ? Math.round((b / n) * 100) + '%' : '0%'; if (r.txbar._w !== w) { r.txbar._w = w; r.txbar.style.width = w }
-    const dk = t.devMints != null ? `${fI(t.devMints)}${t.devMig ? ' · ' + fI(t.devMig) : ''}` : ''
-    if (L.dk !== dk) { L.dk = dk; r.devm.hidden = !dk; r.devmb.textContent = dk; r.devm.classList.toggle('t-mig', !!t.devMig); r.devm.title = dk ? `Dev launched ${t.devMints} coin${t.devMints === 1 ? '' : 's'}${t.devMig ? `, ${t.devMig} migrated` : ''}` : '' }
-    pill(r.pills.top, t.top10, 15, 30); pill(r.pills.snip, t.snip, 5, 15); pill(r.pills.ins, t.ins, 5, 15); pill(r.pills.bund, t.bund, 5, 15)
-    if (t.dev === 0 && t.devTok0 > 0) { const p = r.pills.dev; if (p._v !== 'DS') { p._v = 'DS'; p.hidden = false; p.className = 'trx-p t-r'; p.querySelector('b').textContent = 'Sold'; p.title = 'Dev sold everything' } } else { pill(r.pills.dev, t.dev, 5, 15); r.pills.dev.title = 'Dev holds' }
+    const bc = t.grad ? 100 : t.bc ?? 0, off = (100 - bc).toFixed(1), circ = S.circle ? 1 : 0
+    if (L.off !== off || L.circ !== circ) {
+      L.off = off; L.circ = circ
+      r.ring.innerHTML = circ ? `<circle class="t-tk" cx="35" cy="35" r="34"/><circle class="t-pg" cx="35" cy="35" r="34" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${off}" transform="rotate(-90 35 35)"/>`
+        : `<rect class="t-tk" x="1" y="1" width="68" height="68" rx="6"/><rect class="t-pg" x="1" y="1" width="68" height="68" rx="6" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${off}"/>`
+      r.el.title = t.grad ? 'Migrated' : `Bonding curve ${bc.toFixed(1)}%`
+    }
+    txt(r.cas, t.m.slice(0, 4) + '…' + t.m.slice(-4)); txt(r.sym, t.sym || '—'); txt(r.nm, t.name || '')
+    const sk = t.x + '|' + t.web + '|' + t.tg
+    if (L.sk !== sk) {
+      L.sk = sk
+      r.soc.innerHTML = (t.x ? `<a href="${esc(t.x)}" target="_blank" rel="noopener" title="${/\/status\//.test(t.x) ? 'Post on X' : 'X'}">${ic('x')}</a>` : '') + (t.web ? `<a href="${esc(t.web)}" target="_blank" rel="noopener" title="Website">${ic('web')}</a>` : '') + (t.tg ? `<a href="${esc(t.tg)}" target="_blank" rel="noopener" title="Telegram">${ic('tg')}</a>` : '') + `<a href="https://x.com/search?q=${encodeURIComponent(t.m)}&f=live" target="_blank" rel="noopener" title="Search the CA on X">${ic('search')}</a>`
+      const h = xHandle(t.x); r.l3.innerHTML = h ? `<a href="${esc(t.x)}" target="_blank" rel="noopener">@${esc(h)}</a>` : ''
+    }
+    txt(r.hold, t.hold == null ? '—' : fI(t.hold)); txt(r.trd, t.traders == null ? '—' : fI(t.traders))
+    const n = (t.buys || 0) + (t.sells || 0); txt(r.tx, n ? fI(n) : '0')
+    const dk = t.devMints != null ? `${fI(t.devMig || 0)}/${fI(t.devMints)}` : ''
+    if (L.dk !== dk) { L.dk = dk; r.devm.hidden = !dk; r.devmb.textContent = dk; r.devm.classList.toggle('t-mig', !!t.devMig); r.devm.title = dk ? `Dev: ${t.devMig || 0} migrated of ${t.devMints} created` : '' }
+    pill(r.pills.top, t.top10, 15); pill(r.pills.snip, t.snip, 10); pill(r.pills.ins, t.ins, 10); pill(r.pills.bund, t.bund, 10)
+    if (t.dev === 0 && t.devTok0 > 0) { const p = r.pills.dev; if (p._v !== 'DS') { p._v = 'DS'; p.hidden = false; p.className = 'trx-p t-r'; p.querySelector('b').textContent = 'DS'; p.title = 'Dev sold everything' } } else { pill(r.pills.dev, t.dev, 15); r.pills.dev.title = 'Dev holds' }
     if (r.pills.dex._v !== t.dexPaid) { r.pills.dex._v = t.dexPaid; r.pills.dex.hidden = !t.dexPaid }
     if (t.mc == null && t.mcSol != null && solUsd()) t.mc = t.mcSol * solUsd()
-    const mc = t.mc != null ? fU(t.mc) : t.mcSol != null ? fS(t.mcSol) + ' SOL' : '—'
-    if (r.mc._v !== mc) {
-      if (r.mc._v && L.mcN && t.mc != null && Math.abs(t.mc / L.mcN - 1) >= 0.02 && r.el.isConnected) { r.mc.className = t.mc > L.mcN ? 'trx-up' : 'trx-dn'; clearTimeout(r.mcT); r.mcT = setTimeout(() => (r.mc.className = ''), 900) }
-      txt(r.mc, mc)
-    }
-    L.mcN = t.mc
+    txt(r.mc, t.mc != null ? fU(t.mc) : t.mcSol != null ? fS(t.mcSol) + ' SOL' : '—')
     txt(r.vol, fU(t.vol)); txt(r.fee, t.fees == null ? '—' : fS(t.fees))
+    const hid = !!hiddenWhy(t); if (L.hid !== hid) { L.hid = hid; r.el.classList.toggle('t-hidden', hid); const b = r.el.querySelector('[data-act="hide"]'); b.innerHTML = ic(hid ? 'eye' : 'eyeoff'); b.title = hid ? 'Unhide' : 'Hide this coin' }
     r.age._t = t.created; tickAge(r)
   }
-  function pill(p, v, g, a) {
-    const k = v == null ? '' : fP(v) + tier(v, g, a)
+  function pill(p, v, lim) {
+    const k = v == null ? '' : fP(v) + red(v, lim)
     if (p._v === k) return; p._v = k
     if (v == null) { p.hidden = true; return }
-    p.hidden = false; p.className = 'trx-p ' + tier(v, g, a); p.querySelector('b').textContent = fP(v)
+    p.hidden = false; p.className = 'trx-p ' + red(v, lim); p.querySelector('b').textContent = fP(v)
   }
   function tickAge(r, n = now()) { const ms = n - (r.age._t || n); txt(r.age, fAge(ms)); const old = ms > 3600e3; if (r.age._o !== old) { r.age._o = old; r.age.classList.toggle('t-old', old) } }
 
   // ---------------------------------------------------------------- render: batched per frame, reorder at most every 200 ms
   let rafQ = false, orderDue = true, lastOrder = 0, firstFill = true, forceOrder = false
-  // force: a filter / search / sort the user just set applies to a column even while it is paused under the pointer
+  // force: a filter / search / sort / hide the user just did applies to a column even while it is paused under the pointer
   function kick(order, force) { if (order) orderDue = true; if (force) { forceOrder = true; lastOrder = 0 } if (!rafQ && active) { rafQ = true; requestAnimationFrame(frame) } }
   function frame(ts) {
     rafQ = false
@@ -658,15 +799,21 @@ html.trx-coin .topbar .crumb { display: none !important; }
   function reorderAll() {
     if (S.tab === 'trending') return
     const lists = { new: [], final: [], grad: [] }
-    for (const t of T.values()) { if (!t.pulse) continue; const k = colOf(t); if (pass(t, S.f[k]) && matchQ(t)) lists[k].push(t) }
+    for (const t of T.values()) {
+      if (!t.pulse) continue
+      const k = colOf(t), cq = S.col[k].q
+      if (!pass(t, S.f[k]) || !matchQ(t) || (cq && !matchQ(t, cq))) continue
+      if (!S.showHidden && !S.col[k].hid && hiddenWhy(t)) continue
+      lists[k].push(t)
+    }
     for (const [k] of COLS) {
       const c = C[k], l = lists[k]
-      c.total = l.length; txt(c.n, l.length > CAP ? CAP + '+' : String(l.length))
+      c.total = l.length
       if (c.paused && !forceOrder) continue
       l.sort((SORTS[S.sort[k]] || SORTS.age)[1]); if (l.length > CAP) l.length = CAP
       reconcile(c, l)
       c.empty.hidden = l.length > 0
-      if (!l.length) c.empty.textContent = query ? 'No coin matches the search' : nActive(S.f[k], k) ? 'No coin passes these filters yet' : stat.polls ? 'No coins here right now' : 'Waiting for coins…'
+      if (!l.length) c.empty.textContent = query || S.col[k].q ? 'No coin matches the search' : nActive(S.f[k]) ? 'No coin passes these filters right now' : stat.polls ? 'No coins here right now' : 'Waiting for coins…'
     }
     forceOrder = false
     if (stat.polls || stat.streamNew) firstFill = false
@@ -677,14 +824,13 @@ html.trx-coin .topbar .crumb { display: none !important; }
     let ref = c.body.firstChild, added = 0
     for (const t of list) {
       let r = c.rows.get(t.m)
-      if (!r) { r = makeRow(t); c.rows.set(t.m, r); patch(r, t); added++; if (!firstFill && c.k === 'new' && S.flash && now() - t.seen < 15000) r.el.classList.add('t-fl') }
+      if (!r) { r = makeRow(t, c); c.rows.set(t.m, r); patch(r, t); added++; if (!firstFill && c.k === 'new' && S.flash && now() - t.seen < 15000) { r.el.classList.add('t-fl'); setTimeout(() => r.el.classList.remove('t-fl'), 1500) } }
       if (r.el === ref) ref = ref.nextSibling
       else c.body.insertBefore(r.el, ref)
       if (!r.obs) { r.obs = true; c.io.observe(r.el) }
     }
     if (added && c.k === 'new' && !firstFill && S.sound) blip()
   }
-  // a quiet two-tone blip for a new coin, at most one every 0.4 s
   let actx = null, lastBlip = 0
   function blip(force) {
     if (!force && now() - lastBlip < 400) return; lastBlip = now()
@@ -697,28 +843,41 @@ html.trx-coin .topbar .crumb { display: none !important; }
     } catch {}
   }
 
-  // ---------------------------------------------------------------- row events: open, copy, quick buy, hover = live trades
-  function onRowClick(e) {
-    const row = e.target.closest('.trx-row'); if (!row) return
-    const t = T.get(row.dataset.m); if (!t) return
-    if (e.target.closest('a')) return
-    if (e.target.closest('.t-cp')) { e.stopPropagation(); copy(t.m, e.target.closest('.t-cp')); return }
-    if (e.target.closest('.trx-qb')) { e.stopPropagation(); quickBuy(t, e.target.closest('.trx-qb')); return }
-    if (e.target.closest('.t-pills')) { e.stopPropagation(); if (window.DzzTokenCheck?.open) return window.DzzTokenCheck.open(t.m) }
-    openCoin(t)
+  // ---------------------------------------------------------------- press on a card / a Trending row
+  let down = null
+  function onDown(e) {
+    if (e.button !== 0) return
+    const row = e.target.closest('.trx-row, tr[data-m]'); if (!row) { down = { m: '', x: e.clientX, y: e.clientY, act: '', at: now(), col: e.target.closest('.trx-col')?.dataset.col || 'trend' }; return }   // between two cards mid-move: the card under the release decides
+    if (e.target.closest('a')) { down = null; return }   // links open by themselves
+    const btn = e.target.closest('[data-act], .trx-qb')
+    down = { m: row.dataset.m, x: e.clientX, y: e.clientY, act: btn ? btn.dataset.act || 'buy' : '', btn, at: now(), col: row.closest('.trx-col')?.dataset.col || 'trend' }
   }
-  let hoverM = null, hoverT = 0, unwatch = null, unhoverT = 0
+  function onUp(e) {
+    const d = down; down = null
+    if (!d || e.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || now() - d.at > 1500) return
+    if (!d.m) { const row = (document.elementFromPoint(e.clientX, e.clientY) || e.target)?.closest?.('.trx-row, tr[data-m]'); if (!row || row.closest('a') || e.target.closest?.('a, [data-act], .trx-qb')) return; d.m = row.dataset.m }
+    const t = T.get(d.m) || { m: d.m }
+    if (!d.act) return openCoin(d.m)
+    e.preventDefault()
+    const btn = d.btn?.isConnected ? d.btn : null
+    if (d.act === 'copy') return copy(d.m, btn)
+    if (d.act === 'buy') return quickBuy(t, btn, d.col === 'trend' ? +S.amt : colAmt(d.col))
+    if (d.act === 'hide') { if (hiddenWhy(t)) { unhide('ca', t.m); if (t.devAddr) H.dev.delete(t.devAddr) } else hideCoin(t.m); return }
+    if (d.act === 'hidedev') { if (!t.devAddr) return window.dzzToast?.('No dev wallet known for this coin yet', true); hideDev(t.devAddr); window.dzzToast?.('Every coin of dev ' + short(t.devAddr) + ' is hidden'); return }
+    if (d.act === 'hidekw') { const w = (t.sym || t.name || '').trim(); const v = prompt('Hide every coin whose name or ticker contains:', w); if (v && v.trim()) { hideKw(v); window.dzzToast?.(`Coins named like "${v.trim()}" are hidden`) } }
+  }
+  let hoverM = null, hoverT = 0, unwatch = null
   function onRowOver(e) {
     if (e.target.closest('.trx-qb')) prewarm(e.target.closest('.trx-row')?.dataset.m)
-    const row = e.target.closest('.trx-row'); const m = row?.dataset.m
-    if (!m || m === hoverM) { clearTimeout(unhoverT); return }
+    const m = e.target.closest('.trx-row')?.dataset.m
+    if (!m || m === hoverM) return
     clearTimeout(hoverT); hoverT = setTimeout(() => hover(m), 180)
   }
-  function onRowOut(e) { const row = e.target.closest('.trx-row'); if (row && row.contains(e.relatedTarget)) return; clearTimeout(hoverT); clearTimeout(unhoverT); unhoverT = setTimeout(unhover, 1500) }
   function hover(m) {
     const t = T.get(m); if (!t || hoverM === m) return
     unhover(); hoverM = m
-    if (!window.DzzStream || t.grad || !/^pump\.fun/.test(t.lp)) return
+    window.DzzCoin?.prefetch?.(m)
+    if (!window.DzzStream || DzzStream.status?.() === 'off' || t.grad || !/^pump\.fun/.test(t.lp)) return
     unwatch = DzzStream.watch(m, (msg) => {
       if (msg.t !== 'trade' && msg.t !== 'snapshot') return
       const d = msg.d || []; if (!d.length) return
@@ -729,7 +888,7 @@ html.trx-coin .topbar .crumb { display: none !important; }
       dirty.add(m); stat.updates++; kick()
     })
   }
-  function unhover() { clearTimeout(unhoverT); try { unwatch?.() } catch {} unwatch = null; hoverM = null }
+  function unhover() { try { unwatch?.() } catch {} unwatch = null; hoverM = null }
   const warmed = new Map()
   function prewarm(m) { if (!m || !window.DzzTrade || now() - (warmed.get(m) || 0) < 15000) return; warmed.set(m, now()); DzzTrade.venueOf(m).catch(() => {}) }
   async function copy(m, btn) {
@@ -737,72 +896,54 @@ html.trx-coin .topbar .crumb { display: none !important; }
     if (btn) { btn.classList.add('t-ok'); btn.innerHTML = ic('check'); setTimeout(() => { btn.classList.remove('t-ok'); btn.innerHTML = ic('copy') }, 1200) }
     window.dzzToast?.('Address copied')
   }
-
-  // open: the Live screen on the Launch page (chart, activity, your wallets), with a way back
-  let fromMint = ''
-  function openCoin(t) {
-    const m = t.m; if (!m) return
-    if (!window.DzzLive) { window.dzzToast?.('The live screen is still loading', true); return }
-    fromMint = m; try { sessionStorage.setItem('dzz-tr-from', m) } catch {}
-    location.hash = '#launch'
-    const lp = t.lp || '', jup = t.j || null
-    setTimeout(() => {
-      try {
-        if (!t.grad && /^pump\.fun/.test(lp)) DzzLive.open(m, { venue: 'pump', jup })
-        else if (!t.grad && (lp === 'met-dbc' || t.j?.metaLaunchpad === 'met-dbc')) DzzLive.open(m, { venue: 'met', jup })
-        else DzzLive.view(m)
-      } catch (e) { window.dzzToast?.('Could not open that coin: ' + (e?.message || e), true) }
-      backBtn()
-    }, 0)
-  }
-  function backBtn() {
-    let b = $('trxBack')
-    if (!b) {
-      const h = $('viewTitle'); if (!h) return
-      b = document.createElement('button'); b.type = 'button'; b.id = 'trxBack'; b.className = 'trx-back'; b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg>Trenches`
-      b.onclick = () => { const s = window.DzzLive?.state?.(); const fm = fromMint || (() => { try { return sessionStorage.getItem('dzz-tr-from') } catch { return '' } })(); if (s && s.mint === fm && !s.launch) { try { DzzLive.close() } catch {} } fromMint = ''; try { sessionStorage.removeItem('dzz-tr-from') } catch {} location.hash = '#trenches' }
-      h.before(b)
-    }
-    const fm = fromMint || (() => { try { return sessionStorage.getItem('dzz-tr-from') || '' } catch { return '' } })()
-    b.hidden = !(location.hash.startsWith('#launch') && fm && window.DzzLive?.state?.()?.mint === fm)
-    const H = document.documentElement   // a coin opened from Trenches: the Live panel gets the whole page
-    if (H.classList.contains('trx-coin') === b.hidden) { H.classList.toggle('trx-coin', !b.hidden); requestAnimationFrame(() => dispatchEvent(new Event('resize'))) }
+  // the coin page (assets/coinpage.js): instant, from what this page already knows about the coin
+  function openCoin(m) {
+    if (!m) return
+    stat.opens++
+    location.hash = '#coin/' + m
   }
 
   // ---------------------------------------------------------------- quick buy (DzzTrade, dzz wallets, per-wallet results)
-  async function quickBuy(t, btn) {
-    const ws = picked(), amt = +S.amt, sym = t.sym ? '$' + t.sym : short(t.m)
-    if (!ws.length) { walletPop($('trxWal')); return toastNew('Pick a dzz wallet for quick buy first', 'err') }
-    if (!(amt > 0)) { $('trxAmt').focus(); return toastNew('Set a quick-buy amount first', 'err') }
-    if (!window.DzzTrade?.buyBundle) return toastNew('The trade engine is still loading, try again in a moment', 'err')
+  async function quickBuy(t, btn, amt) {
+    const ws = picked(), sym = t.sym ? '$' + t.sym : short(t.m)
+    if (!ws.length) { walletPop($('trxWal')); return toastNew('Pick a dzz wallet for quick buy first', 't-err') }
+    if (!(amt > 0)) return toastNew('Set a quick-buy amount for this column first', 't-err')
+    if (!window.DzzTrade?.buyBundle) return toastNew('The trade engine is still loading, try again in a moment', 't-err')
     if (btn) btn.disabled = true
-    const tt = toastNew(`Buying ${fAmt(amt)} SOL of ${sym} from ${ws.length === 1 ? ws[0].name || short(ws[0].publicKey) : ws.length + ' wallets'}…`, 'pend', 60000)
+    const tt = toastNew(`Buying ${fAmt(amt)} SOL of ${sym} from ${ws.length === 1 ? ws[0].name || short(ws[0].publicKey) : ws.length + ' wallets'}…`, 't-pend', 60000)
     try {
-      const v = await DzzTrade.venueOf(t.m)
-      const q = v?.state?.quoteSymbol
-      if ((v?.venue === 'pump' && v.state && v.state.sol === false) || (DzzTrade.isMeteora(v?.venue) && q && q !== 'SOL')) throw new Error(`${sym} is paired with ${q && q !== 'quote' ? q : 'a token'}, not SOL: open the coin to trade it`)
-      const r = await DzzTrade.buyBundle({ mint: t.m, wallets: ws.map((w) => ({ secret: w.secretKey, sol: amt })), slippage: 20 }, (k, sig) => { if (k === 'sent' && sig) tt.set(`Buy sent · ${sym}`, 'pend', { sig }) })
+      const r = await buyWith(t.m, ws, amt, (k, sig) => { if (k === 'sent' && sig) tt.set(`Buy sent · ${sym}`, 't-pend', { sig }) })
       const res = Array.isArray(r?.results) ? r.results : [], ok = res.filter((x) => x?.ok)
       const n = res.length || ws.length, landed = res.length ? ok.length : (r?.sigs?.length ? n : 0)
-      tt.set(`${landed} of ${n} landed · ${sym}`, landed ? 'ok' : 'err', { sig: ok[0]?.sig || r?.sigs?.[0], res, ws, ttl: 12000 })
+      tt.set(`${landed} of ${n} landed · ${sym}`, landed ? 't-ok' : 't-err', { sig: ok[0]?.sig || r?.sigs?.[0], res, ws, ttl: 12000 })
     } catch (e) {
-      tt.set(`Buy failed · ${sym}: ${String(e?.message || e).replace(/\s+/g, ' ').slice(0, 120)}`, 'err', { res: Array.isArray(e?.results) ? e.results : null, ws, ttl: 14000, sig: e?.sig })
+      tt.set(`Buy failed · ${sym}: ${String(e?.message || e).replace(/\s+/g, ' ').slice(0, 120)}`, 't-err', { res: Array.isArray(e?.results) ? e.results : null, ws, ttl: 14000, sig: e?.sig })
     } finally { if (btn) btn.disabled = false }
   }
+  // shared with the coin page: the venue check (SOL-paired only), the buy, and the ledger of what each buy cost
+  async function buyWith(mint, ws, amt, note) {
+    const v = await DzzTrade.venueOf(mint)
+    const q = v?.state?.quoteSymbol
+    if ((v?.venue === 'pump' && v.state && v.state.sol === false) || (DzzTrade.isMeteora(v?.venue) && q && q !== 'SOL')) throw new Error(`paired with ${q && q !== 'quote' ? q : 'a token'}, not SOL: trade it from the Launch page's Live screen`)
+    const r = await DzzTrade.buyBundle({ mint, wallets: ws.map((w) => ({ secret: w.secretKey, sol: amt })), slippage: 20 }, note)
+    ledger(mint, 'b', (r?.results || []).filter((x) => x?.ok).reduce((a, x) => a + (+x.sol || amt), 0) || (r?.sigs?.length && !r?.results ? amt * ws.length : 0))
+    return r
+  }
+  function ledger(mint, side, sol) { if (!(sol > 0)) return; try { const L = JSON.parse(localStorage.getItem('dzz-trenches-ledger') || '{}'); const x = (L[mint] ||= { b: 0, s: 0, at: 0 }); x[side] += sol; x.at = now(); localStorage.setItem('dzz-trenches-ledger', JSON.stringify(L)) } catch {} }
   let toastBox = null
-  function toastNew(text, kind = 'pend', ttl) {
+  function toastNew(text, kind = 't-pend', ttl) {
     toastBox ||= Object.assign(document.createElement('div'), { className: 'trx-toasts' }); if (!toastBox.isConnected) document.body.append(toastBox)
     const el = document.createElement('div'); toastBox.append(el)
     while (toastBox.children.length > 4) toastBox.firstElementChild.remove()
     let tm = 0
-    const bye = () => { clearTimeout(tm); el.classList.add('t-bye'); setTimeout(() => el.remove(), 220) }
+    const bye = () => { clearTimeout(tm); el.remove() }
     const set = (tx, k = kind, o = {}) => {
-      el.className = 'trx-toast t-' + k
+      el.className = 'trx-toast ' + k
       const name = (a) => { const w = (o.ws || []).find((x) => x.publicKey === a); return w?.name || short(a) }
-      const list = Array.isArray(o.res) && o.res.length > 1 || (Array.isArray(o.res) && o.res.some((x) => !x?.ok)) ? `<ul>${o.res.map((x) => `<li>${x?.ok ? `<svg class="trx-i t-ok" viewBox="0 0 24 24"><use href="#trxi-check"/></svg>` : `<svg class="trx-i t-err" viewBox="0 0 24 24"><use href="#trxi-close"/></svg>`}<b>${esc(name(x?.address))}</b>${x?.ok ? (x.sig ? `<a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener" style="margin-left:auto;color:var(--t3);font:500 11px var(--mono);text-decoration:none">${esc(x.sig.slice(0, 8))}…</a>` : '') : `<span class="t-err">${esc(String(x?.error || 'failed').slice(0, 60))}</span>`}</li>`).join('')}</ul>` : ''
-      el.innerHTML = `<div class="t-hd"><i></i><span>${esc(tx)}</span>${o.sig ? `<a href="https://solscan.io/tx/${esc(o.sig)}" target="_blank" rel="noopener">${esc(o.sig.slice(0, 8))}…</a>` : ''}<button type="button" title="Close"><svg class="trx-i" viewBox="0 0 24 24"><use href="#trxi-close"/></svg></button></div>${list}`
+      const list = Array.isArray(o.res) && (o.res.length > 1 || o.res.some((x) => !x?.ok)) ? `<ul>${o.res.map((x) => `<li>${x?.ok ? ic('check', 't-ok') : ic('close', 't-err')}<b>${esc(name(x?.address))}</b>${x?.ok ? (x.sig ? `<a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener" style="margin-left:auto;color:var(--t3);font:500 11px var(--mono);text-decoration:none">${esc(x.sig.slice(0, 8))}…</a>` : '') : `<span class="t-err">${esc(String(x?.error || 'failed').slice(0, 60))}</span>`}</li>`).join('')}</ul>` : ''
+      el.innerHTML = `<div class="t-hd"><i></i><span>${esc(tx)}</span>${o.sig ? `<a href="https://solscan.io/tx/${esc(o.sig)}" target="_blank" rel="noopener">${esc(o.sig.slice(0, 8))}…</a>` : ''}<button type="button" title="Close">${ic('close')}</button></div>${list}`
       el.querySelector('.t-hd button').onclick = bye
-      clearTimeout(tm); tm = setTimeout(bye, o.ttl || ttl || (k === 'pend' ? 60000 : 7000))
+      clearTimeout(tm); tm = setTimeout(bye, o.ttl || ttl || (k === 't-pend' ? 60000 : 7000))
     }
     set(text, kind)
     return { set, bye }
@@ -811,7 +952,7 @@ html.trx-coin .topbar .crumb { display: none !important; }
   // ---------------------------------------------------------------- Jupiter: the three lists and the cards on screen
   const post = (path, body, ms = 8000) => fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) }).then((r) => { if (!r.ok) throw new Error('jupiter ' + r.status); return r.json() })
   const get = (path, ms = 8000) => fetch(API + path, { signal: AbortSignal.timeout(ms) }).then((r) => { if (!r.ok) throw new Error('jupiter ' + r.status); return r.json() })
-  let gemsBusy = false, gemsN = 0, lastGems = 0
+  let gemsBusy = false, lastGems = 0
   async function gems(all) {
     if (gemsBusy) return; gemsBusy = true
     const tf = '24h', body = { recent: serverF(S.f.new, tf) }
@@ -824,14 +965,14 @@ html.trx-coin .topbar .crumb { display: none !important; }
       stat.polls++; lastGems = now(); kick(true); paintStatus()
     } catch { stat.pollErr++; paintStatus() } finally { gemsBusy = false }
   }
-  const gemsNow = () => { if (active) { gems(true) } }
+  const gemsNow = () => { if (active) gems(true) }
   let enrBusy = false
   async function enrich() {
     if (enrBusy || S.tab === 'trending') return
     const want = []
     for (const c of Object.values(C)) for (const m of c.vis) { const t = T.get(m); if (t && now() - t.enrAt > 2000) want.push(t) }
     want.sort((a, b) => a.enrAt - b.enrAt)
-    if (want.length < 60) { const have = new Set(want), more = []; for (const t of T.values()) if (t.pulse && t.mc == null && !have.has(t) && (t.srcJ || now() - t.created > 4000) && now() - t.enrAt > 20000) more.push(t); more.sort((a, b) => a.enrAt - b.enrAt); want.push(...more.slice(0, 60 - want.length)) }
+    if (want.length < 60) { const have = new Set(want), more = []; for (const t of T.values()) if (t.pulse && (!t.full || t.mc == null) && !have.has(t) && (t.srcJ || now() - t.created > 4000) && now() - t.enrAt > 15000) more.push(t); more.sort((a, b) => a.enrAt - b.enrAt); want.push(...more.slice(0, 60 - want.length)) }
     if (!want.length) return
     const ids = want.slice(0, 60)
     enrBusy = true
@@ -842,20 +983,18 @@ html.trx-coin .topbar .crumb { display: none !important; }
       stat.enrich++; kick(true)
     } catch {} finally { enrBusy = false }
   }
-  // prune what no column shows any more
   function prune() {
     const shown = new Set(); for (const c of Object.values(C)) for (const m of c.rows.keys()) shown.add(m)
     for (const m of trendRows.keys()) shown.add(m)
-    const old = now() - 6 * 60e3
-    for (const [m, t] of T) if (!shown.has(m) && t.touched < old && m !== hoverM) T.delete(m)
+    const keep = window.DzzCoin?.current?.(), old = now() - 6 * 60e3
+    for (const [m, t] of T) if (!shown.has(m) && t.touched < old && m !== hoverM && m !== keep) T.delete(m)
     if (T.size > 2500) { const l = [...T.values()].filter((t) => !shown.has(t.m)).sort((a, b) => a.touched - b.touched); for (const t of l.slice(0, T.size - 2000)) T.delete(t.m) }
-    if (stat.delays.length > 500) stat.delays.splice(0, stat.delays.length - 500)
-    if (stat.jupDelays.length > 500) stat.jupDelays.splice(0, stat.jupDelays.length - 500)
+    for (const k of ['delays', 'srvDelays', 'jupDelays']) if (stat[k].length > 500) stat[k].splice(0, stat[k].length - 500)
   }
 
   // ---------------------------------------------------------------- Trending
   let trendList = [], trendAt = 0, trendBusy = false, trendDirty = false
-  const trendRows = new Map()   // mint -> { tr, refs }
+  const trendRows = new Map()
   const ATH = new Map(); const athQ = []; let athRun = 0
   async function trendLoad(force) {
     if (trendBusy || (!force && now() - trendAt < 11000)) return
@@ -863,114 +1002,112 @@ html.trx-coin .topbar .crumb { display: none !important; }
     try {
       const { tf, cat, pad } = S.trend
       const j = await get(`/v2/assets/${cat}/${tf}?limit=100${pad ? '&launchpads=' + encodeURIComponent(pad) : ''}`)
-      trendList = (j?.assets || []).map((a) => { const t = fromJ(a, 'trend'); if (t) t.tj = a; return t }).filter(Boolean)
+      trendList = (j?.assets || []).map((a) => { const t = fromJ(a, 'trend'); if (t) { t.tj = a; t.full = true } return t }).filter(Boolean)
       trendAt = now(); $('trxTSt').textContent = `${trendList.length} coins · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
       trendPaint()
-    } catch (e) { $('trxTSt').textContent = 'Jupiter did not answer, retrying' } finally { trendBusy = false }
+    } catch { $('trxTSt').textContent = 'Jupiter did not answer, retrying' } finally { trendBusy = false }
   }
   const tfStats = (t) => t.tj?.['stats' + S.trend.tf] || t.j?.['stats' + S.trend.tf] || {}
   const TVAL = { mc: (t) => t.mc, ath: (t) => Math.max(ATH.get(t.m) || 0, t.mc || 0) || null, liq: (t) => t.liq, vol: (t) => { const s = tfStats(t); return (s.buyVolume || 0) + (s.sellVolume || 0) }, tx: (t) => { const s = tfStats(t); return (s.numBuys || 0) + (s.numSells || 0) }, hold: (t) => t.hold, fees: (t) => t.fees, kol: (t) => t.tj?.ctLikes ?? null }
   function trendPaint() {
     trendDirty = false
     if (!trendEl || trendEl.hidden) return
-    let list = trendList.filter(matchQ)
+    let list = trendList.filter((t) => matchQ(t) && (S.showHidden || !hiddenWhy(t)))
     const so = S.trend.sort[S.trend.tf]
     if (so && TVAL[so.k]) { const f = TVAL[so.k]; list = [...list].sort((a, b) => ((f(a) ?? -Infinity) - (f(b) ?? -Infinity)) * (so.d === 1 ? 1 : -1)) }
     trendEl.querySelectorAll('th[data-k]').forEach((th) => { th.classList.toggle('t-s', so?.k === th.dataset.k); th.classList.toggle('t-asc', so?.k === th.dataset.k && so.d === 1) })
     $('trxTEmpty').hidden = list.length > 0; if (!list.length) $('trxTEmpty').textContent = trendAt ? (query ? 'No coin matches the search' : 'Nothing trending for this filter') : 'Loading…'
-    const body = $('trxTBody'), want = new Set(list.map((t) => t.m))
+    const body = $('trxTBody'), want = new Set(list.map((t) => t.m)), qb = ic('bolt') + fAmt(S.amt)
     for (const [m, r] of trendRows) if (!want.has(m)) { r.tr.remove(); trendRows.delete(m) }
     let ref = body.firstChild
     list.forEach((t, i) => {
       let r = trendRows.get(t.m)
       if (!r) { const tr = document.createElement('tr'); tr.dataset.m = t.m; r = { tr, k: '' }; trendRows.set(t.m, r); athObs?.observe(tr) }
       const s = tfStats(t), b = s.numBuys || 0, sl = s.numSells || 0, chg = s.priceChange, ath = TVAL.ath(t), au = t.tj?.audit || {}
-      const key = [i, t.icon, t.mc, chg, ath, t.liq, b, sl, s.buyVolume, s.sellVolume, t.hold, t.fees, t.tj?.ctLikes, t.tj?.smartCtLikes, t.top10, t.dev, t.dexPaid, qbHtml, t.x, t.web, t.tg].join('|')
+      const key = [i, t.icon, t.mc, chg, ath, t.liq, b, sl, s.buyVolume, s.sellVolume, t.hold, t.fees, t.tj?.ctLikes, t.tj?.smartCtLikes, t.top10, t.dev, t.dexPaid, qb, t.x, t.web, t.tg].join('|')
       if (r.k !== key) {
         r.k = key
-        const pu = padLogo(t.lp)
-        r.tr.innerHTML = `<td class="t-rk">${i + 1}</td><td class="t-tk"><div class="trx-tk"><span class="t-av">${t.icon ? `<img src="${esc(t.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : esc((t.sym || '?').slice(0, 2))}${pu && t.lp ? `<i class="t-pad" title="${esc(padName(t.lp))}"><img src="${esc(pu)}" alt="" onerror="this.remove()"></i>` : ''}</span><div><b>${esc(t.sym || '—')}</b><span>${esc(fAge(now() - (t.created || now())))}${t.x ? `<a href="${esc(t.x)}" target="_blank" rel="noopener">${ic('x')}</a>` : ''}${t.web ? `<a href="${esc(t.web)}" target="_blank" rel="noopener">${ic('web')}</a>` : ''}${t.tg ? `<a href="${esc(t.tg)}" target="_blank" rel="noopener">${ic('tg')}</a>` : ''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</span></span></div></div></td>`
+        r.tr.innerHTML = `<td class="t-rk">${i + 1}</td><td class="t-tk"><div class="trx-tk"><span class="t-av">${t.icon ? `<img src="${esc(t.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror="this.remove()">` : esc((t.sym || '?').slice(0, 2))}</span><div><b>${esc(t.sym || '—')}</b><span>${esc(fAge(now() - (t.created || now())))}${t.x ? `<a href="${esc(t.x)}" target="_blank" rel="noopener">${ic('x')}</a>` : ''}${t.web ? `<a href="${esc(t.web)}" target="_blank" rel="noopener">${ic('web')}</a>` : ''}${t.tg ? `<a href="${esc(t.tg)}" target="_blank" rel="noopener">${ic('tg')}</a>` : ''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</span></span></div></div></td>`
           + `<td><b>${fU(t.mc)}</b><span class="t-sub ${chg > 0 ? 'trx-up' : chg < 0 ? 'trx-dn' : ''}">${chg == null ? '' : (chg > 0 ? '+' : '') + (Math.abs(chg) >= 1000 ? fN(chg) : chg.toFixed(1)) + '%'}</span></td>`
           + `<td>${ath ? fU(ath) : '—'}${ath && t.mc ? `<span class="t-sub" style="color:var(--t3)">${t.mc >= ath * 0.98 ? 'at ATH' : '-' + Math.round((1 - t.mc / ath) * 100) + '%'}</span>` : ''}</td>`
           + `<td>${fU(t.liq)}</td><td><b>${fU(TVAL.vol(t))}</b></td>`
           + `<td><b>${fI(b + sl)}</b><span class="t-sub t-bs"><span class="trx-up">${fI(b)}</span> / <span class="trx-dn">${fI(sl)}</span></span></td>`
           + `<td>${fI(t.hold)}</td><td>${t.fees == null ? '—' : SOLM + fS(t.fees)}</td>`
           + `<td>${t.tj?.ctLikes != null ? fI(t.tj.ctLikes) : '—'}${t.tj?.smartCtLikes ? `<span class="t-sub" style="color:rgb(var(--acc-rgb))">${fI(t.tj.smartCtLikes)} smart</span>` : ''}</td>`
-          + `<td>${t.top10 != null ? `<span class="trx-p ${tier(t.top10, 15, 30)}" title="Top 10 holders">${ic('top')}${fP(t.top10)}</span>` : ''}${t.dev != null ? `<span class="trx-p ${tier(t.dev, 5, 15)}" title="Dev holds">${ic('dev')}${fP(t.dev)}</span>` : ''}${t.tj?.mintAuthority && !au.mintAuthorityDisabled ? `<span class="trx-p t-a" title="Mint authority not revoked">Mint</span>` : ''}${t.tj?.freezeAuthority && !au.freezeAuthorityDisabled ? `<span class="trx-p t-a" title="Freeze authority not revoked">Freeze</span>` : ''}${t.dexPaid ? `<span class="trx-p t-dex" title="DexScreener profile paid">DEX</span>` : ''}</td>`
-          + `<td class="t-qb"><button type="button" class="trx-qb">${qbHtml}</button></td>`
+          + `<td>${t.top10 != null ? `<span class="trx-p ${red(t.top10, 15)}" title="Top 10 holders">${ic('user')}${fP(t.top10)}</span>` : ''}${t.dev != null ? `<span class="trx-p ${red(t.dev, 15)}" title="Dev holds">${ic('dev')}${fP(t.dev)}</span>` : ''}${t.tj?.mintAuthority && !au.mintAuthorityDisabled ? `<span class="trx-p t-a" title="Mint authority not revoked">Mint</span>` : ''}${t.tj?.freezeAuthority && !au.freezeAuthorityDisabled ? `<span class="trx-p t-a" title="Freeze authority not revoked">Freeze</span>` : ''}${t.dexPaid ? `<span class="trx-p t-dex" title="DexScreener profile paid">Paid</span>` : ''}</td>`
+          + `<td class="t-qb"><button type="button" class="trx-qb" data-act="buy">${qb}</button></td>`
       }
       if (r.tr === ref) ref = ref.nextSibling; else body.insertBefore(r.tr, ref)
     })
   }
   let athObs = null
-  function athInit() {
-    athObs = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { const m = e.target.dataset.m; if (m && !ATH.has(m) && !athQ.includes(m)) { athQ.push(m); athPump() } } }, { root: trendEl.querySelector('.trx-tw'), rootMargin: '100px 0px' })
-  }
+  function athInit() { athObs = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { const m = e.target.dataset.m; if (m && !ATH.has(m) && !athQ.includes(m)) { athQ.push(m); athPump() } } }, { root: trendEl.querySelector('.trx-tw'), rootMargin: '100px 0px' }) }
   function athPump() {
     while (athRun < 3 && athQ.length) {
       const m = athQ.shift(); if (ATH.has(m)) continue
       athRun++; ATH.set(m, 0)
       get(`/v2/charts/${m}?interval=1_HOUR&to=${now() + 60000}&candles=1000&type=mcap&quote=usd`, 10000).then((j) => {
         let hi = 0; for (const c of j?.candles || []) if (c.high > hi) hi = c.high
-        ATH.set(m, hi); const t = T.get(m); if (t) { dirty.add(m); trendDirty = true; kick() }
+        ATH.set(m, hi); if (T.get(m)) { dirty.add(m); trendDirty = true; kick() }
       }).catch(() => ATH.delete(m)).finally(() => { athRun--; athPump() })
     }
-  }
-  function onTrendClick(e) {
-    const tr = e.target.closest('tr[data-m]'); if (!tr || e.target.closest('a')) return
-    const t = T.get(tr.dataset.m); if (!t) return
-    if (e.target.closest('.trx-qb')) { e.stopPropagation(); return quickBuy(t, e.target.closest('.trx-qb')) }
-    openCoin(t)
   }
 
   // ---------------------------------------------------------------- status + lifecycle
   function paintStatus() {
     const el = $('trxSt'); if (!el) return
-    const ds = window.DzzStream, s = ds?.status?.() || 'idle', lat = ds?.latency?.()
-    const jupOk = now() - lastGems < 10000
-    const live = s === 'open'
-    el.className = 'trx-st ' + (live && jupOk ? 't-ok' : live || jupOk ? 't-warn' : '')
+    const ds = window.DzzStream, s = ds?.status?.() || 'off', lat = ds?.latency?.()
+    const jupOk = now() - lastGems < 10000, live = s === 'open'
+    el.className = 'trx-st ' + (jupOk ? 't-ok' : live ? 't-warn' : '')
     el.querySelector('span').textContent = live ? `Live${lat != null ? ' ' + lat + ' ms' : ''}` : jupOk ? 'Jupiter' : 'Connecting'
-    el.title = `dzz stream: ${s}${lat != null ? ` (${lat} ms)` : ''} · Jupiter: ${jupOk ? 'updated ' + Math.round((now() - lastGems) / 1000) + ' s ago' : 'waiting'}`
+    el.title = `Jupiter: ${jupOk ? 'updated ' + Math.round((now() - lastGems) / 1000) + ' s ago' : 'waiting'} · dzz stream: ${s}${lat != null ? ` (${lat} ms)` : ''}`
   }
   let active = false, timers = [], offNew = null, offSt = null
-  function setH() { if (!root || !active) return; const top = root.getBoundingClientRect().top, bar = document.querySelector('.sbar')?.offsetHeight || 30; root.style.setProperty('--trxh', Math.max(420, Math.floor(innerHeight - top - bar - 10)) + 'px') }
+  function setH() { if (!root || !active) return; const top = root.getBoundingClientRect().top, bar = document.querySelector('.sbar')?.offsetHeight || 30; root.style.setProperty('--trxh', Math.max(420, Math.floor(innerHeight - top - bar - 8)) + 'px') }
   function start() {
     if (active) return
     if (!build()) return
     active = true; document.documentElement.classList.add('trx-on')
-    paintTop(); requestAnimationFrame(setH)
+    paintTop(); setH()
+    // back from a coin: the same scroll, nothing paused under a pointer that is no longer there
+    for (const c of Object.values(C)) { c.paused = false; c.el.classList.remove('t-paused'); if (c.scroll) c.list.scrollTop = c.scroll }
+    requestAnimationFrame(() => { setH(); for (const c of Object.values(C)) if (c.scroll && c.list.scrollTop !== c.scroll) c.list.scrollTop = c.scroll })
     gems(true)
     let n = 0
-    timers.push(setInterval(() => { if (document.hidden) return; n++; if (S.tab !== 'trending') gems(n % 3 === 0) }, 2000))
+    timers.push(setInterval(() => { if (document.hidden) return; n++; if (S.tab !== 'trending') gems(n % 3 === 0) }, 1500))
     timers.push(setInterval(() => { if (!document.hidden) enrich() }, 2500))
     timers.push(setInterval(() => { if (document.hidden) return; const t = now(); for (const c of Object.values(C)) for (const m of c.vis) { const r = c.rows.get(m); if (r) tickAge(r, t) } paintStatus() }, 1000))
     timers.push(setInterval(() => { if (!document.hidden && S.tab === 'trending') trendLoad() }, 3000))
     timers.push(setInterval(prune, 30000))
+    timers.push(setInterval(() => { if (!document.hidden) paintWal() }, 30000))
     if (!athObs) athInit()
     if (window.DzzStream) { let firstB = true; offNew = DzzStream.onNew((list) => { backlog = firstB && (list || []).length > 3; firstB = false; for (const x of list || []) fromS(x); backlog = false; kick(true) }); offSt = DzzStream.onStatus(paintStatus) }
     if (S.tab === 'trending') trendLoad(true)
-    kick(true)
+    window.DzzChart?.load?.().catch(() => {})   // the coin page's chart library, ready before the first click
+    kick(true, true)
   }
   function stop() {
     if (!active) return
+    for (const c of Object.values(C)) c.scroll = c.list.scrollTop
     active = false; document.documentElement.classList.remove('trx-on')
     for (const t of timers) clearInterval(t); timers = []
     try { offNew?.() } catch {} try { offSt?.() } catch {} offNew = offSt = null
     unhover(); closePop()
   }
   const onTrenches = () => (location.hash.slice(1).split('&')[0] || '') === 'trenches'
-  function route() { if (onTrenches()) start(); else stop(); backBtn() }
-  addEventListener('hashchange', () => setTimeout(route, 0))
+  function route() { if (onTrenches()) start(); else stop() }
+  addEventListener('hashchange', route)
   addEventListener('resize', () => { setH(); if (active) paintTop() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden && active) { gems(true); kick(true) } })
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', route) : route()
-  setInterval(() => { if (location.hash.startsWith('#launch') || document.documentElement.classList.contains('trx-coin')) backBtn() }, 700)
 
   window.DzzTrenches = {
-    stats: () => { const q = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))]) }; return { tokens: T.size, streamNew: stat.streamNew, jupNew: stat.jupNew, streamDelayP50: q(stat.delays, 0.5), streamDelayP95: q(stat.delays, 0.95), serverDelayP50: q(stat.srvDelays, 0.5), jupDelayP50: q(stat.jupDelays, 0.5), jupDelayP95: q(stat.jupDelays, 0.95), polls: stat.polls, pollErr: stat.pollErr, enrich: stat.enrich, updates: stat.updates, rows: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.rows.size])), totals: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.total])), secs: Math.round((now() - stat.start) / 1000) } },
-    tokens: () => T, refresh: () => { gems(true); trendLoad(true) }, open: (m) => openCoin(T.get(m) || { m }),
-    // push Jupiter-shaped asset rows in (what the polls do); used by tools/look-tr.mjs to load-test the renderer
+    stats: () => { const q = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))]) }; return { tokens: T.size, streamNew: stat.streamNew, jupNew: stat.jupNew, streamDelayP50: q(stat.delays, 0.5), streamDelayP95: q(stat.delays, 0.95), jupDelayP50: q(stat.jupDelays, 0.5), jupDelayP95: q(stat.jupDelays, 0.95), polls: stat.polls, pollErr: stat.pollErr, enrich: stat.enrich, updates: stat.updates, opens: stat.opens, hidden: { ca: H.ca.size, dev: H.dev.size, kw: H.kw.length }, rows: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.rows.size])), totals: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, c.total])), secs: Math.round((now() - stat.start) / 1000) } },
+    tokens: () => T, token: (m) => T.get(m), refresh: () => { gems(true); trendLoad(true) }, open: openCoin,
     ingest: (assets, cat = null) => { for (const x of assets || []) fromJ(x, cat); kick(true) },
+    fromAsset: (a) => fromJ(a, null),
+    // shared with the coin page
+    picked, solWallets, walletPop: (a) => walletPop(a), balances, buyWith, ledger, toast: toastNew, ic, sprite, fmt: { fU, fI, fP, fS, fN, fAge, fAmt, short, red, xHandle }, pad: { logo: padLogo, name: padName, color: padColor },
+    hidden: () => ({ ca: [...H.ca], dev: [...H.dev], kw: [...H.kw] }), isHidden: (t) => !!hiddenWhy(typeof t === 'string' ? T.get(t) || { m: t, name: '', sym: '' } : t), hideCoin, hideDev, unhide,
   }
 })()

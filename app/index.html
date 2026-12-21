@@ -894,6 +894,7 @@ body.pc-on { overflow: hidden; }
 
     <!-- TRENCHES (assets/trenches.js builds it) -->
     <section class="view" data-view="trenches" hidden></section>
+    <section class="view" data-view="coin" hidden></section>
 
     <!-- DASHBOARD -->
     <section class="view" data-view="dashboard" hidden>
@@ -2766,9 +2767,9 @@ summary(); stats()
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const TITLES = { dashboard: 'Dashboard', trenches: 'Trenches', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', extension: 'Extension', account: 'Account' }
+  const TITLES = { dashboard: 'Dashboard', trenches: 'Trenches', coin: 'Coin', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', extension: 'Extension', account: 'Account' }
   function show() {
-    const v = (location.hash.slice(1).split('&')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'   // #desktop (dzz for PC, removed) lands on the dashboard
+    const v = (location.hash.slice(1).split('&')[0].split('/')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'   // #coin/<mint> = the coin page; #desktop (dzz for PC, removed) lands on the dashboard
     if (v === 'explore') return location.replace('#board')   // Explore became the leaderboard
     document.querySelectorAll('.view').forEach((s) => (s.hidden = s.dataset.view !== id))
     document.querySelectorAll('.nv').forEach((a) => a.classList.toggle('on', a.dataset.view === id))
@@ -3603,7 +3604,8 @@ summary(); stats()
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
 <script src="/assets/live.js?v=7"></script>
-<script src="/assets/trenches.js?v=2"></script>
+<script src="/assets/trenches.js?v=3"></script>
+<script src="/assets/coinpage.js?v=1"></script>
 <script src="/assets/settings.js?v=6"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
