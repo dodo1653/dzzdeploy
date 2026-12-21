@@ -86,6 +86,12 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 #privBox.open { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); width: min(440px, 86vw); margin: 0 !important; padding: 14px 16px; border-radius: 12px; border: 1px solid #26272b; background: #141416; box-shadow: 0 30px 70px -24px #000; animation: pvin .28s cubic-bezier(.2,.8,.2,1); }
 #privBox.open::before { content: 'Private launch wallet'; display: block; margin-bottom: 4px; font: 600 13px var(--head); color: var(--ink); }
 @keyframes pvin { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+/* Launch page text in the app's face (Settings > Font), not the code face */
+.lv-entry input { font: 400 14px/20px var(--ui) !important; height: 34px !important; border-radius: 8px !important; }
+.sum { font: 400 13px/1.7 var(--ui) !important; } .sum b { font-variant-numeric: tabular-nums; }
+.lx-stats b { font: 600 13px var(--ui) !important; font-variant-numeric: tabular-nums; }
+.addr .help, #stats, .keynote { font-family: var(--ui) !important; }
+#buy.in.mono { font-family: var(--ui) !important; font-variant-numeric: tabular-nums; }
 `
   document.head.appendChild(st)
 
