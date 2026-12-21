@@ -25,8 +25,8 @@
   const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d } catch { return d } }
   const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch {} }
   const cfg = () => ({ buys: [0.5, 1, 2, 5], sells: [25, 50, 75, 100], devPct: 50, ...lsGet(CFGK, {}) })
-  // the speed preset picked in Tasks (slippage %, Jito tip; tip undefined = the live tip floor); sells take at least 30 %
-  const speed = (kind) => { const v = window.DzzTasks?.speed?.() || { slippage: 20 }; return { slippage: kind === 'sell' ? Math.max(30, +v.slippage || 20) : +v.slippage || 20, ...(v.tip != null ? { tip: v.tip } : {}) } }
+  // the lowest Jito tip that lands (the kit reads the live tip floor); slippage 20 % on buys, 30 % on sells
+  const speed = (kind) => ({ slippage: kind === 'sell' ? 30 : 20 })
   // the Sniper and Buy task groups of a draft (dzz-tasks), to tag their wallets
   const taskGroups = (id) => { const a = lsGet('dzz-tasks', {}); let d = id && a[id]; if (!d) { try { d = a[localStorage.getItem('dzz-launch-active') || '_'] } catch {} } d ||= a._ || {}; return { snipe: d.snipe?.group || '', buy: d.buy?.group || '' } }
 
@@ -313,7 +313,7 @@
           <div class="lv-cv" id="lvCv"><canvas id="lvCanvas"></canvas><div class="lvc-em" id="lvEm">Waiting for the first trades…</div></div>
           <div class="lv-w"><div class="lv-h"><span class="lvc-lb">Wallets</span><span class="lvc-mut" id="lvWsum"></span><span class="lvc-sp"></span>
               <button type="button" class="lv-btn lvc-ghost" id="lvCfgB">Amounts</button><button type="button" class="lv-btn lvc-red" id="lvSellAll">Sell all</button></div>
-            <div class="lv-cfg" id="lvCfg" hidden>Buy <input id="lvCfgBuy" spellcheck="false"> SOL · Sell <input id="lvCfgSell" spellcheck="false"> % · slippage and tip follow the speed preset in Tasks</div>
+            <div class="lv-cfg" id="lvCfg" hidden>Buy <input id="lvCfgBuy" spellcheck="false"> SOL · Sell <input id="lvCfgSell" spellcheck="false"> %</div>
             <div class="lv-tw"><table class="lv-tb"><thead><tr><th>Wallet</th><th class="lvc-r">SOL</th><th class="lvc-r">Tokens</th><th class="lvc-r lvc-hide-s">%</th><th class="lvc-r">Value</th><th>Buy ◎</th><th>Sell %</th></tr></thead><tbody id="lvWb"></tbody></table></div>
             <div class="lv-more" id="lvMore"></div></div>
         </div>
@@ -387,7 +387,7 @@
     if (top._h !== html) { top.innerHTML = html; top._h = html }   // only when a figure changed: a click on Copy is never lost to a redraw
     q('lvStat').innerHTML = `<span class="lv-live${c?.complete ? ' lvc-off' : ''}"><i></i>${c?.complete ? 'Left its curve' : S.feedErr > 2 ? 'Reconnecting…' : ago == null ? 'Live' : 'Live · last trade ' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ' ago'}</span>`
     const sp = speed('buy'), d = S.dev?.addr && S.own.get(S.dev.addr), dh = d ? S.hold[d.addr] : null
-    P.querySelector('#lvSpeed').textContent = `${d ? `dev holds ${dh != null ? fTok(dh) : '–'} · ` : ''}slippage ${sp.slippage}% (sells ${speed('sell').slippage}%) · tip ${sp.tip ? sp.tip + ' SOL' : 'auto'}`
+    P.querySelector('#lvSpeed').textContent = `${d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : ''}`
     P.querySelectorAll('[data-act="dev100"], [data-act="devpct"]').forEach((b) => (b.disabled = !d || (!d.secret && !tasksOn())))
   }
 

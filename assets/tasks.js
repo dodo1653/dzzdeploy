@@ -10,7 +10,6 @@
 //                        between buys (random in a range), N rounds through the list, a budget cap, stop at a market cap or
 //                        at X SOL outside; Pause / Resume / Stop while it runs
 //   Sniper              the wallets of a group buy together the moment the coin is live (one Jito bundle), retried if it fails
-//   Speed P1 / P2 / P3  slippage and Jito tip for every task buy and sell (tip 0 = the live tip floor)
 // CTO                   watch someone else's dev wallet for an hour (extendable): the moment it creates a pump.fun coin, the
 //                        tasks above start on that coin (a Sniper fires straight away)
 // Keybinds (Settings > Keybinds) call DzzTasks: dump all, dev sell 100 % / a share, buy task start-pause / stop.
@@ -26,11 +25,9 @@
   const cfg = () => { const a = all()[draftId()] || {}; return JSON.parse(JSON.stringify({ ...DEF, ...a, dev: { ...DEF.dev, ...a.dev }, dump: { ...DEF.dump, ...a.dump }, counter: { ...DEF.counter, ...a.counter }, buy: { ...DEF.buy, ...a.buy }, snipe: { ...DEF.snipe, ...a.snipe }, stopBuy: { ...DEF.stopBuy, ...a.stopBuy } })) }
   const setCfg = (c) => { const a = all(); a[draftId()] = c; try { localStorage.setItem(KEY, JSON.stringify(a)) } catch {} }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-  // speed presets: slippage % and Jito tip in SOL (0 = the live tip floor), one picked at a time
-  const SK = 'dzz-task-speed', SDEF = { cur: 1, p: { 1: { slip: 20, tip: 0 }, 2: { slip: 30, tip: 0.001 }, 3: { slip: 50, tip: 0.003 } } }
-  const speed = () => { try { const v = JSON.parse(localStorage.getItem(SK) || 'null'); return v && v.p ? v : JSON.parse(JSON.stringify(SDEF)) } catch { return JSON.parse(JSON.stringify(SDEF)) } }
-  const setSpeed = (v) => { try { localStorage.setItem(SK, JSON.stringify(v)) } catch {} }
-  const sp = () => { const v = speed(), x = v.p[v.cur] || SDEF.p[1]; return { slippage: +x.slip || 20, tip: +x.tip > 0 ? +x.tip : undefined } }
+  // every task trade: the lowest Jito tip that lands (the kit reads the live tip floor), 20 % slippage on buys, 30 % on sells
+  const sp = () => ({ slippage: 20 })
+  try { localStorage.removeItem('dzz-task-speed') } catch {}
   const usd = () => window.dzzSolUsd || (typeof solUsd === 'number' && solUsd) || 0
 
   // ---------------------------------------------------------------- the card
@@ -124,8 +121,7 @@
             ${fld('From market cap', inp('counter', 'fromK', c.counter.fromK, '$K'))}
             ${fld('Buys of at least', inp('counter', 'min', c.counter.min, 'SOL'))}`)}
         </div>
-        <div class="tk-sec"><h4>Settings</h4>
-          <div class="tk-r open" id="tkSpeed">${speedHtml()}</div>
+        <div class="tk-sec"><h4>Without launching</h4>
           <div class="tk-r"><div class="tk-top"><div class="tk-t"><b>Run without launching</b><small>Start these tasks on a coin that is already live, or on the next coin a dev wallet creates (CTO)</small></div></div>
             <div class="tk-run" id="tkRun"><input id="tkCa" placeholder="Coin address" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkGo" type="button">Start</button></div>
             <div class="tk-run" id="tkCtoRow"><input id="tkCto" placeholder="Dev wallet to watch for an hour" spellcheck="false" autocomplete="off"><button class="btn sm" id="tkWatch" type="button">Watch</button></div></div>
@@ -136,11 +132,6 @@
   // the wallet groups (Wallets page) for the Buy task, and their keys
   const groupOpts = (cur) => { const g = window.DzzWalletGroups?.groups() || []; return `<option value="">pick a group</option>` + g.map((x) => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)} · ${window.DzzWalletGroups.inGroup(x).length}</option>`).join('') }
   const groupSecrets = (g) => { if (!g) return []; const want = new Set(window.DzzWalletGroups?.inGroup(g) || []); return ((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => want.has(w.publicKey) && w.secretKey && !w.archived).map((w) => w.secretKey) }
-  function speedHtml() {
-    const v = speed(), x = v.p[v.cur]
-    return `<div class="tk-top"><div class="tk-t"><b>Speed</b><small>Slippage and Jito tip for every task buy and sell</small></div><span class="tk-seg">${[1, 2, 3].map((n) => `<button type="button" data-sp="${n}" class="${v.cur === n ? 'on' : ''}" title="slippage ${v.p[n].slip}% · tip ${v.p[n].tip > 0 ? v.p[n].tip + ' SOL' : 'auto'}">P${n}</button>`).join('')}</span></div>
-      <div class="tk-grid"><label class="tk-f"><span class="l">Slippage</span><span class="tk-in"><input type="number" min="1" max="99" step="1" data-sp-k="slip" value="${x.slip}"><em>%</em></span></label><label class="tk-f"><span class="l">Jito tip</span><span class="tk-in"><input type="number" min="0" step="0.0001" data-sp-k="tip" value="${x.tip || ''}" placeholder="auto"><em>SOL</em></span></label></div>`
-  }
   let card = null
   function mount() {
     const work = $('lxWork'); if (!work || $('tkCard')) return
@@ -153,9 +144,7 @@
       if (a === 'buy' && b === 'gapMax' && c.buy.gapMax < c.buy.gapMin) c.buy.gapMax = c.buy.gapMin
       setCfg(c); if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') paint()
     })
-    card.addEventListener('input', (e) => { const k = e.target.dataset.spK; if (!k) return; const v = speed(); v.p[v.cur][k] = Math.max(0, +e.target.value || 0); setSpeed(v) })
     card.addEventListener('click', (e) => {
-      const spb = e.target.closest('[data-sp]'); if (spb) { const v = speed(); v.cur = +spb.dataset.sp; setSpeed(v); $('tkSpeed').innerHTML = speedHtml(); return }
       if (e.target.id === 'tkStop') stop('stopped by you'); if (e.target.id === 'tkDump') dumpAll()
       if (e.target.id === 'tkPause' && R?.buy) { R.buy.paused = !R.buy.paused; log(R.buy.paused ? 'Buy task paused' : 'Buy task resumed'); buyLive() }
       if (e.target.id === 'tkBuyStop' && R?.buy) { R.buy.done = true; log('Buy task stopped by you'); buyLive() }
