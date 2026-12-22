@@ -667,7 +667,32 @@
       return r
     }
   }
-  function hookAll() { wrapTrade(window.PumpLaunch); wrapTrade(window.DzzTrade); hookLaunch() }
+  function hookAll() { wrapTrade(window.PumpLaunch); wrapTrade(window.DzzTrade); wrapTrade(window.MeteoraLaunch); hookLaunch(); hookMeteora() }
+  // a Meteora launch starts the tasks too (2026-12-22: the owner's first Meteora launch ran none: only pump.fun launches were hooked).
+  // MeteoraLaunch loads when the Meteora pad is first used, so this hooks it as soon as it appears. The Sniper aims from the
+  // launch's own slot (blocks 1-3; block 0 would need the buys inside Meteora's create bundle, so it fires as block 1)
+  function hookMeteora() {
+    const M = window.MeteoraLaunch; if (!M || M._tasksLaunchHooked) return; M._tasksLaunchHooked = true
+    const sym = () => ($('sym')?.value || '').trim().replace(/^\$+/, '')
+    for (const name of ['launch', 'launchFirstBlock']) {
+      const f = M[name]; if (typeof f !== 'function') continue
+      M[name] = async (o, note) => {
+        const r = await f.call(M, o, note)
+        try {
+          if (r?.mint) {
+            const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
+            const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null
+            if (S) { S.mint = r.mint; S.sig = r.signature || null; armed.add(S.mint) }
+            const fb = name === 'launchFirstBlock' ? (o.wallets || []) : []
+            start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: fb.map((w) => w.secret).filter(Boolean), ownIn: (+o.buySol || +o.buy || 0) + fb.reduce((a, w) => a + (+w.sol || +w.buySol || 0), 0), snipe: S })
+            if (S) runSnipe(S)
+          }
+        } catch (e) { log('Tasks could not start on the Meteora launch: ' + String(e.message || e).slice(0, 120)) }
+        return r
+      }
+    }
+  }
+  setInterval(() => { if (!window.MeteoraLaunch?._tasksLaunchHooked) hookAll() }, 1000)
   const solPair = (o) => !o.quoteCoin && (!o.pair || o.pair === 'SOL')
   let inLaunch = false
   function hookLaunch() {

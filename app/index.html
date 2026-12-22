@@ -1710,7 +1710,7 @@ if (METEORA_JS) {
   seg('mgrad', (v) => { mGrad = +v; mNotes(); summary(); mCheck() })
   seg('mstart', (v) => { mStart = +v; if (mStart) loadSolUsd(); fixGrad(); mNotes(); summary(); mCheck() })
   seg('msnipe', (v) => { mSnipe = v === '1'; mNotes(); summary(); mCheck() })
-  seg('mpriv', (v) => { mPriv = v === '1'; $('privBox').hidden = !mPriv; if (mPriv) privInit().catch((e) => pnote(String(e.message || e), true)); summary() })
+  seg('mpriv', (v) => { mPriv = v === '1'; if ($('fromSel')) { $('fromSel').disabled = mPriv; $('fromSel').title = mPriv ? 'Private launch is on: the private launch wallet launches' : '' }; $('privBox').hidden = !mPriv; if (mPriv) privInit().catch((e) => pnote(String(e.message || e), true)); summary() })
   seg('mcust', () => mcPaint())
   const mcOn = () => $('mcust')?.querySelector('button.on')?.dataset.v === '1'
   window.dzzCurveAdv = () => mcOn() ? { spl: $('mcTok').value === 'spl', supply: +$('mcSupply').value, snipeSecs: +$('mcSnipe').value, dynamicFee: $('mcDyn').value === '1', poolFeeBps: +$('mcPool').value, lockLp: +$('mcLp').value, vestPct: +$('mcVest').value, vestDays: +$('mcVestDays').value, cliffDays: +$('mcCliff').value, editable: $('mcMeta').value === 'editable' } : null
@@ -2398,7 +2398,10 @@ async function launch() {
     // no anonymous launches: you are signed in, and the wallet that launches is on your account (its address shows on the leaderboard)
     const me = await window.DzzAuth?.me().catch(() => null)
     if (!me) { location.href = '/login?next=' + encodeURIComponent('/app#launch'); throw new Error('Sign in with Discord, X or your wallet to launch.') }
-    const pick = fromWallet(), priv = pick || (venue === 'meteora' && mPriv ? privGet()?.wallets?.[0] : null)
+    // private launch on = the private launch wallet launches, whatever "Launch from" says (2026-12-22: a picked dzz wallet funded from
+    // Phantom won before, so the coin showed the main wallet as its funder)
+    const privOn = venue === 'meteora' && mPriv, pick = privOn ? null : fromWallet(), priv = privOn ? privGet()?.wallets?.[0] || null : pick
+    if (privOn && !priv) throw new Error('Private launch is on but its launch wallet is not ready yet: wait a moment, then fund it with Fund privately.')
     if (!pick && priv?.used) { privInit().catch(() => {}); throw new Error('That launch wallet already launched a coin. A fresh one is ready: fund it with Fund privately, then launch.') }
     if (!priv && typeof sol === 'string' && !me.wallets.includes(sol)) {
       note('Sign once to put this wallet on your account…')
@@ -3597,16 +3600,16 @@ summary(); stats()
 <script src="/assets/pagefix.js?v=23"></script>
 <script src="/assets/launches.js?v=6"></script>
 <script src="/assets/launchtools.js?v=1"></script>
-<script src="/assets/tstlaunch.js?v=3"></script>
-<script src="/assets/tasks.js?v=13"></script>
+<script src="/assets/tstlaunch.js?v=4"></script>
+<script src="/assets/tasks.js?v=14"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
 <script src="/assets/simulate.js?v=6"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
-<script src="/assets/live.js?v=9"></script>
+<script src="/assets/live.js?v=10"></script>
 <script src="/assets/xpreview.js?v=1"></script>
-<script src="/assets/trenches.js?v=5"></script>
+<script src="/assets/trenches.js?v=6"></script>
 <script src="/assets/coinpage.js?v=4"></script>
 <script src="/assets/settings.js?v=8"></script>
 <script src="/assets/pager.js?v=1"></script>

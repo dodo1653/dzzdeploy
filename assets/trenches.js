@@ -396,6 +396,12 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
 .trx.t-no-mc .t-mcs, .trx.t-no-vol .t-vs, .trx.t-no-fees .t-fs, .trx.t-no-tx .t-tx, .trx.t-no-hold .t-hold, .trx.t-no-traders .t-trd, .trx.t-no-soc .t-soc, .trx.t-no-devc .t-devm, .trx.t-no-top10 [data-p="top"], .trx.t-no-dev [data-p="dev"], .trx.t-no-snip [data-p="snip"], .trx.t-no-ins [data-p="ins"], .trx.t-no-bund [data-p="bund"], .trx.t-no-dex [data-p="dex"] { display: none !important; }
 .trx-row.t-fl { background: rgba(var(--acc-rgb), .1); }
 /* popovers */
+.trx-gs { position: fixed; z-index: 80; max-height: 380px; overflow: auto; padding: 4px; border: 1px solid #28282c; border-radius: 4px; background: #18181b; box-shadow: 0 20px 50px -20px #000; }
+.trx-gs[hidden] { display: none; } .trx-ge { padding: 10px; font: 400 12.5px var(--ui); color: var(--t3); }
+.trx-gr { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 3px; cursor: pointer; } .trx-gr:hover { background: #222226; }
+.trx-gr img, .trx-gr > i { width: 30px; height: 30px; border-radius: 3px; object-fit: cover; background: #222; display: grid; place-items: center; font: 600 13px var(--ui); font-style: normal; color: var(--t2); }
+.trx-gr .n { min-width: 0; } .trx-gr .n b { display: block; font: 600 13px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .trx-gr .n small { display: block; font: 400 11.5px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trx-gr .m { text-align: right; font: 600 12.5px var(--ui); color: var(--ink); } .trx-gr .m small { display: block; font: 400 11px var(--ui); color: var(--t3); }
 .trx-pop { position: fixed; z-index: 70; min-width: 240px; max-width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; padding: 12px; border: 1px solid #26282d; border-radius: 10px; background: #101113; box-shadow: 0 24px 60px -18px rgba(0,0,0,.85); color: var(--ink); font: 400 13px var(--ui); }
 .trx-pop h4 { margin: 0 0 8px; font: 500 11.5px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: var(--t3); display: flex; justify-content: space-between; align-items: center; }
 .trx-pop h4 small { text-transform: none; letter-spacing: 0; font: 400 11.5px var(--ui); color: var(--t3); }
@@ -530,9 +536,12 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
   function wireTop() {
     $('trxTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; save(); paintTop(); if (active) { if (S.tab === 'trending') trendLoad(true); kick(true, true) } }
     const q = $('trxQ')
-    q.addEventListener('input', () => { query = q.value.trim(); kick(true, true); if (S.tab === 'trending') trendPaint() })
+    q.addEventListener('input', () => { query = q.value.trim(); kick(true, true); if (S.tab === 'trending') trendPaint(); gsearch(query) })
+    q.addEventListener('blur', () => setTimeout(() => { if (gs) gs.hidden = true }, 150))
+    q.addEventListener('focus', () => { if (gs && gs.childElementCount && q.value.trim()) gs.hidden = false })
     q.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { q.value = ''; query = ''; q.blur(); kick(true, true); trendPaint() }
+      if (e.key === 'Escape') { q.value = ''; query = ''; q.blur(); kick(true, true); trendPaint(); if (gs) gs.hidden = true }
+      if (e.key === 'Enter' && gs && !gs.hidden && gs.querySelector('[data-gm]')) { openCoin(gs.querySelector('[data-gm]').dataset.gm); q.value = ''; query = ''; gs.hidden = true; return }
       if (e.key === 'Enter') { const v = q.value.trim(); if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) { openCoin(v); q.value = ''; query = '' } else { const first = [...T.values()].find((t) => t.pulse && matchQ(t) && (!hiddenWhy(t) || S.showHidden)); if (first) openCoin(first.m) } }
     })
     $('trxDisp').onclick = (e) => displayPop(e.currentTarget)
@@ -868,6 +877,28 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     window.dzzToast?.('Address copied')
   }
   // the coin page (assets/coinpage.js): instant, from what this page already knows about the coin
+  // search every coin (not just the ones in the columns): Jupiter's search by name, ticker or address, as you type (2026-12-22:
+  // the owner's own fresh coin didn't show when searched by name or CA). Results drop under the box; click or Enter opens the coin.
+  let gs = null, gsT = 0, gsN = 0
+  function gsearch(v) {
+    clearTimeout(gsT)
+    const q = $('trxQ'); if (!q) return
+    if (!gs) { gs = document.createElement('div'); gs.className = 'trx-gs'; gs.hidden = true; document.body.appendChild(gs); gs.addEventListener('mousedown', (e) => { const r = e.target.closest('[data-gm]'); if (r) { e.preventDefault(); openCoin(r.dataset.gm); q.value = ''; query = ''; gs.hidden = true; kick(true, true) } }) }
+    if (!v || v.length < 2) { gs.hidden = true; return }
+    gsT = setTimeout(async () => {
+      const my = ++gsN
+      let rows = []
+      try { rows = await (await fetch('https://datapi.jup.ag/v1/assets/search?query=' + encodeURIComponent(v))).json() } catch {}
+      if (my !== gsN || !Array.isArray(rows)) return
+      rows = rows.filter((t) => t && t.id).slice(0, 8)
+      const r = q.getBoundingClientRect(); gs.style.left = Math.round(r.left) + 'px'; gs.style.top = Math.round(r.bottom + 4) + 'px'; gs.style.width = Math.max(360, Math.round(r.width)) + 'px'
+      const fu = (n) => (n == null ? '–' : '$' + (n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : Math.round(n)))
+      const age = (t) => { if (!t) return ''; const s2 = (Date.now() - new Date(t).getTime()) / 1000; return s2 < 3600 ? Math.max(1, Math.round(s2 / 60)) + 'm' : s2 < 86400 ? Math.round(s2 / 3600) + 'h' : Math.round(s2 / 86400) + 'd' }
+      const esc2 = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      gs.innerHTML = rows.length ? rows.map((t) => `<div class="trx-gr" data-gm="${esc2(t.id)}">${t.icon ? `<img src="${esc2(t.icon)}" alt="" loading="lazy">` : `<i>${esc2((t.symbol || '?')[0])}</i>`}<span class="n"><b>${esc2(t.symbol || '')}</b><small>${esc2(t.name || '')}</small></span><span class="m">${fu(t.mcap ?? t.fdv)}<small>${esc2(t.launchpad || '')}${t.firstPool?.createdAt ? ' · ' + age(t.firstPool.createdAt) : ''}</small></span></div>`).join('') : '<div class="trx-ge">No coin found</div>'
+      gs.hidden = document.activeElement !== q
+    }, 220)
+  }
   function openCoin(m) {
     if (!m) return
     stat.opens++

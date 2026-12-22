@@ -214,6 +214,8 @@
 .lv .lvc-lb { font: 500 12px/16px var(--ui); letter-spacing: .6px; text-transform: uppercase; color: #676e70; }
 .lv .lvc-up { color: var(--u) !important; } .lv .lvc-dn { color: var(--d) !important; }
 .lv button { font: inherit; }
+.lv-fees { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; } .lv-fees .lvc-lb { grid-column: 1 / -1; } .lv-fees b { font-variant-numeric: tabular-nums; }
+.lv-claim { all: unset; cursor: pointer; height: 22px; padding: 0 9px; border-radius: 6px; background: rgba(var(--acc-rgb), .16); color: var(--acc); font: 600 11.5px var(--ui); } .lv-claim:hover:not([disabled]) { background: rgba(var(--acc-rgb), .26); } .lv-claim[disabled] { opacity: .45; cursor: default; }
 .lv-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid #1f2024; }
 .lv-id { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 0 1 auto; margin-right: auto; }
 .lv-sep2 { width: 1px; height: 18px; background: #1f2024; margin: 0 4px; }
@@ -373,7 +375,7 @@
       // the chart: timeframe (s), MC or price, USD or the quote coin; the coin's market data (DzzChart.feed) and the drawn chart
       ch: { tf: 60, tfAuto: true, ...chSaved(), feed: null, api: null, keyM: '', keyL: '', keyT: '' },
       own: new Map(), trades: new Map(), order: [], pts: [], curve: null, hold: {}, bal: {}, busy: new Set(), track: new Set(launchAddrs),
-      showAll: false, filter: 'all', src: { mint, first: true, createSig, until: null, retry: [], venue, addr: null, coin: null }, due: { feed: 0, curve: 0, hold: 0, bal: 0, own: 0 },
+      showAll: false, filter: 'all', src: { mint, first: true, createSig, until: null, retry: [], venue, addr: null, coin: null }, due: { feed: 0, curve: 0, hold: 0, bal: 0, own: 0, fees: 0 }, fees: null,
       inflight: {}, dirty: { head: true, chart: true, wal: true, act: true }, feedErr: 0, polls: 0, lastTrade: 0, alertShown: false, holdScanned: false }
   }
   function persist() {
@@ -625,6 +627,37 @@
     const vT = c.vT || (c.tokensLeft != null ? c.tokensLeft + V_OFFSET : SUPPLY), vS = c.vS || (c.mcSol * vT) / SUPPLY
     return ((vS * tok) / (vT + tok)) * 0.9875
   }
+  // ---------------------------------------------------------------- creator fees: what the coin's creator can claim, and one-click Claim
+  // The creator is the launch's dev wallet (or the coin's creator on chain). When that wallet is one of yours here (a dzz wallet, the
+  // private launch wallet, or the connected Phantom), its fees show next to Others and Claim signs with the key already in this
+  // browser: nothing to export. pump.fun: the creator vault (PumpLaunch.solFeesOf / claimSolFees); Meteora: the pool's creator fee,
+  // surplus and locked-position fees (MeteoraLaunch.feesOf / claim).
+  function feeOwner(s) {
+    const m = ownMap(), dev = s.dev?.addr || s.curve?.creator || s.devAddr || ''
+    const w = dev && m.get(dev); if (!w) return null
+    return { addr: dev, secret: w.secret || (s.dev?.addr === dev ? s.dev.secret : null) || null, phantom: !w.secret && typeof sol === 'string' && sol === dev, name: w.name || 'Dev' }
+  }
+  async function loadFees(s) {
+    try {
+      const o = feeOwner(s); if (!o || (!o.secret && !o.phantom)) { if (s.fees) { s.fees = null; s.dirty.head = true } return }
+      let amt = 0, unit = 'SOL'
+      if (met()) { const M = await metLib(), pool = s.pool || s.curve?.pool; if (!pool || !M.feesOf) return; const f = await M.feesOf(pool, o.addr); amt = +f.sol || 0; unit = f.unit || QSYM() }
+      else { const v = await window.PumpLaunch?.solFeesOf?.(o.addr, s.mint); if (!v) return; amt = Math.max(0, +v.waiting || +v.vault || 0); if (v.yours === false) { s.fees = null; return } }
+      if (S !== s) return
+      const busy = s.fees?.busy
+      s.fees = { amt, unit, who: o.name + ' ' + short(o.addr), busy }; s.dirty.head = true
+    } catch {}
+  }
+  async function claimFees(s) {
+    const o = feeOwner(s); if (!o || !s.fees || s.fees.busy) return
+    s.fees.busy = true; s.dirty.head = true; paintHead(true)
+    try {
+      if (met()) { const M = await metLib(); await M.claim({ owner: o.addr, pool: s.pool || s.curve?.pool, ...(o.secret ? { signerSecret: o.secret } : {}), note: () => {} }) }
+      else await window.PumpLaunch.claimSolFees({ owner: o.addr, mint: s.mint, ...(o.secret ? { signerSecret: o.secret } : {}) }, () => {})
+      window.dzzToast?.(`Claimed ${s.fees.unit === 'SOL' ? fSol(s.fees.amt, 4) + ' SOL' : fA(s.fees.amt) + ' ' + s.fees.unit} into ${o.name} ${short(o.addr)}`)
+    } catch (e) { let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; window.dzzToast?.('Claim: ' + m.slice(0, 160), true) }
+    if (s.fees) s.fees.busy = false; s.due.fees = 0; s.dirty.head = true
+  }
   function paintHead(force) {
     if (!S || !P || (!force && !S.dirty.head)) return; S.dirty.head = false
     if (S.view) return headView()
@@ -640,6 +673,7 @@
         <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${QSYM() === 'SOL' ? fSol(c.mcSol, 1) : fA(c.mcSol)} ${esc(QSYM())}</small>` : '<small>&nbsp;</small>'}</div>
         <div><span class="lvc-lb">${met() && c?.migrated ? 'Graduated' : 'Curve'}</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
         <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(QSYM())} outside wallets put in: their buys minus their sells"><span class="lvc-lb">Others ${MK() || esc(QSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b></div>
+        ${S.fees ? `<div class="lv-fees" title="${esc(S.fees.who)} can claim these now, with the key already in this browser"><span class="lvc-lb">Creator fees</span><b>${S.fees.amt > 0 ? (S.fees.unit === 'SOL' ? SOLM + fSol(S.fees.amt, 4) : fA(S.fees.amt) + ' ' + esc(S.fees.unit)) : '0'}</b><button type="button" class="lv-claim" data-act="claim"${S.fees.amt > 0 && !S.fees.busy ? '' : ' disabled'}>${S.fees.busy ? 'Claiming…' : 'Claim'}</button></div>` : ''}
         <span class="lv-sep"></span>
         <div><span class="lvc-lb">Bought</span><b>${amt(t.bought)}</b>${usdl(t.bought)}</div>
         <div><span class="lvc-lb">Sold</span><b>${amt(t.sold)}</b>${usdl(t.sold)}</div>
@@ -943,6 +977,7 @@
     const now = Date.now(), slow = document.hidden ? 3 : 1
     // the chain backfill only when Jupiter has nothing on this coin
     if (!s.bf && s.polls && (s.venue === 'met' ? !!s.src.addr : s.ch.feed?.state.jup === 'none')) { s.bf = 'run'; backfill(s) }   // Meteora: always (your trades for PnL, everyone's for Others)
+    if (now >= s.due.fees && !s.view) { s.due.fees = now + 20000; loadFees(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
     if (now >= (s.due.ownH || 0) && !s.ownBusy) { s.due.ownH = now + 20000 * slow; ownHistory(s) }
     if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
@@ -1157,6 +1192,7 @@
     else if (act === 'sellsec') { const sec = b.dataset.sec; sellAll(walletRows().rows.filter((r) => r.sec === sec).map((r) => r.o.addr)) }
     else if (act === 'more' || act === 'less') { s.showAll = act === 'more'; s.dirty.wal = true; paintWallets() }
     else if (act === 'check') window.DzzTokenCheck?.open(s.mint)
+    else if (act === 'claim') claimFees(s)
     else if (act === 'copy') { const done = () => window.dzzToast?.('Address copied'); navigator.clipboard?.writeText(s.mint).then(done, () => (typeof copyText === 'function' ? copyText(s.mint).then(done) : null)) }
     else if (act === 'close') close()
     else if (act === 'dump') dump()
