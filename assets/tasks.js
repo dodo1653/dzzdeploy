@@ -427,7 +427,7 @@
 
   // ---------------------------------------------------------------- the Sniper
   const rpcCall = async (method, params) => {
-    for (const u of ['/api/h/rpc', (typeof st !== 'undefined' && st?.settings?.rpc) || '', 'https://solana-rpc.publicnode.com'].filter(Boolean)) {
+    for (const u of [...new Set([(typeof st !== 'undefined' && st?.settings?.rpc) || '', 'https://solana-rpc.publicnode.com', '/api/h/rpc'].filter(Boolean))]) {
       try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }); const j = await r.json(); if (j.result !== undefined) return j.result } catch {}
     }
     throw new Error('could not read Solana')

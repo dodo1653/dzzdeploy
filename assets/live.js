@@ -76,7 +76,8 @@
 
   // ---------------------------------------------------------------- RPC: the site's gateway first, then the RPC from Settings
   let rpcUrl = null
-  const rpcUrls = () => [/^https?:/.test(location.protocol) ? '/api/h/rpc' : null, (typeof st !== 'undefined' && st?.settings?.rpc) || window.PumpLaunch?.config?.rpc || 'https://solana-rpc.publicnode.com'].filter(Boolean)
+  // the public RPC (or your own from Settings) first: the site's gateway is a Cloudflare request against its free daily allowance
+  const rpcUrls = () => [...new Set([(typeof st !== 'undefined' && st?.settings?.rpc) || '', 'https://solana-rpc.publicnode.com', /^https?:/.test(location.protocol) ? '/api/h/rpc' : null].filter(Boolean))]
   async function post(body) {
     const urls = rpcUrl ? [rpcUrl, ...rpcUrls().filter((u) => u !== rpcUrl)] : rpcUrls(); let last
     for (const u of urls) {
