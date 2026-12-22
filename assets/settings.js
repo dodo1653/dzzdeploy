@@ -33,7 +33,10 @@
     const mw = document.querySelector('.mewrap'), sd = document.querySelector('.shell > .side'), rt = document.querySelector('.topbar .right'); if (!mw || !sd || !rt) return
     const top = S.nav === 'top' && matchMedia('(min-width: 861px)').matches
     sd.querySelectorAll('.nv').forEach((n) => { if (!n.title) n.title = n.textContent.trim() })
-    if (top && mw.parentElement !== sd) sd.appendChild(mw); else if (!top && mw.parentElement !== rt) rt.appendChild(mw)
+    // on a desktop the wallet card lives in the navigation (the page has no title row: user 2026-12-22, "a wasted layer");
+    // on a phone it stays in the top bar
+    const desk = matchMedia('(min-width: 861px)').matches
+    if (desk && mw.parentElement !== sd) sd.appendChild(mw); else if (!desk && mw.parentElement !== rt) rt.appendChild(mw)
   }
   apply(); placeMe()
   addEventListener('DOMContentLoaded', placeMe); matchMedia('(min-width: 861px)').addEventListener?.('change', placeMe)
@@ -201,7 +204,7 @@
     $('dsB').addEventListener('click', async (e) => {
       const kb = e.target.closest('[data-key]'); if (kb) { capturing = kb; kb.classList.add('wait'); kb.textContent = 'Press a key…'; return }
       const th = e.target.closest('.ds-th[data-theme]'); if (th) { window.DZZTheme?.apply(th.dataset.theme); $('dsB').querySelectorAll('.ds-th').forEach((b) => b.classList.toggle('on', b === th)); return }
-      const nv = e.target.closest('[data-nav]'); if (nv) { S.nav = nv.dataset.nav; save(); apply(); placeMe(); paint(); window.dzzToast?.(S.nav === 'top' ? 'Tabs along the top' : 'Tabs in the sidebar'); return }
+      const nv = e.target.closest('.ds-nv[data-nav]'); if (nv) { S.nav = nv.dataset.nav; save(); apply(); placeMe(); paint(); window.dzzToast?.(S.nav === 'top' ? 'Tabs along the top' : 'Tabs in the sidebar'); return }
       const p = e.target.closest('[data-pos]'); if (p) { S.toastPos = p.dataset.pos; save(); apply(); $('dsB').querySelectorAll('[data-pos]').forEach((b) => b.classList.toggle('on', b === p)); window.dzzToast?.('Notifications show here'); return }
       if (e.target.id === 'dsProf') { close(); window.DzzProfile?.open('') }
       if (e.target.id === 'dsAcct') close()

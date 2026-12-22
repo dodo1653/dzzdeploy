@@ -27,6 +27,19 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .mark .logo b i, .tmark .logo b i { font-style: normal; color: var(--acc); }
 /* the Launch slots dock sits above the empty state: the empty state gives up its height so the page doesn't scroll */
 #qlBox ~ #lxEmpty { min-height: calc(100vh - 64px - 30px - 80px - 66px) !important; }
+/* no title row above the pages on a desktop (user 2026-12-22: the small page name over the page's own heading wasted a row);
+   the wallet card moves to the bottom of the sidebar (settings.js placeMe) and its menu opens upward there */
+@media (min-width: 861px) {
+  .main > .topbar { display: none !important; }
+  .shell > .side > .mewrap { margin-top: auto; padding-top: 8px; }
+  .shell > .side > .mewrap .me-top { width: 100%; max-width: none !important; box-sizing: border-box; }
+  html:not([data-navmode="top"]) .shell > .side > .mewrap .memenu { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+  .lx-side { top: 0 !important; height: calc(100vh - 30px) !important; }
+  .view[data-view="launch"] .lx { min-height: calc(100vh - 30px) !important; }
+  .lx-empty { min-height: calc(100vh - 30px - 80px) !important; }
+  #qlBox ~ #lxEmpty { min-height: calc(100vh - 30px - 80px - 66px) !important; }
+  .main > .view:not([hidden]) { padding-top: 18px; }
+}
 /* no "Live view · paste a coin" box on the Launch page (user 2026-12-22): coins open from Trenches instead */
 .lv-entry { display: none !important; }
 /* no search bar in the Launches list (user 2026-12-21) */
@@ -35,7 +48,7 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
    over a canvas that redraws 30 times a second is recomputed every frame (the sluggish scrolling) */
 .side { background: color-mix(in srgb, var(--bg) 42%, transparent) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 /* with the tabs along the top the nav bar stays nearly solid, so the page title scrolling under it doesn't show through */
-@media (min-width: 861px) { html[data-nav="top"] .shell > .side { background: color-mix(in srgb, var(--bg) 94%, transparent) !important; border-bottom: 1px solid var(--line); } }
+@media (min-width: 861px) { html[data-navmode="top"] .shell > .side { background: color-mix(in srgb, var(--bg) 94%, transparent) !important; border-bottom: 1px solid var(--line); } }
 .topbar { background: color-mix(in srgb, var(--bg) 90%, transparent) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .lx-side { background: color-mix(in srgb, var(--bg) 30%, transparent); }
 /* pixel cards (pixels.js puts .dzz-pxcards on <html>): the card is the moving field itself, with only a faint see-through
@@ -129,7 +142,7 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
   document.head.appendChild(st)
 
   addEventListener('DOMContentLoaded', () => {
-    const navMode = () => { try { document.documentElement.dataset.nav = JSON.parse(localStorage.getItem('dzz-settings') || '{}').nav === 'top' ? 'top' : 'side' } catch {} }
+    const navMode = () => { try { document.documentElement.dataset.navmode = JSON.parse(localStorage.getItem('dzz-settings') || '{}').nav === 'top' ? 'top' : 'side' } catch {} }
     navMode(); addEventListener('dzz-settings', navMode); addEventListener('storage', (e) => { if (e.key === 'dzz-settings') navMode() })
     if (!document.querySelector('link[data-michroma]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.michroma = '1'; l.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap'; document.head.appendChild(l) }
     document.querySelectorAll('.logo b').forEach((b) => { if (/^dzz$/i.test(b.textContent.trim())) b.innerHTML = 'DZ<i>Z</i>' })
