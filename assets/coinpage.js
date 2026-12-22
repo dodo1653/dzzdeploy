@@ -164,7 +164,8 @@ html.cx-on .main { padding-bottom: 0 !important; }
     TR()?.sprite?.()
     return true
   }
-  const ownWallets = () => TR()?.solWallets?.() || []
+  const me = () => (typeof sol === 'string' && sol) || window.dzzSolAddr?.() || ''
+  const ownWallets = () => (me() ? [{ publicKey: me(), name: 'Your wallet' }] : [])
   const mineSet = () => { const s = new Set((TR()?.picked?.() || []).map((w) => w.publicKey)); if (typeof sol === 'string' && sol) s.add(sol); return s }   // eslint-disable-line no-undef
   const trackedSet = () => new Set(ownWallets().map((w) => w.publicKey))
   const walletName = (a) => ownWallets().find((w) => w.publicKey === a)?.name || ''
@@ -567,10 +568,10 @@ html.cx-on .main { padding-bottom: 0 !important; }
   // ---------------------------------------------------------------- your wallets: Bought / Sold / Holding / PnL, the wallet picker
   function paintWal() {
     if (!P) return
-    const ws = TR()?.picked?.() || [], f = F(), label = !ws.length ? 'Pick the wallet(s) to trade from' : ws.length === 1 ? ws[0].name || f.short(ws[0].publicKey) : ws.length + ' wallets'
-    const b = P.querySelector('#cxWal'); b.classList.toggle('none', !ws.length); b.querySelector('span').textContent = label
-    const w2 = P.querySelector('#cxItW span'); if (w2) { w2.textContent = ws.length ? String(ws.length) : '0'; P.querySelector('#cxItW').classList.toggle('none', !ws.length) }
-    if (ws.length) TR()?.balances?.(ws.map((w) => w.publicKey)).then((m) => { const v = Object.values(m); if (!v.length || !P) return; const tot = v.reduce((a, x) => a + x, 0); P.querySelector('#cxWB').innerHTML = SOLM + f.fS(tot); const ib = P.querySelector('#cxItBal'); if (ib) ib.innerHTML = SOLM + f.fS(tot) })
+    const a = me(), f = F(), b = P.querySelector('#cxWal')
+    b.classList.toggle('none', !a); b.querySelector('span').textContent = a ? 'Your wallet ' + f.short(a) : 'Connect your wallet to trade'
+    const w2 = P.querySelector('#cxItW span'); if (w2) { w2.textContent = a ? '1' : '0'; P.querySelector('#cxItW').classList.toggle('none', !a) }
+    if (a) TR()?.balances?.([a]).then((m) => { const v = m?.[a]; if (v == null || !P) return; P.querySelector('#cxWB').innerHTML = SOLM + f.fS(v); const ib = P.querySelector('#cxItBal'); if (ib) ib.innerHTML = SOLM + f.fS(v) })
     else { P.querySelector('#cxWB').innerHTML = ''; setH2('#cxItBal', '') }
   }
   function ledger() { try { return JSON.parse(localStorage.getItem('dzz-trenches-ledger') || '{}')[S.mint] || { b: 0, s: 0 } } catch { return { b: 0, s: 0 } } }
@@ -581,37 +582,31 @@ html.cx-on .main { padding-bottom: 0 !important; }
     const holdSol = px && su ? (tok * px) / su : null, pnl = holdSol != null ? L.s + holdSol - L.b : null
     setH2('#cxPnl', `<div><span>Bought</span><b class="g">${SOLM}${f.fS(L.b)}</b></div><div><span>Sold</span><b class="r">${SOLM}${f.fS(L.s)}</b></div><div><span>Holding</span><b>${SOLM}${holdSol != null ? f.fS(holdSol) : '—'}</b></div><div><span>PnL</span><b class="${pnl == null ? '' : pnl >= 0 ? 'g' : 'r'}">${pnl == null ? '—' : (pnl >= 0 ? '+' : '-') + f.fS(Math.abs(pnl)) + (L.b > 0 ? ` (${pnl >= 0 ? '+' : '-'}${Math.round(Math.abs(pnl / L.b) * 100)}%)` : '')}</b></div>`)
   }
-  async function buy(amt, btn) {
-    const T = TR(), ws = T?.picked?.() || [], sym = S?.t?.sym ? '$' + S.t.sym : F().short(S.mint), s = S
-    if (!ws.length) { T?.walletPop?.(P.querySelector('#cxWal')); return T?.toast?.('Pick a dzz wallet to trade from first', 't-err') }
-    if (!(amt > 0)) return T?.toast?.('Set an amount first', 't-err')
-    if (!window.DzzTrade?.buyBundle) return T?.toast?.('The trade engine is still loading, try again in a moment', 't-err')
-    if (btn) btn.disabled = true
-    const tt = T.toast(`Buying ${F().fAmt(amt)} SOL of ${sym} from ${ws.length === 1 ? ws[0].name || F().short(ws[0].publicKey) : ws.length + ' wallets'}…`, 't-pend', 60000)
-    try {
-      const r = await T.buyWith(s.mint, ws, amt, (k, sig) => { if (k === 'sent' && sig) tt.set(`Buy sent · ${sym}`, 't-pend', { sig }) })
-      const res = Array.isArray(r?.results) ? r.results : [], ok = res.filter((x) => x?.ok), n = res.length || ws.length, landed = res.length ? ok.length : (r?.sigs?.length ? n : 0)
-      tt.set(`${landed} of ${n} landed · ${sym}`, landed ? 't-ok' : 't-err', { sig: ok[0]?.sig || r?.sigs?.[0], res, ws, ttl: 12000 })
-    } catch (e) { tt.set(`Buy failed · ${sym}: ${String(e?.message || e).replace(/\s+/g, ' ').slice(0, 120)}`, 't-err', { res: Array.isArray(e?.results) ? e.results : null, ws, ttl: 14000 }) }
-    finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); setTimeout(holdings, 1500) } }
+  async function walletReady() {
+    if (me()) return me()
+    try { if (typeof connect === 'function') await connect(); else await window.PumpLaunch?.connect?.() } catch {}
+    paintWal(); return me()
   }
-  async function sell(pct, btn, only) {
+  async function trade(side, v, btn) {
     const T = TR(), s = S, sym = s?.t?.sym ? '$' + s.t.sym : F().short(s.mint)
-    let ws = only ? ownWallets().filter((w) => w.publicKey === only) : T?.picked?.() || []
-    if (!ws.length) { T?.walletPop?.(P.querySelector('#cxWal')); return T?.toast?.('Pick a dzz wallet to trade from first', 't-err') }
-    if (!(pct > 0)) return T?.toast?.('Set a percent first', 't-err')
-    if (!window.DzzTrade?.sellBundle) return T?.toast?.('The trade engine is still loading, try again in a moment', 't-err')
-    const holding = ws.filter((w) => tokensOf(s.hold?.[w.publicKey]) > 0); if (Object.keys(s.hold || {}).length && !holding.length) return T.toast(`None of those wallets holds ${sym}`, 't-err'); if (holding.length) ws = holding
+    if (!(v > 0)) return T?.toast?.(side === 'buy' ? 'Set an amount first' : 'Set a percent first', 't-err')
+    const owner = await walletReady(); if (!owner) return T?.toast?.('Connect your wallet to trade', 't-err')
+    if (!window.PumpLaunch?.swapWallet) return T?.toast?.('The trade engine is still loading, try again in a moment', 't-err')
     if (btn) btn.disabled = true
-    const tt = T.toast(`Selling ${Math.min(100, pct)}% of ${sym} from ${ws.length === 1 ? ws[0].name || F().short(ws[0].publicKey) : ws.length + ' wallets'}…`, 't-pend', 60000)
+    const tt = T.toast(side === 'buy' ? `Buying ${F().fAmt(v)} SOL of ${sym}… approve in your wallet` : `Selling ${Math.min(100, v)}% of ${sym}… approve in your wallet`, 't-pend', 90000)
     try {
-      const r = await DzzTrade.sellBundle({ mint: s.mint, wallets: ws.map((w) => ({ secret: w.secretKey, pct: Math.min(100, pct) })), slippage: 30 }, (k, sig) => { if (k === 'sent' && sig) tt.set(`Sell sent · ${sym}`, 't-pend', { sig }) })
-      const res = Array.isArray(r?.results) ? r.results : [], ok = res.filter((x) => x?.ok), got = (r?.sold || []).reduce((a, x) => a + (+x.sol || 0), 0) || ok.reduce((a, x) => a + (+x.sol || 0), 0)
-      T.ledger(s.mint, 's', got)
-      tt.set(`${ok.length} of ${res.length || ws.length} landed · ${sym}${got ? ' · ' + F().fS(got) + ' SOL' : ''}`, ok.length ? 't-ok' : 't-err', { sig: ok[0]?.sig || r?.sigs?.[0], res, ws, ttl: 12000 })
-    } catch (e) { tt.set(`Sell failed · ${sym}: ${String(e?.message || e).replace(/\s+/g, ' ').slice(0, 120)}`, 't-err', { res: Array.isArray(e?.results) ? e.results : null, ws, ttl: 14000 }) }
-    finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); setTimeout(holdings, 1500) } }
+      // the right engine for the coin: a Meteora curve -> MeteoraLaunch; a pump.fun curve, or anything graduated / on a DEX -> PumpLaunch
+      // (the curve directly, else Jupiter's router)
+      let eng = window.PumpLaunch
+      try { const v = await window.DzzTrade?.venueOf?.(s.mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
+      const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }) }, (k, sig) => { if (k === 'sent' && sig) tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }) })
+      T.ledger?.(s.mint, side === 'buy' ? 'b' : 's', r.sol)
+      tt.set(`${side === 'buy' ? 'Bought' : 'Sold'} · ${sym} · ${F().fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
+    } catch (e) { let m = String(e?.message || e).replace(/\s+/g, ' '); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} failed · ${sym}: ${m.slice(0, 120)}`, 't-err', { ttl: 12000 }) }
+    finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); paintWal(); setTimeout(holdings, 1500) } }
   }
+  const buy = (amt, btn) => trade('buy', amt, btn)
+  const sell = (pct, btn) => trade('sell', pct, btn)
 
   // ---------------------------------------------------------------- clicks
   function onClick(e) {
@@ -635,7 +630,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     if (a === 'it' || a === 'itoff') { const st = lsGet(ITKEY, {}); st.off = a === 'itoff' ? true : !st.off; lsSet(ITKEY, st); P.querySelector('#cxIt').hidden = !!st.off; fitIt(); paintTools(); return }
     if (a === 'fold') { const st = lsGet(ITKEY, {}); st.fold = !st.fold; lsSet(ITKEY, st); P.querySelector('#cxIt').classList.toggle('fold', st.fold); return }
     if (a === 'edit') return editToggle()
-    if (a === 'wal' || b.id === 'cxWal') { TR()?.walletPop?.(b); return }
+    if (a === 'wal' || b.id === 'cxWal') { walletReady(); return }
     if (a === 'small') { s.small = !s.small; b.classList.toggle('on', s.small); b.style.color = s.small ? 'var(--pk)' : ''; paintTrades(); return }
     if (a === 'insol') { s.inSol = !s.inSol; paintBottom(); return }
     if (b.dataset.set != null) { const x = sets(); x.p = +b.dataset.set; lsSet(PKEY, x); s.edit = false; paintIt(); return }
