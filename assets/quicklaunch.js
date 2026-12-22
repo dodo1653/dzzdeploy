@@ -383,6 +383,8 @@
   window.DzzQuickLaunch = {
     slots: () => slotsRaw().map((s, i) => (s ? { n: i + 1, name: s.name, sym: s.coin?.sym || '', at: s.at, summary: summary(s.snap) } : null)),
     use: (n) => use(n), launch: (n) => use(n, true), save: (n) => save(n), clear: (n) => clear(+n),
+    // the open draft's whole setup, and putting one on the open draft (Trenches' Launch uses them for "your last setup")
+    snap: () => snapshot(), apply: (s) => applySnap(clone(s)), summary: (s) => summary(s || snapshot()),
   }
   window.DzzTaskPresets = { list: () => presets().map((p) => ({ name: p.name, at: p.at, tasks: taskLine(p.tasks) })), load: loadPreset, save: (name) => savePreset(name), open: openPresets }
 })()
