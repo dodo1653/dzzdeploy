@@ -2725,15 +2725,23 @@ async function keySync() {
 // after a claim: its transaction ids go to the fee history at once, so the dashboard, calendar and history show it on every device
 // a claim confirmed a moment ago can be a few seconds from readable on the RPC nodes: if the server could not read every one yet,
 // ask again after 4 s and 12 s (logging is idempotent per transaction), then refresh the totals and the calendar
-async function logClaims(sigs) {
+const CLAIM_Q = 'dzz-claims-pending'
+const claimQ = () => { try { return JSON.parse(localStorage.getItem(CLAIM_Q) || '[]') } catch { return [] } }
+const claimQSet = (l) => { try { l.length ? localStorage.setItem(CLAIM_Q, JSON.stringify(l.slice(-60))) : localStorage.removeItem(CLAIM_Q) } catch {} }
+async function logClaims(sigs, quiet) {
   sigs = (sigs || []).filter(Boolean); if (!sigs.length) return
-  for (const wait of [0, 4000, 12000]) {
-    if (wait) await new Promise((ok) => setTimeout(ok, wait))
+  if (!quiet) claimQSet([...claimQ().filter((x) => !sigs.includes(x.sig)), ...sigs.map((sig) => ({ sig, at: Date.now() }))])
+  let ok = false
+  for (const wait of quiet ? [0] : [0, 4000, 12000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait))
     const r = await fetch('/api/fees', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sigs }) }).then((x) => x.json()).catch(() => null)
-    if (r && r.read >= sigs.length) break
+    if (r && r.read >= sigs.length) { ok = r.logged > 0 || r.claims > 0; if (ok || !quiet) break }
   }
+  if (ok) claimQSet(claimQ().filter((x) => !sigs.includes(x.sig)))
   await fetch('/api/fees?fresh=1').catch(() => {}); window.DzzFeesTotal?.refresh?.()
 }
+// every load: claims not logged yet (their coin was not registered yet, or the fee log was down) are sent again, for 14 days
+setTimeout(() => { const l = claimQ().filter((x) => Date.now() - x.at < 14 * 864e5); claimQSet(l); if (l.length) logClaims(l.map((x) => x.sig), true) }, 12000)
 setTimeout(() => keySync(), 2500)
 async function registerPrivate(mint, signature, secret) {
   try {
@@ -2764,14 +2772,32 @@ async function dzzPrivBackfill(known) {
   } finally { dzzPrivBackfill.busy = false }
 }
 // after a launch: hand the coin to the public list (the server checks it on chain before listing it)
+const REG_Q = 'dzz-reg-pending'
+const regQ = () => { try { return JSON.parse(localStorage.getItem(REG_Q) || '[]') } catch { return [] } }
+const regQSet = (l) => { try { l.length ? localStorage.setItem(REG_Q, JSON.stringify(l.slice(-40))) : localStorage.removeItem(REG_Q) } catch {} }
+async function registerOnce(mint, signature) {
+  let why = ''
+  try { const r = await (await fetch(DZZ_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mint, signature }) })).json(); if (r.ok) return true; why = r.error || '' } catch {}
+  // the dev wallet's key is in this browser (a dzz wallet or the private launch wallet): register it for this account with its proof
+  const w = ((privGet() || {}).wallets || []).find((x) => x.mint === mint && Array.isArray(x.secretKey))
+  if (w && (await registerPrivate(mint, signature, w.secretKey).catch(() => false))) return true
+  return /not a|did not|failed|no such/i.test(why) && !/profile|link|sign in/i.test(why) ? 'bad' : false
+}
 async function registerLaunch(mint, signature) {
   // signed in, but this wallet is not on the account yet: add it now (one signature), so the coin and its fees show on every device
-  ;(async () => { try { const me = await window.DzzAuth?.me(); if (me && typeof sol === 'string' && sol && !me.wallets.includes(sol)) { await DzzAuth.linkWallet(); window.dzzToast?.('This wallet is now on your account') } } catch {} })()
+  ;(async () => { try { const me = await window.DzzAuth?.me(); if (me && typeof sol === 'string' && sol && !me.wallets.includes(sol) && !((privGet() || {}).wallets || []).some((x) => x.mint === mint)) { await DzzAuth.linkWallet(); window.dzzToast?.('This wallet is now on your account') } } catch {} })()
+  regQSet([...regQ().filter((x) => x.mint !== mint), { mint, signature, at: Date.now() }])
   for (let i = 0; i < 3; i++) {
-    try { const r = await (await fetch(DZZ_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mint, signature }) })).json(); if (r.ok) break } catch {}
-    await new Promise((ok) => setTimeout(ok, 8000))
+    await new Promise((ok) => setTimeout(ok, i ? 8000 : 2500))   // the launch wallet's record (its mint) is written right after the launch
+    const r = await registerOnce(mint, signature); if (r) { regQSet(regQ().filter((x) => x.mint !== mint)); if (r === true) fetch('/api/fees?fresh=1').catch(() => {}); return }
   }
 }
+// every load: launches that could not be registered yet (dzz's store was down, the session had expired) try again, for 14 days
+setTimeout(async () => {
+  const l = regQ().filter((x) => Date.now() - x.at < 14 * 864e5); regQSet(l); let n = 0
+  for (const x of l) { const r = await registerOnce(x.mint, x.signature); if (r) { regQSet(regQ().filter((y) => y.mint !== x.mint)); if (r === true) n++ } }
+  if (n) { window.dzzToast?.(`${n} launch${n > 1 ? 'es' : ''} added to your account`); fetch('/api/fees?fresh=1').catch(() => {}); window.DzzFeesTotal?.refresh?.() }
+}, 6000)
 summary(); stats()
 </script>
 <script src="/assets/figures.js"></script>
