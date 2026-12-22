@@ -41,7 +41,7 @@
     if (bal[w.address] != null && bal[w.address] < 0.025) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${bal[w.address].toFixed(4)} SOL: TST needs about 0.02 SOL on top of your launch`, true)
     busy = true; paint('Sending TST…')
     try {
-      const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0,
+      const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0, priority: 0,
         onSent: (sig, mint) => { write({ mint, wallet: w.address, kind: w.kind, at: Date.now(), sig }); window.dzzToast?.(`TST sent from ${short(w.address)}. Launch your coin from the same wallet.`); busy = false; paint() } }, (t) => { if (busy) paint(t) })
       write({ mint: r.mint, wallet: w.address, kind: w.kind, at: Date.now(), sig: r.signature })
     } catch (e) {

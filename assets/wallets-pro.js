@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const toast = (t, e) => window.dzzToast?.(t, e)
-  const OPS_JS = '/assets/walletops.js?v=4'
+  const OPS_JS = '/assets/walletops.js?v=lf1'
   let opsLib = null
   const ops = () => (opsLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = OPS_JS; s.onload = () => ok(window.DzzOps); s.onerror = () => { opsLib = null; no(new Error('could not load the wallet tools')) }; document.head.appendChild(s) }))
   const rpc = () => (typeof st !== 'undefined' && st?.settings?.rpc) || undefined
