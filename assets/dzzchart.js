@@ -10,7 +10,12 @@
 //                                          '1' '5' '15' '60' '240' '1D'); keepView = same time axis (MC <-> price, USD <-> SOL)
 //     c.setBars(bars, { reset })           or give bars directly: [{ time (unix s), open, high, low, close, volume? }], ascending;
 //     c.update(bar)                        only a changed tail is sent to the chart, so a live update never moves the view
-//     c.setMarkers(list)                   [{ time (unix s), kind: 'buy'|'sell'|'devbuy'|'devsell', text?, color? }] (snapped to its bar)
+//     c.setMarkers(list)                   [{ time (unix s), kind: 'buy'|'sell'|'devbuy'|'devsell', text?, color? }] (snapped to its bar;
+//                                          devbuy / devsell are drawn as Axiom's round dev badges, the rest as arrows)
+//     c.setBubbles(list)                   Axiom's trade bubbles on a canvas over the plot, each at its bar and its trade's price:
+//                                          [{ time (unix s), value? (in the chart's unit; else the bar's close), kind: 'dev'|'mine'|'tracked',
+//                                          side: 'buy'|'sell', letter?, img?, tip: { title, lines: [] } }]. Several on one spot fan out
+//                                          sideways; hover shows the tooltip. Redrawn only when the view, the data or the list change.
 //     c.setLines(list)                     [{ price, title, color, dashed }] horizontal lines with an axis tag
 //     c.setFormat(fn, legendFn?)           how prices read on the axis / crosshair, and in the legend
 //     c.setTitle(text, sub)                legend name ("$HALO · Market cap") and grey extra ("1m · USD")
@@ -91,7 +96,10 @@
 .dzc-foot button { all: unset; cursor: pointer; padding: 1px 7px; border-radius: 5px; font: 500 11.5px var(--ui); color: #676e70; }
 .dzc-foot button:hover { color: #e6eaeb; } .dzc-foot button.dzc-on { color: #e6eaeb; background: #1f2024; }
 .dzc-late { all: unset; position: absolute; right: 72px; bottom: 32px; z-index: 3; cursor: pointer; width: 26px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: #1b1c20; border: 1px solid #2a2c31; color: #c8ccce; font: 500 13px/1 var(--ui); }
-.dzc-late:hover { color: #fff; border-color: #3a3d44; } .dzc-late[hidden] { display: none; }`
+.dzc-late:hover { color: #fff; border-color: #3a3d44; } .dzc-late[hidden] { display: none; }
+.dzc-bub { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+.dzc-btip { position: absolute; z-index: 5; pointer-events: none; display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: 7px 9px; border: 1px solid #2e2e33; border-radius: 3px; background: #161619; box-shadow: 0 10px 28px -10px rgba(0,0,0,.8); font: 500 11.5px/15px var(--ui); color: #c8ccce; white-space: nowrap; }
+.dzc-btip[hidden] { display: none; } .dzc-btip b { font: 600 12px/16px var(--ui); color: #f0f5f5; } .dzc-btip b.dzc-b { color: #2fd189; } .dzc-btip b.dzc-s { color: #f2546a; }`
   document.head.appendChild(css)
 
   // ---------------------------------------------------------------- the chart
@@ -122,6 +130,68 @@
     const vol = chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'custom', formatter: (v) => fmt(v), minMove: 1e-9 }, lastValueVisible: false, priceLineVisible: false })
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.86, bottom: 0 }, visible: false })
     const markers = L.createSeriesMarkers(candles, [])
+    // ---- bubbles: Axiom's round trade markers (sampled off Axiom's chart: dev buy #13926f on a #0b4a3c halo, dev sell #de374b on
+    // #8a1222, your trades a pink #fbb6c2 "M", tracked wallets an initial / avatar in a green or red ring)
+    const bcv = document.createElement('canvas'); bcv.className = 'dzc-bub'; plot.appendChild(bcv)
+    const btip = document.createElement('div'); btip.className = 'dzc-btip'; btip.hidden = true; plot.appendChild(btip)
+    let bubs = [], devMarks = [], hits = [], bubQ = false, bubOn = true
+    const imgs = new Map()
+    const DEVP = new Path2D('M7 14.5h10v4.5a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4.5ZM7 14.5c-2.4-.3-3.6-2-3.4-3.8.2-1.9 2-3.2 3.9-2.8.4-2.3 2.3-3.9 4.5-3.9s4.1 1.6 4.5 3.9c1.9-.4 3.7.9 3.9 2.8.2 1.8-1 3.5-3.4 3.8')
+    const bubKick = () => { if (!bubQ) { bubQ = true; requestAnimationFrame(bubDraw) } }
+    function bubImg(u) { let im = imgs.get(u); if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.referrerPolicy = 'no-referrer'; im.onload = bubKick; im.onerror = () => { im.bad = true }; im.src = u; imgs.set(u, im) } return im.complete && !im.bad && im.naturalWidth ? im : null }
+    function bubDraw() {
+      bubQ = false
+      const dpr = devicePixelRatio || 1, W = plot.clientWidth, H = plot.clientHeight
+      if (bcv.width !== Math.round(W * dpr) || bcv.height !== Math.round(H * dpr)) { bcv.width = Math.round(W * dpr); bcv.height = Math.round(H * dpr); bcv.style.width = W + 'px'; bcv.style.height = H + 'px' }
+      const g = bcv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); hits = []
+      const all = bubOn ? [...devMarks, ...bubs] : []
+      if (!all.length || !bars.length) return
+      let pw = W, ph = H; try { pw = ts.width(); ph = H - ts.height() } catch {}
+      g.save(); g.beginPath(); g.rect(0, 0, pw, ph); g.clip()
+      const spot = new Map()
+      for (const b of all) {
+        const i = idxOf(b.time); if (i < 0) continue
+        const x0 = ts.timeToCoordinate(bars[i].time); if (x0 == null) continue
+        const y = candles.priceToCoordinate(b.value != null && isFinite(b.value) ? b.value : bars[i].close); if (y == null || y < -20 || y > ph + 20) continue
+        const k = i + '|' + Math.round(y / 10), n = spot.get(k) || 0; spot.set(k, n + 1); if (n > 5) continue
+        const x = x0 + n * 9, r = b.kind === 'dev' ? 10 : 9, buy = b.side !== 'sell'
+        if (x < -r || x > pw + r) continue
+        g.save()
+        if (b.kind === 'dev') {
+          g.beginPath(); g.arc(x, y, r + 2.5, 0, 7); g.fillStyle = buy ? 'rgba(11,74,60,.85)' : 'rgba(138,18,34,.85)'; g.fill()
+          g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = buy ? '#13926f' : '#de374b'; g.fill()
+          g.translate(x - 6.6, y - 7); g.scale(0.55, 0.55); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.fill(DEVP); g.stroke(DEVP)
+        } else if (b.kind === 'mine') {
+          g.beginPath(); g.arc(x, y, r + 1.6, 0, 7); g.fillStyle = buy ? '#2fd189' : '#f2546a'; g.fill()
+          g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fbb6c2'; g.fill()
+          g.fillStyle = '#1a0c12'; g.font = '700 10.5px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.letter || 'M', x, y + 0.5)
+        } else {
+          g.beginPath(); g.arc(x, y, r + 1.8, 0, 7); g.fillStyle = buy ? '#3fd8a8' : '#f2546a'; g.fill()
+          g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#1b1d22'; g.fill()
+          const im = b.img ? bubImg(b.img) : null
+          if (im) { g.beginPath(); g.arc(x, y, r - 0.5, 0, 7); g.clip(); g.drawImage(im, x - r, y - r, r * 2, r * 2) }
+          else { g.fillStyle = '#e6e7ea'; g.font = '700 10px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((b.letter || '?').slice(0, 1).toUpperCase(), x, y + 0.5) }
+        }
+        g.restore()
+        hits.push({ x, y, r: r + 2, b })
+      }
+      g.restore()
+    }
+    function bubHover(e) {
+      if (!hits.length) { if (!btip.hidden) btip.hidden = true; return }
+      const rc = plot.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top
+      let hit = null; for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if ((mx - h.x) ** 2 + (my - h.y) ** 2 <= h.r * h.r) { hit = h; break } }
+      if (!hit || !hit.b.tip) { if (!btip.hidden) btip.hidden = true; return }
+      const t = hit.b.tip
+      btip.innerHTML = `<b class="${hit.b.side === 'sell' ? 'dzc-s' : 'dzc-b'}">${esc(t.title || '')}</b>${(t.lines || []).map((l) => `<span>${esc(l)}</span>`).join('')}`
+      btip.hidden = false
+      const w = btip.offsetWidth, h = btip.offsetHeight
+      btip.style.left = Math.max(4, Math.min(rc.width - w - 4, hit.x + 14)) + 'px'; btip.style.top = Math.max(4, Math.min(rc.height - h - 4, hit.y - h / 2)) + 'px'
+    }
+    plot.addEventListener('pointermove', (e) => { bubHover(e); if (e.buttons) bubKick() }, { passive: true })
+    plot.addEventListener('pointerleave', () => { btip.hidden = true })
+    plot.addEventListener('wheel', bubKick, { passive: true })
+    try { new ResizeObserver(bubKick).observe(plot) } catch {}
     const volOf = (b) => ({ time: b.time, value: b.volume || 0, color: b.close >= b.open ? 'rgba(46,189,133,.28)' : 'rgba(246,70,93,.28)' })
     const same = (a, b) => a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && (a.volume || 0) === (b.volume || 0)
 
@@ -137,7 +207,7 @@
 
     // "»": shown when the newest bar is out of view
     const ts = chart.timeScale()
-    ts.subscribeVisibleLogicalRangeChange((r) => { late.hidden = !r || !bars.length || r.to >= bars.length - 1 + 0.5 })
+    ts.subscribeVisibleLogicalRangeChange((r) => { late.hidden = !r || !bars.length || r.to >= bars.length - 1 + 0.5; bubKick() })
     late.onclick = () => ts.scrollToRealTime()
     // price scale switches
     const ps = chart.priceScale('right'), foot = el.querySelector('.dzc-foot')
@@ -165,7 +235,9 @@
     function snapMarks() {
       const K = { buy: ['belowBar', 'arrowUp', '#5b8cff', 'B'], sell: ['aboveBar', 'arrowDown', DN, 'S'], devbuy: ['belowBar', 'arrowUp', '#e5b647', 'DB'], devsell: ['aboveBar', 'arrowDown', '#e5b647', 'DS'] }
       const out = []
-      for (const m of marks) { const i = idxOf(m.time); if (i < 0) continue; const k = K[m.kind] || K.buy; out.push({ time: bars[i].time, position: k[0], shape: k[1], color: m.color || k[2], text: m.text ?? k[3], size: 1 }) }
+      devMarks = marks.filter((m) => m.kind === 'devbuy' || m.kind === 'devsell').map((m) => ({ time: m.time, value: m.value, kind: 'dev', side: m.kind === 'devsell' ? 'sell' : 'buy', tip: m.tip || { title: m.kind === 'devsell' ? 'Dev sold' : 'Dev bought', lines: [] } }))
+      bubKick()
+      for (const m of marks) { if (m.kind === 'devbuy' || m.kind === 'devsell') continue; const i = idxOf(m.time); if (i < 0) continue; const k = K[m.kind] || K.buy; out.push({ time: bars[i].time, position: k[0], shape: k[1], color: m.color || k[2], text: m.text ?? k[3], size: 1 }) }
       out.sort((a, b) => a.time - b.time); markers.setMarkers(out)
     }
     // following a datafeed: getBars for the history, subscribeBars for every change, a reset request = getBars again
@@ -197,16 +269,18 @@
         if (tail) { for (let i = n0 - 1; i < bars.length; i++) if (i >= n0 || !same(prev[i], bars[i])) { candles.update(bars[i]); vol.update(volOf(bars[i])) } }
         else { candles.setData(bars); vol.setData(bars.map(volOf)); if (o.reset || !n0) defaultView() }
         if (marks.length) snapMarks()
-        relegend()
+        relegend(); bubKick()
       },
       update(b) {
         if (!b || !isFinite(b.time)) return; const last = bars[bars.length - 1]; if (last && b.time < last.time) return
         if (last && b.time === last.time) bars[bars.length - 1] = { ...b }; else bars.push({ ...b })
         if (bars.length === 1) { candles.setData(bars); vol.setData(bars.map(volOf)); defaultView() } else { candles.update(b); vol.update(volOf(b)) }
         if (marks.length && (!last || b.time > last.time)) snapMarks()
-        relegend()
+        relegend(); bubKick()
       },
       setMarkers(list) { marks = (list || []).filter((m) => m && isFinite(m.time)); snapMarks() },
+      setBubbles(list, o = {}) { bubs = (list || []).filter((b) => b && isFinite(b.time)); if (o.visible != null) bubOn = !!o.visible; bubKick() },
+      redrawBubbles: bubKick, bubbleCount: () => hits.length, bubbleHits: () => hits.map((h) => ({ x: Math.round(h.x), y: Math.round(h.y), kind: h.b.kind, side: h.b.side })),
       setLines(list) {
         for (const l of lines) candles.removePriceLine(l); lines = []
         for (const x of list || []) if (x && isFinite(x.price) && x.price > 0) lines.push(candles.createPriceLine({ price: x.price, color: x.color || '#8a9093', lineWidth: 1, lineStyle: x.dashed === false ? L.LineStyle.Solid : L.LineStyle.Dashed, axisLabelVisible: true, title: x.title || '' }))
@@ -223,7 +297,7 @@
         if (cv.toBlob) cv.toBlob((b) => { if (!b) return; const u = URL.createObjectURL(b); go(u); setTimeout(() => URL.revokeObjectURL(u), 4000) }, 'image/png'); else go(cv.toDataURL('image/png'))
       },
       bars: () => bars,
-      destroy() { detach(); try { chart.remove() } catch {} el.innerHTML = ''; el.classList.remove('dzc') },
+      destroy() { detach(); bubs = []; devMarks = []; try { chart.remove() } catch {} el.innerHTML = ''; el.classList.remove('dzc') },
     }
     legend(null)
     return api

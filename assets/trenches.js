@@ -639,8 +639,11 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     const out = {}; if (!addrs.length) return out
     try {
       for (let i = 0; i < addrs.length; i += 100) {
-        const r = await fetch('/api/h/rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [addrs.slice(i, i + 100), { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }] }), signal: AbortSignal.timeout(6000) })
-        const j = await r.json(); (j?.result?.value || []).forEach((a, k) => { out[addrs[i + k]] = a ? a.lamports / 1e9 : 0 })
+        // the public RPC (or the one in Settings) first; the site's gateway only when they refuse (its Cloudflare allowance is shared)
+        const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [addrs.slice(i, i + 100), { encoding: 'base64', dataSlice: { offset: 0, length: 0 } }] })
+        const urls = [(typeof st !== 'undefined' && st?.settings?.rpc) || null, 'https://solana-rpc.publicnode.com', '/api/h/rpc'].filter(Boolean)
+        let j = null; for (const u of urls) { try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(6000) }); j = await r.json(); if (j?.result) break } catch {} }
+        ;(j?.result?.value || []).forEach((a, k) => { out[addrs[i + k]] = a ? a.lamports / 1e9 : 0 })
       }
     } catch {}
     return out

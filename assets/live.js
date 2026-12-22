@@ -401,7 +401,7 @@
     stopLoop(); dismissed.delete(mint)
     S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
     if (S.venue === 'met') startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, supply: o.jup?.totalSupply || o.res?.jup?.totalSupply || undefined, refresh: () => 3000 })
-    else { startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 3000) }); streamOn(S) }
+    else { startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 2000) }); streamOn(S) }
     keysOn()
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
@@ -409,6 +409,7 @@
     for (const a of S.launchAddrs) S.track.add(a)
     for (const a of roleAddrs()) S.track.add(a)
     build(); place(); persist(); meta()
+    ownRestore(S); setTimeout(() => S && ownHistory(S), 600)
     loopT = setInterval(loop, 1000); loop()
     if (S.venue === 'met') curve(S)
     return true
@@ -807,17 +808,52 @@
     if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : st.qsym || 'SOL'}`) }
     c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : st.jup === 'ok' ? 'Jupiter' + (!S.view && streamUp() ? ' + dzz stream' : '') : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
     if (S.view) return
-    // your trades and your average buy / sell lines
-    const marks = []
-    for (const tr of S.trades.values()) if (tr.own) { const dev = !!S.dev?.addr && tr.own.addr === S.dev.addr; marks.push({ time: tr.t / 1000, kind: (dev ? 'dev' : '') + (tr.buy ? 'buy' : 'sell') }) }
-    const km = marks.map((m) => m.time + m.kind).join(',')
-    if (km !== c.keyM) { c.keyM = km; c.api.setMarkers(marks) }
     const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9', qu = c.feed?.usd() || usd()
     const supT = met() ? sup() / 10 ** bdec() : 1e9
     const cv = (mc) => { if (!mc) return null; const v = c.unit === 'mc' ? mc : mc / supT; if (met()) return c.cur === 'usd' ? (qUsd() ? v * qUsd() : null) : toSolQ(v); return v * (c.cur === 'usd' ? qu : 1) }   // pump.fun: MC in SOL for the whole 1e9 supply
+    // your trades as Axiom's bubbles (DzzChart.setBubbles): the dev's as the round dev badge, every other wallet of yours as the "M",
+    // each at the market cap / price it filled at; hover = who, side, amount, MC, time
+    const bubs = []
+    for (const tr of S.trades.values()) if (tr.own) {
+      const dev = !!S.dev?.addr && tr.own.addr === S.dev.addr, d = new Date(tr.t), F = DzzChart.fmt
+      bubs.push({ time: Math.floor(tr.t / 1000), value: cv(tr.mc) ?? undefined, kind: dev ? 'dev' : 'mine', side: tr.buy ? 'buy' : 'sell', letter: 'M',
+        tip: { title: `${dev ? 'Dev' : tr.own.name || 'You'} ${tr.buy ? 'bought' : 'sold'}`, lines: [`${F(tr.sol)} ${S.venue === 'met' ? QSYM() : 'SOL'}${tr.fee ? ' · fees ' + F(tr.fee) : ''}`, tr.mc ? 'MC ' + (qu && !met() ? '$' + F(tr.mc * qu) : F(tr.mc) + ' SOL') : '', `${d.toLocaleTimeString([], { hour12: false })} · ${short(tr.own.addr)}`].filter(Boolean) } })
+    }
+    const km = bubs.map((m) => m.time + m.kind + m.side + (m.value || 0).toPrecision(5)).join(',')
+    if (km !== c.keyM) { c.keyM = km; c.api.setMarkers([]); if (c.api.setBubbles) c.api.setBubbles(bubs); else c.api.setMarkers(bubs.map((b) => ({ time: b.time, kind: (b.kind === 'dev' ? 'dev' : '') + b.side }))); ownSave(S) }
     const lines = [{ price: cv(T.avgBuy), title: 'Avg buy', color: acc }, { price: cv(T.avgSell), title: 'Avg sell', color: DzzChart.DN }].filter((l) => l.price > 0)
     const kl = lines.map((l) => l.title + l.price.toPrecision(6)).join(',')
     if (kl !== c.keyL) { c.keyL = kl; c.api.setLines(lines) }
+  }
+
+  // ---------------------------------------------------------------- your fills on this coin, however old
+  // Every wallet of yours (the launch's dev, its first-block / bundle and task wallets, every dzz wallet, the connected one): Jupiter
+  // lists each one's trades on this coin (datapi.jup.ag/v1/txs/<mint>?traderAddress=, 4 wallets at a time, a quiet wallet asked again
+  // after 2 minutes); the transactions not yet on the page are read from the chain (public RPC first) and go through the same parser
+  // as the live feed, so each fill comes with its exact SOL and fees. That is what the average buy / sell lines and PnL are made of:
+  // avg buy = SOL spent incl. fees / tokens bought, avg sell = SOL received after fees / tokens sold. Kept per coin in localStorage
+  // ('dzz-live-own:<mint>') so the lines are back at once after a reload, then recomputed.
+  const OWNK = 'dzz-live-own:'
+  function ownSave(s) { try { const own = [...s.trades.values()].filter((t) => t.own).slice(-600).map(({ own, ...t }) => t); if (own.length) localStorage.setItem(OWNK + s.mint, JSON.stringify(own)); else localStorage.removeItem(OWNK + s.mint) } catch {} }
+  function ownRestore(s) { try { const l = JSON.parse(localStorage.getItem(OWNK + s.mint) || '[]'); if (Array.isArray(l) && l.length) { addTrades(l, true); s.dirty.chart = s.dirty.head = s.dirty.wal = true } } catch {} }
+  async function ownHistory(s) {
+    if (s.view || s.ownBusy || S !== s) return; s.ownBusy = true
+    try {
+      const wallets = [...new Set([...s.own.keys(), ...s.launchAddrs])], sigs = new Map(); let i = 0
+      s.ownQuiet ||= new Map()
+      const one = async () => { while (i < wallets.length && S === s) { const w = wallets[i++]; const q = s.ownQuiet.get(w); if (q && Date.now() - q < 120000) continue
+        try { const r = await fetch(`https://datapi.jup.ag/v1/txs/${s.mint}?limit=100&traderAddress=${w}`, { signal: AbortSignal.timeout(8000) }); const j = await r.json(); const tx = (j?.txs || []).filter((x) => x.traderAddress === w)
+          if (tx.length) { s.ownQuiet.delete(w); for (const x of tx) sigs.set(x.txHash, 1) } else s.ownQuiet.set(w, Date.now()) } catch {} } }
+      await Promise.all([one(), one(), one(), one()])
+      const have = new Set([...s.trades.values()].map((t) => t.sig)), want = [...sigs.keys()].filter((g) => !have.has(g))
+      const opt = { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, parse = s.venue === 'met' ? parseMetTx : parseTx
+      for (let k = 0; k < want.length && S === s; k += 50) {
+        const part = want.slice(k, k + 50); let txs = []; try { txs = await rpcMany(part.map((g) => ['getTransaction', [g, opt]])) } catch { break }
+        const tr = []; part.forEach((g, n) => { const t = txs[n]; if (t) tr.push(...parse(t, { signature: g, slot: t.slot, blockTime: t.blockTime, err: null }, s.mint, s.src)) })
+        if (tr.length && S === s) { addTrades(tr, true); s.dirty.chart = s.dirty.head = s.dirty.wal = true; paintRows(true) }
+      }
+      if (S === s) ownSave(s)
+    } finally { s.ownBusy = false }
   }
 
   // ---------------------------------------------------------------- the coin's history from the chain (pump.fun coins)
@@ -908,6 +944,7 @@
     // the chain backfill only when Jupiter has nothing on this coin
     if (!s.bf && s.polls && (s.venue === 'met' ? !!s.src.addr : s.ch.feed?.state.jup === 'none')) { s.bf = 'run'; backfill(s) }   // Meteora: always (your trades for PnL, everyone's for Others)
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
+    if (now >= (s.due.ownH || 0) && !s.ownBusy) { s.due.ownH = now + 20000 * slow; ownHistory(s) }
     if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
     if (now >= s.due.hold && !s.inflight.hold) { s.due.hold = now + 12000 * slow; holdings(s) }

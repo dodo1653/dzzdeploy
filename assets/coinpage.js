@@ -175,10 +175,11 @@ html.cx-on .main { padding-bottom: 0 !important; }
     if (S?.mint === mint) { place(); return }
     close()
     const t = TR()?.token?.(mint) || null
-    S = { mint, t, a: t?.j || null, trades: new Map(), list: [], tabs: new Set(), small: false, btab: 'hold', chip: 'all', inSol: true, holders: null, hcount: null, top: null, devStats: null, hold: {}, ath: null, edit: false, at: now(), dueH: 0, dueT: 0 }
+    S = { mint, t, a: t?.j || null, trades: new Map(), side: new Map(), list: [], tabs: new Set(), small: false, btab: 'hold', chip: 'all', inSol: true, holders: null, hcount: null, top: null, devStats: null, hold: {}, ath: null, edit: false, at: now(), dueH: 0, dueT: 0 }
     document.documentElement.classList.add('cx-on')
     render(); place()
-    refresh(); trades(); athLoad(); bottom(); holdings()
+    refresh(); trades(); athLoad(); bottom(); holdings(); setTimeout(sideTrades, 1200)
+    timers.push(setInterval(() => { if (!document.hidden) sideTrades() }, 15000))
     timers.push(setInterval(() => { if (!document.hidden) trades() }, 2000))
     timers.push(setInterval(() => { if (!document.hidden) refresh() }, 5000))
     timers.push(setInterval(() => { if (!document.hidden) { paintTrades(); paintHead() } }, 1000))
@@ -303,13 +304,26 @@ html.cx-on .main { padding-bottom: 0 !important; }
     const s = S; if (!s) return
     try { const j = await get(`/v2/charts/${s.mint}?interval=1_HOUR&to=${now() + 60000}&candles=1000&type=mcap&quote=usd`, 10000); let hi = 0; for (const c of j?.candles || []) if (c.high > hi) hi = c.high; if (S === s) { s.ath = hi; paintHead() } } catch {}
   }
+  const txRow = (x) => ({ id: x.txHash + ':' + (x.actionId || ''), sig: x.txHash, t: Date.parse(x.timestamp), buy: x.type === 'buy', sol: +x.nativeVolume || 0, usd: +x.usdVolume || 0, pu: +x.usdPrice || 0, w: x.traderAddress || '', amt: +x.amount || 0, blk: x.actionId || '' })
+  // the dev's trades and your wallets' trades, however old (Jupiter's txs filtered by trader), for the chart's bubbles
+  let sideBusy = false
+  async function sideTrades() {
+    const s = S; if (!s || sideBusy) return; sideBusy = true
+    try {
+      const dev = s.a?.dev || s.t?.devAddr, who = [...new Set([dev, ...mineSet(), ...[...trackedSet()].slice(0, 6)].filter(Boolean))]
+      for (const w of who) {
+        try { const j = await get(`/v1/txs/${s.mint}?limit=100&traderAddress=${w}`); if (S !== s) return; for (const x of j?.txs || []) { const r = txRow(x); if (r.w === w) s.side.set(r.id, r) } } catch {}
+      }
+      marks()
+    } finally { sideBusy = false }
+  }
   let trBusy = false
   async function trades() {
     const s = S; if (!s || trBusy) return; trBusy = true
     try {
       const j = await get(`/v1/txs/${s.mint}?limit=100`)
       if (S !== s) return
-      for (const x of j?.txs || []) { const id = x.txHash + ':' + (x.actionId || ''); if (!s.trades.has(id)) s.trades.set(id, { id, sig: x.txHash, t: Date.parse(x.timestamp), buy: x.type === 'buy', sol: +x.nativeVolume || 0, usd: +x.usdVolume || 0, pu: +x.usdPrice || 0, w: x.traderAddress || '', amt: +x.amount || 0, blk: x.actionId || '' }) }
+      for (const x of j?.txs || []) { const r = txRow(x); if (!s.trades.has(r.id)) s.trades.set(r.id, r) }
       s.list = [...s.trades.values()].sort((a, b) => b.t - a.t || (b.blk > a.blk ? 1 : -1)).slice(0, 300)
       if (s.trades.size > 600) s.trades = new Map(s.list.map((x) => [x.id, x]))
       s.tradesOk = true
@@ -325,10 +339,30 @@ html.cx-on .main { padding-bottom: 0 !important; }
       : `<div class="cx-empty">${!on.size ? 'No trades yet' : 'None of the last ' + s.list.length + ' trades match'}</div>`
     setH2('#cxTL', html); setT('#cxTN', s.list.length ? s.list.length + ' trades' : '')
   }
+  // Axiom's trade bubbles (drawn by DzzChart.setBubbles): the dev's buys / sells as round dev badges, your trades as a pink "M",
+  // your other dzz wallets and wallets Jupiter names (holders with an X / Padre identity) as initial / avatar bubbles, each at its
+  // bar and at the trade's own price or market cap; hover = who, side, SOL and $, MC, time
+  function idMap() {
+    const m = new Map()
+    for (const h of S?.holders || []) { const u = h.usernames || {}, id = u.twitter || u.padre || Object.values(u)[0]; if (id?.username) m.set(h.address, { name: (u.twitter ? '@' : '') + id.username, img: id.avatarUrl || '' }) }
+    return m
+  }
   function marks() {
     const s = S; if (!chartApi || !s) return
-    const on = chartPref().marks, tr = trackedSet(), dev = s.a?.dev || s.t?.devAddr
-    chartApi.setMarkers(on ? s.list.filter((x) => tr.has(x.w) || x.w === dev).slice(0, 200).map((x) => ({ time: Math.floor(x.t / 1000), kind: x.w === dev ? (x.buy ? 'devbuy' : 'devsell') : x.buy ? 'buy' : 'sell' })) : [])
+    const p = chartPref(), f = F(), tr = trackedSet(), mine = mineSet(), dev = s.a?.dev || s.t?.devAddr, sup = supply(), su = solUsd(), ids = idMap()
+    const val = (x) => { const px = p.cur === 'usd' ? x.pu : x.amt > 0 ? x.sol / x.amt : null; if (!px) return null; return p.unit === 'mc' ? (sup ? px * sup : null) : px }
+    const seen = new Set(), all = [...s.list, ...s.side.values()].filter((x) => (seen.has(x.id) ? false : seen.add(x.id))).sort((a, b) => a.t - b.t)
+    const list = []
+    for (const x of all) {
+      const isDev = x.w === dev, isMine = mine.has(x.w), isTr = tr.has(x.w), id = ids.get(x.w)
+      if (!isDev && !isMine && !isTr && !id) continue
+      const kind = isDev ? 'dev' : isMine ? 'mine' : 'tracked', who = isDev ? 'Dev' : isMine ? 'You' + (walletName(x.w) ? ' (' + walletName(x.w) + ')' : '') : walletName(x.w) || id?.name || f.short(x.w)
+      const mc = x.pu && sup ? x.pu * sup : null, d = new Date(x.t)
+      list.push({ time: Math.floor(x.t / 1000), value: val(x), kind, side: x.buy ? 'buy' : 'sell', letter: isMine ? 'M' : (walletName(x.w) || id?.name?.replace(/^@/, '') || x.w)[0], img: kind === 'tracked' ? id?.img || '' : '',
+        tip: { title: `${who} ${x.buy ? 'bought' : 'sold'}`, lines: [`${f.fS(x.sol)} SOL · ${f.fU(x.usd || (su ? x.sol * su : null))}`, mc ? 'MC ' + f.fU(mc) : '', `${d.toLocaleTimeString([], { hour12: false })} · ${f.fAge(now() - x.t)} ago`, f.short(x.w)].filter(Boolean) } })
+    }
+    chartApi.setMarkers([])
+    chartApi.setBubbles(list.slice(-400), { visible: p.marks })
   }
 
   // ---------------------------------------------------------------- chart
@@ -338,7 +372,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     DzzChart.load().then(() => {
       if (S !== s) return
       const el = document.createElement('div'); box.replaceChildren(el)
-      chartApi = DzzChart.create(el, {})
+      chartApi = DzzChart.create(el, {}); window.__cxChart = chartApi   // tests read the drawn bubbles from it
       feedObj = DzzChart.feed({ chain: 'solana', token: s.mint, jup: s.a || undefined, poll: true, usd: solUsd, refresh: () => 2000 })
       feedObj.start()
       look(); footer(el)
@@ -474,7 +508,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
   async function bottom(force) {
     const s = S; if (!s) return
     const dev = s.a?.dev || s.t?.devAddr
-    if ((s.btab === 'hold' || s.hcount == null) && (force || now() > s.dueH)) { s.dueH = now() + 15000; get('/v1/holders/' + s.mint).then((j) => { if (S !== s) return; s.holders = j?.holders || []; s.hcount = j?.count ?? null; paintBottom() }).catch(() => { if (S === s && !s.holders) { s.holders = []; paintBottom() } }) }
+    if ((s.btab === 'hold' || s.hcount == null) && (force || now() > s.dueH)) { s.dueH = now() + 15000; get('/v1/holders/' + s.mint).then((j) => { if (S !== s) return; s.holders = j?.holders || []; s.hcount = j?.count ?? null; paintBottom(); marks() }).catch(() => { if (S === s && !s.holders) { s.holders = []; paintBottom() } }) }
     if (s.btab === 'top' && (force || now() > s.dueT)) { s.dueT = now() + 30000; get('/v1/top-pnl-per-asset?assetId=' + s.mint).then((j) => { if (S !== s) return; s.top = Object.entries(j?.holderPnl || {}).map(([w, v]) => ({ w, ...v })).sort((a, b) => (b.totalPnl || 0) - (a.totalPnl || 0)); paintBottom() }).catch(() => { if (S === s && !s.top) { s.top = []; paintBottom() } }) }
     if (dev && !s.devStats) { s.devStats = 'loading'; get('/v1/dev/stats/' + dev).then((j) => { if (S !== s) return; s.devStats = j || {}; paintBottom() }).catch(() => { if (S === s) s.devStats = {} }) }
   }
@@ -605,8 +639,8 @@ html.cx-on .main { padding-bottom: 0 !important; }
     if (a === 'small') { s.small = !s.small; b.classList.toggle('on', s.small); b.style.color = s.small ? 'var(--pk)' : ''; paintTrades(); return }
     if (a === 'insol') { s.inSol = !s.inSol; paintBottom(); return }
     if (b.dataset.set != null) { const x = sets(); x.p = +b.dataset.set; lsSet(PKEY, x); s.edit = false; paintIt(); return }
-    if (b.dataset.cur) { chartSet({ cur: b.dataset.cur }); attach(true); return }
-    if (b.dataset.unit) { chartSet({ unit: b.dataset.unit }); attach(true); return }
+    if (b.dataset.cur) { chartSet({ cur: b.dataset.cur }); attach(true); marks(); return }
+    if (b.dataset.unit) { chartSet({ unit: b.dataset.unit }); attach(true); marks(); return }
     if (b.dataset.rng) return range(b.dataset.rng)
     if (b.dataset.tt) { const k = b.dataset.tt; s.tabs.has(k) ? s.tabs.delete(k) : s.tabs.add(k); P.querySelectorAll('#cxTT [data-tt]').forEach((x) => x.classList.toggle('on', s.tabs.has(x.dataset.tt))); paintTrades(); return }
     if (b.dataset.bt) { s.btab = b.dataset.bt; paintBottom(); bottom(true); return }
