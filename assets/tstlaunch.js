@@ -36,15 +36,14 @@
     let w = launchWallet()
     if (!w && typeof g('connect') === 'function') { try { await g('connect')() } catch {} w = launchWallet() }
     if (!w) return window.dzzToast?.('Pick the launch wallet first (Launch from), or connect Phantom', true)
-    const have = await balanceOf(w.address)
-    if (have != null && have < 0.03) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${have.toFixed(4)} SOL: TST needs about 0.02 SOL on top of your launch`, true)
-    const ok = await ask(`Deploy TST from ${short(w.address)}?`, `A test coin named TST on pump.fun, no picture, no dev buy, from your ${w.kind}. About 0.02 SOL. Your real launch then goes out from this same wallet.`)
-    if (!ok) return
-    busy = true; paint('Deploying TST…')
+    // instant: one click, no confirm; the wallet's SOL was checked when the button was drawn, and "sent" shows the moment the
+    // transaction leaves (confirmation keeps running behind it)
+    if (bal[w.address] != null && bal[w.address] < 0.025) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${bal[w.address].toFixed(4)} SOL: TST needs about 0.02 SOL on top of your launch`, true)
+    busy = true; paint('Sending TST…')
     try {
-      const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0 }, (t) => paint(t))
+      const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0,
+        onSent: (sig, mint) => { write({ mint, wallet: w.address, kind: w.kind, at: Date.now(), sig }); window.dzzToast?.(`TST sent from ${short(w.address)}. Launch your coin from the same wallet.`); busy = false; paint() } }, (t) => { if (busy) paint(t) })
       write({ mint: r.mint, wallet: w.address, kind: w.kind, at: Date.now(), sig: r.signature })
-      window.dzzToast?.(`TST is live from ${short(w.address)}. Launch your coin from the same wallet now.`)
     } catch (e) {
       let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'
       window.dzzToast?.('TST: ' + m.slice(0, 180), true)
@@ -52,9 +51,11 @@
   }
 
   // the button sits under Hold to launch, with the last TST (if it came from the wallet this launch uses)
+  const bal = {}
   function paint(status) {
     const box = $('tstBox'); if (!box) return
     const last = read(), w = launchWallet(), same = last.mint && w && last.wallet === w.address
+    if (w && !(w.address in bal)) { bal[w.address] = null; balanceOf(w.address).then((v) => { bal[w.address] = v }) }
     box.innerHTML = `<button type="button" class="btn sm ghost tst-go" id="tstGo"${busy ? ' disabled' : ''}>${busy ? esc(status || 'Deploying TST…') : 'Deploy TST first'}</button>
       <span class="tst-n">${same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · <a href="https://pump.fun/coin/${esc(last.mint)}" target="_blank" rel="noopener">view</a>` : w ? `a bare test coin from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))}` : 'a bare test coin from your launch wallet'}</span>`
     $('tstGo').onclick = deploy
@@ -64,7 +65,7 @@
     const box = document.createElement('div'); box.className = 'tst'; box.id = 'tstBox'; hold.after(box); paint()
     ;['fromSel'].forEach((id) => $(id)?.addEventListener('change', () => paint()))
     document.addEventListener('click', (e) => { if (e.target.closest('#venue, #mpriv')) setTimeout(() => paint(), 60) })
-    setInterval(() => { if (!busy && $('tstBox')?.offsetParent) paint() }, 15000)
+    setInterval(() => { if (!busy && $('tstBox')?.offsetParent) { for (const k in bal) delete bal[k]; paint() } }, 15000)
   }
   const css = document.createElement('style')
   css.textContent = `.tst { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
