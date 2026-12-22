@@ -1931,13 +1931,13 @@ const b58 = (bytes) => { const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijk
 const PK = 'dzz-private'
 const privGet = () => { try { return JSON.parse(localStorage.getItem(PK) || 'null') } catch { return null } }
 const privSet = (v) => { try { const cur = privGet(); if (v && cur?.owner && !v.owner) v.owner = cur.owner; localStorage.setItem(PK, JSON.stringify(v)) } catch {} }
-const dark = async () => darkLib || (await import('/assets/dark.js?v=relay2'), (darkLib = window.DzzDark))
+const dark = async () => darkLib || (await import('/assets/dark.js?v=relay3'), (darkLib = window.DzzDark))
 const pnote = (t, e) => { $('privNote').textContent = t; $('privNote').style.color = e ? '#ff6b5a' : '' }
 let privTimer = 0
 async function privReady() {
   try {
     const r = await (await fetch('/api/relay')).json(), ok = r.key && r.funded
-    privBlock = ok ? '' : (!r.key ? 'Private launches need a Helius API key on dzz first.' : 'Send 0.002 SOL to the relayer first: ' + r.relayer + ' (ideally from an exchange). This updates by itself.')
+    privBlock = ok ? '' : (!r.key ? 'Private launches need a Helius API key on dzz first.' : 'Private funding is paused for a moment: dzz\'s relayer is out of network-fee SOL. It refills itself; try again shortly.')
     $('privReady').innerHTML = ok ? 'Ready. Enter how much the launch wallet needs (your dev buy + about 0.02 SOL), press Fund privately, approve once.' : '<b>Not switched on yet.</b> ' + esc(privBlock)
   } catch {}
 }
@@ -1954,8 +1954,8 @@ async function privInit() {
     const ok = r.key && r.funded
     $('privReady').innerHTML = ok ? 'Ready. Enter how much the launch wallet needs (your dev buy + about 0.02 SOL), press Fund privately, approve once.'
       : !r.key ? '<b>Not switched on yet.</b> dzz needs its Helius API key (Vercel env HELIUS_KEY).'
-      : `<b>Not switched on yet.</b> The relayer needs about 0.002 SOL: send it to <code>${esc(r.relayer)}</code>, ideally from an exchange.`
-    privBlock = ok ? '' : (!r.key ? 'Private launches need a Helius API key on dzz first.' : 'Send 0.002 SOL to the relayer first: ' + r.relayer + ' (ideally from an exchange). Then press Fund privately again.')
+      : '<b>Paused for a moment.</b> dzz\'s relayer is out of network-fee SOL; it refills itself from each private funding.'
+    privBlock = ok ? '' : (!r.key ? 'Private launches need a Helius API key on dzz first.' : 'Private funding is paused for a moment: dzz\'s relayer is out of network-fee SOL. It refills itself; try again shortly.')
   } catch { $('privReady').textContent = 'Could not reach dzz. Try again in a moment.' }
 }
 function privSteps(at, failed) {
@@ -1967,6 +1967,19 @@ function privListDraw() {
   $("privList").innerHTML = used.length ? "<b>Launch wallets</b> (each launched one coin; import the key into Phantom to claim that coin's fees):<br>" + used.map((w) => '<code>' + w.publicKey.slice(0, 4) + '…' + w.publicKey.slice(-4) + '</code>' + (w.mint ? ' · coin <code>' + w.mint.slice(0, 4) + '…' + w.mint.slice(-4) + '</code>' : '') + ' · <a href="#" class="link" data-pk="' + w.publicKey + '">copy key</a>').join("<br>") : ""
 }
 document.addEventListener("click", async (e) => { const pk = e.target?.dataset?.pk; if (!pk) return; e.preventDefault(); const w = privGet()?.wallets.find((x) => x.publicKey === pk); if (w) { await copyText(b58(w.secretKey)); pnote("Key copied for " + pk.slice(0, 4) + "…" + pk.slice(-4) + ". In Phantom: Add account, Import private key, paste it.") } })
+// the launch wallet's private funding: the exact cost under the amount, before anything is sent (relayer fees included)
+let privQSeq = 0
+async function privCost() {
+  const seq = ++privQSeq, amt = +($('privAmt')?.value || 0), n = $('privNote'); if (!n || !(amt > 0)) return
+  try {
+    const D = await dark(), p = privGet(); if (!p?.wallets?.[0]) return
+    const q = await D.quote(p.vault, [{ to: p.wallets[0].publicKey, sol: amt }], p); if (seq !== privQSeq) return
+    const f = (v) => (+v).toFixed(v >= 1 ? 4 : 6).replace(/0+$/, '').replace(/\.$/, '')
+    pnote(q.held > q.fees ? `${f(q.held - q.fees)} SOL already in Privacy Rings goes to the launch wallet first (${f(q.fees)} network fees); nothing new leaves your wallet for that part.`
+      : `${f(q.sendTotal)} SOL leaves your wallet: ${f(amt)} to the launch wallet · ${f(q.fees)} network fees for the private payouts${q.reserve > 0 ? ` · ${f(q.reserve)} kept on your vault (once, stays yours)` : ''} · ${f(q.networkFee)} deposit fee.`)
+  } catch {}
+}
+document.addEventListener('input', (e) => { if (e.target?.id === 'privAmt') { clearTimeout(privCost.t); privCost.t = setTimeout(privCost, 350) } })
 async function privRefresh() {
   const p = privGet(); if (!p) return; privListDraw()
   if (p.vault && darkLib) {
@@ -3657,7 +3670,7 @@ summary(); stats()
 <script src="/assets/media.js?v=2"></script>
 <script src="/assets/profile.js?v=4"></script>
 <script src="/assets/fb.js?v=4"></script>
-<script src="/assets/wallets-pro.js?v=priv3"></script>
+<script src="/assets/wallets-pro.js?v=priv4"></script>
 <script src="/assets/motion.js?v=2"></script>
 <script src="/assets/pagefix.js?v=24"></script>
 <script src="/assets/launches.js?v=6"></script>

@@ -400,8 +400,23 @@ body.wp-fl #toast { bottom: 100px !important; }
       $('wpPrev').innerHTML = to.map((w, i) => `<div class="wp-li fw-li mx ${status[i]}"><span>${esc(named(w))}</span><code>${short(w.publicKey)}</code><input class="mono" data-i="${i}" type="number" min="0" step="0.001" value="${maxed.has(i) ? +amts[i].toFixed(9) : amts[i].toFixed(4)}"${edited.has(i) ? ' data-ed' : ''}><button type="button" class="ct-max${maxed.has(i) ? ' on' : ''}" data-mx="${i}" title="The rest of the sending wallet's SOL, after the other rows and the fee">Max</button><i title="${status[i] || 'waiting'}"></i></div>`).join('')
       const t = amts.reduce((a, b) => a + b, 0), txs = d ? to.length : Math.ceil(to.length / 18)
       $('wpTot').textContent = t.toFixed(4) + ' SOL'
-      if ($('fwPriv').dataset.v === '1') { $('fwInfo').textContent = `${$('wpFrom').value === 'phantom' ? 'one approval for the deposit' : 'one deposit from that wallet, no approval'}, then ${to.length} private payout${to.length > 1 ? 's' : ''} (10-30 s each); dzz's relayer pays their fees`; return }
+      if ($('fwPriv').dataset.v === '1') { privQuote(); return }
       $('fwInfo').textContent = `${txs} transaction${txs > 1 ? 's' : ''} · network fee about ${(txs * 0.000015).toFixed(5)} SOL${d ? ` · takes about ${Math.round((to.length - 1) * d / 60 * 10) / 10} min` : ''}`
+    }
+    // Private: what leaves the sending wallet, worked out before anything is signed (the payouts' network fees go back to dzz's
+    // relayer inside Privacy Rings, so it never needs topping up by hand)
+    let qSeq = 0
+    async function privQuote() {
+      const seq = ++qSeq, n = to.length, amts2 = to.map((_, i) => amts[i]), from = $('wpFrom').value === 'phantom' ? 'your wallet' : 'that wallet'
+      $('fwInfo').textContent = 'Working out the cost…'
+      try {
+        const D = await dark(), p = privGet() || { vault: null, wallets: [] }
+        const q = await D.quote(p.vault, amts2.map((sol, i) => ({ to: to[i].publicKey, sol })), p); if (seq !== qSeq) return
+        const f = (v) => (+v).toFixed(v >= 1 ? 4 : 6).replace(/0+$/, '').replace(/\.$/, '')
+        $('fwInfo').innerHTML = q.send > 0
+          ? `<b>${f(q.sendTotal)} SOL</b> leaves ${from} in one ${from === 'your wallet' ? 'approval' : 'transfer'}: ${f(q.toWallets)} to ${n} wallet${n > 1 ? 's' : ''} · ${f(q.fees)} network fees for ${q.payouts + 1} private payouts${q.reserve > 0 ? ` · ${f(q.reserve)} kept on your vault (once, stays yours)` : ''} · ${f(q.networkFee)} deposit fee${q.held > 0 ? ` · ${f(q.held)} already in Privacy Rings used first` : ''}`
+          : `Nothing leaves ${from}: ${f(q.held)} SOL already in Privacy Rings covers ${f(q.toWallets)} to ${n} wallet${n > 1 ? 's' : ''} + ${f(q.fees)} network fees`
+      } catch (e) { if (seq === qSeq) $('fwInfo').textContent = `one deposit, then ${n} private payout${n > 1 ? 's' : ''} (10-30 s each); the cost shows once Privacy Rings answers` }
     }
     roll(); plan()
     const pvLook = () => { $('fwDelay').closest('.fw-sl').style.opacity = $('fwPriv').dataset.v === '1' ? .35 : ''; plan() }
