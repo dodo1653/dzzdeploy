@@ -102,7 +102,27 @@ html.cx-on .main { padding-bottom: 0 !important; }
 .cx-it .itc { display: flex; gap: 4px; } .cx-it .itc input { flex: 1; min-width: 0; height: 22px; border: 1px solid #2e2e33; border-radius: 2px; background: #141417; color: var(--tx); font: 500 12px var(--ui); padding: 0 6px; outline: 0; }
 .cx-it .itc button { height: 22px; padding: 0 9px; border: 0; border-radius: 2px; font: 600 12px var(--ui); cursor: pointer; background: rgba(47,209,137,.16); color: var(--g); } .cx-it .itc button.s { background: rgba(242,84,106,.16); color: var(--r); } .cx-it .itc button:disabled { opacity: .5; }
 .cx-it .itp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 6px 8px; border-top: 1px solid #2a2a2f; font: 500 11.5px var(--ui); } .cx-it .itp b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cx-it .itp .g { color: var(--g); } .cx-it .itp .r { color: var(--r); }
-.cx-it.fold .itb, .cx-it.fold .itp { display: none; }
+.cx-it.fold .itb, .cx-it.fold .itp, .cx-it.fold .itw { display: none !important; }
+.cx .cx-it { width: 268px; border-radius: 8px; border-color: #2c2c31; background: rgba(20,20,23,.96); backdrop-filter: blur(6px); box-shadow: 0 18px 50px -18px rgba(0,0,0,.85); overflow: hidden; }
+.cx .cx-it .ith { height: 32px; padding: 0 6px; gap: 2px; border-bottom: 1px solid #232327; background: #18181b; }
+.cx .cx-it .ith button { height: 24px; min-width: 26px; border-radius: 5px; font: 600 11.5px var(--mono); color: var(--t3); } .cx .cx-it .ith button.on { color: var(--tx); background: #26262b; }
+.cx .cx-it .itw { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-bottom: 1px solid #232327; background: none; color: var(--tx); font: 500 12px var(--ui); cursor: pointer; text-align: left; }
+.cx .cx-it .itw:hover { background: #1b1b1f; } .cx .cx-it .itw .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t2); }
+.cx .cx-it .itw b { display: inline-flex; align-items: center; font: 600 12px var(--mono); } .cx .cx-it .itw em { font: 500 10.5px var(--ui); font-style: normal; color: var(--t3); padding: 2px 6px; border-radius: 4px; background: #222226; } .cx .cx-it .itw svg { width: 11px; height: 11px; color: var(--t3); }
+.cx .cx-it .itw.none .nm { color: var(--a); } .cx .cx-it .tp-dot { width: 7px; height: 7px; border-radius: 50%; background: #6f727a; flex: none; } .cx .cx-it .tp-dot.i { background: var(--g); box-shadow: 0 0 0 3px rgba(47,209,137,.15); }
+.cx .cx-it .itb { padding: 10px 10px 10px; gap: 6px; }
+.cx .cx-it .itl { padding: 0; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); } .cx .cx-it .itl small { text-transform: none; letter-spacing: 0; font: 500 11px var(--mono); }
+.cx .cx-it .itl:nth-of-type(n+2) { margin-top: 6px; }
+.cx .cx-it .itg { gap: 4px; border: 0; border-radius: 0; overflow: visible; }
+.cx .cx-it .itg button, .cx .cx-it .itg input { height: 30px; border: 1px solid rgba(47,209,137,.22); border-radius: 6px; background: rgba(47,209,137,.07); color: var(--g); font: 600 12.5px var(--mono); }
+.cx .cx-it .itg button:hover { background: rgba(47,209,137,.16); border-color: rgba(47,209,137,.4); }
+.cx .cx-it .itg.s button, .cx .cx-it .itg.s input { border-color: rgba(242,84,106,.22); background: rgba(242,84,106,.07); color: var(--r); } .cx .cx-it .itg.s button:hover { background: rgba(242,84,106,.16); border-color: rgba(242,84,106,.4); }
+.cx .cx-it .itg input { color: var(--tx); background: #141417; border-color: #2c2c31; }
+.cx .cx-it .itc { gap: 6px; } .cx .cx-it .itc input { height: 28px; border-radius: 6px; border-color: #2c2c31; background: #121215; font: 500 12px var(--mono); padding: 0 9px; } .cx .cx-it .itc input:focus { border-color: #3a3a40; }
+.cx .cx-it .itc button { height: 28px; min-width: 58px; border-radius: 6px; background: var(--g); color: #06140d; font: 700 12px var(--ui); } .cx .cx-it .itc button.s { background: var(--r); color: #1a0508; } .cx .cx-it .itc button:hover { filter: brightness(1.08); }
+.cx .cx-it .itp { gap: 0; padding: 0; border-top: 1px solid #232327; }
+.cx .cx-it .itp b { display: block; white-space: nowrap; padding: 8px 10px; border-left: 1px solid #232327; font: 600 12px var(--mono); } .cx .cx-it .itp b:first-child { border-left: 0; }
+.cx .cx-it .itp b::before { content: attr(data-l); display: block; margin-bottom: 3px; font: 500 9.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--t3); }
 /* trades column */
 .cx-trades { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ln); }
 .cx-tt { flex: none; display: flex; align-items: center; gap: 1px; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--ln); }
@@ -164,7 +184,8 @@ html.cx-on .main { padding-bottom: 0 !important; }
     TR()?.sprite?.()
     return true
   }
-  const me = () => (typeof sol === 'string' && sol) || window.dzzSolAddr?.() || ''
+  const TW = () => window.DzzTrWallet?.get?.() || { addr: (typeof sol === 'string' && sol) || window.dzzSolAddr?.() || '', secret: null, name: 'Phantom', instant: false }
+  const me = () => TW().addr
   const ownWallets = () => (me() ? [{ publicKey: me(), name: 'Your wallet' }] : [])
   const mineSet = () => { const s = new Set((TR()?.picked?.() || []).map((w) => w.publicKey)); if (typeof sol === 'string' && sol) s.add(sol); return s }   // eslint-disable-line no-undef
   const trackedSet = () => new Set(ownWallets().map((w) => w.publicKey))
@@ -462,9 +483,10 @@ html.cx-on .main { padding-bottom: 0 !important; }
   function buildIt() {
     const it = P.querySelector('#cxIt'), st = lsGet(ITKEY, {})
     it.hidden = !!st.off; it.classList.toggle('fold', !!st.fold)
-    it.innerHTML = `<div class="ith" data-drag="1"><span class="trx-i" style="width:16px;display:inline-grid;place-items:center;color:var(--t3)">${ic('cols')}</span>${[0, 1, 2].map((i) => `<button type="button" data-set="${i}">P${i + 1}</button>`).join('')}<button type="button" data-a="edit" title="Edit the presets">${ic('sliders')}</button><span class="sp"></span><button type="button" class="itw" id="cxItW" data-a="wal" title="Trading wallet(s)">${ic('wallet')}<span></span></button><button type="button" data-a="fold" title="Fold">${ic('chev')}</button><button type="button" data-a="itoff" title="Close (the bolt in the toolbar brings it back)">${ic('close')}</button></div>
-      <div class="itb"><div class="itl"><span>Buy <small>SOL</small></span><small id="cxItBal"></small></div><div class="itg" id="cxItB"></div><div class="itc"><input id="cxAmt" inputmode="decimal" placeholder="Amount (SOL)"><button type="button" id="cxGoB">Buy</button></div>
-        <div class="itl"><span>Sell <small>%</small></span><small id="cxItHold"></small></div><div class="itg s" id="cxItS"></div><div class="itc"><input id="cxPct" inputmode="decimal" placeholder="Percent"><button type="button" class="s" id="cxGoS">Sell</button></div></div>
+    it.innerHTML = `<div class="ith" data-drag="1"><span class="trx-i" style="width:16px;display:inline-grid;place-items:center;color:var(--t3)">${ic('cols')}</span>${[0, 1, 2].map((i) => `<button type="button" data-set="${i}">P${i + 1}</button>`).join('')}<button type="button" data-a="edit" title="Edit the presets">${ic('sliders')}</button><span class="sp"></span><button type="button" data-a="fold" title="Fold">${ic('chev')}</button><button type="button" data-a="itoff" title="Close (the bolt in the toolbar brings it back)">${ic('close')}</button></div>
+      <button type="button" class="itw" id="cxItW" data-a="wal" title="Trading wallet: click to change"><span class="tp-dot"></span><span class="nm"></span><b id="cxItBal"></b><em></em>${ic('chev')}</button>
+      <div class="itb"><div class="itl"><span>Buy</span><small>SOL</small></div><div class="itg" id="cxItB"></div><div class="itc"><input id="cxAmt" inputmode="decimal" placeholder="Custom amount"><button type="button" id="cxGoB">Buy</button></div>
+        <div class="itl"><span>Sell</span><small id="cxItHold"></small></div><div class="itg s" id="cxItS"></div><div class="itc"><input id="cxPct" inputmode="decimal" placeholder="Custom %"><button type="button" class="s" id="cxGoS">Sell</button></div></div>
       <div class="itp" id="cxItP"></div>`
     const ss = sets(); it.querySelector('#cxAmt').value = ss.amt || ''; it.querySelector('#cxPct').value = ss.pct || ''
     it.querySelector('#cxAmt').addEventListener('change', (e) => { const x = sets(); x.amt = e.target.value.trim(); lsSet(PKEY, x) })
@@ -482,7 +504,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     paintIt(); fitIt()
   }
   // Axiom's spot: 32 px from the chart's left, 150 px under its toolbar top
-  function fitIt() { const it = P?.querySelector('#cxIt'); if (!it) return; const st = lsGet(ITKEY, {}), box = P.querySelector('#cxChart'); const W = box?.clientWidth || 800, H = box?.clientHeight || 500; it.style.left = Math.max(0, Math.min(W - 240, st.x ?? 32)) + 'px'; it.style.top = Math.max(28, Math.min(H - 32, st.y ?? Math.round(H * 0.35))) + 'px' }   // Axiom's spot: 35 % down the chart
+  function fitIt() { const it = P?.querySelector('#cxIt'); if (!it) return; const st = lsGet(ITKEY, {}), box = P.querySelector('#cxChart'); const W = box?.clientWidth || 800, H = box?.clientHeight || 500; it.style.left = Math.max(0, Math.min(W - 272, st.x ?? 32)) + 'px'; it.style.top = Math.max(28, Math.min(H - 32, st.y ?? Math.round(H * 0.35))) + 'px' }   // Axiom's spot: 35 % down the chart
   function paintIt() {
     const it = P?.querySelector('#cxIt'); if (!it || !S) return
     const ss = sets(), c = ss.sets[ss.p], f = F(), ed = S.edit
@@ -492,7 +514,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     setH2('#cxItS', ed ? c.sell.map((v, i) => `<input data-es="${i}" value="${v}" inputmode="decimal">`).join('') : c.sell.map((v, i) => `<button type="button" data-sell="${i}">${v}%</button>`).join(''))
     const L = ledger(), px = price(), su = solUsd(); let tok = 0; for (const v of Object.values(S.hold || {})) tok += tokensOf(v)
     const holdSol = px && su ? (tok * px) / su : null, pnl = holdSol != null ? L.s + holdSol - L.b : null
-    setH2('#cxItP', `<b class="g">${SOLM}${f.fS(L.b)}</b><b class="r">${SOLM}${f.fS(L.s)}</b><b>${SOLM}${holdSol != null ? f.fS(holdSol) : '—'}</b><b class="${pnl == null ? '' : pnl >= 0 ? 'g' : 'r'}">${pnl == null ? '—' : (pnl >= 0 ? '+' : '-') + f.fS(Math.abs(pnl)) + (L.b > 0 ? ` (${pnl >= 0 ? '+' : '-'}${Math.round(Math.abs(pnl / L.b) * 100)}%)` : '')}</b>`)
+    setH2('#cxItP', `<b class="g" data-l="Bought">${SOLM}${f.fS(L.b)}</b><b class="r" data-l="Sold">${SOLM}${f.fS(L.s)}</b><b data-l="Holding">${SOLM}${holdSol != null ? f.fS(holdSol) : '—'}</b><b data-l="PnL" class="${pnl == null ? '' : pnl >= 0 ? 'g' : 'r'}">${pnl == null ? '—' : (pnl >= 0 ? '+' : '-') + f.fS(Math.abs(pnl)) + (L.b > 0 ? ` (${pnl >= 0 ? '+' : '-'}${Math.round(Math.abs(pnl / L.b) * 100)}%)` : '')}</b>`)
     const sym = S.t?.sym || S.a?.symbol || ''; setT('#cxItHold', tok > 0 ? `${f.fN(tok)} ${sym}` : `0 ${sym}`)
   }
   function editToggle() {
@@ -569,8 +591,9 @@ html.cx-on .main { padding-bottom: 0 !important; }
   function paintWal() {
     if (!P) return
     const a = me(), f = F(), b = P.querySelector('#cxWal')
-    b.classList.toggle('none', !a); b.querySelector('span').textContent = a ? 'Your wallet ' + f.short(a) : 'Connect your wallet to trade'
-    const w2 = P.querySelector('#cxItW span'); if (w2) { w2.textContent = a ? '1' : '0'; P.querySelector('#cxItW').classList.toggle('none', !a) }
+    const tw = TW()
+    b.classList.toggle('none', !a); b.querySelector('span').textContent = a ? tw.name + ' ' + f.short(a) : 'Connect your wallet to trade'
+    const w2 = P.querySelector('#cxItW'); if (w2) { w2.classList.toggle('none', !a); w2.querySelector('.nm').textContent = a ? tw.name : 'Connect a wallet'; w2.querySelector('em').textContent = a ? (tw.instant ? 'Instant' : 'Approve each') : ''; w2.querySelector('.tp-dot').classList.toggle('i', !!tw.instant) }
     if (a) TR()?.balances?.([a]).then((m) => { const v = m?.[a]; if (v == null || !P) return; P.querySelector('#cxWB').innerHTML = SOLM + f.fS(v); const ib = P.querySelector('#cxItBal'); if (ib) ib.innerHTML = SOLM + f.fS(v) })
     else { P.querySelector('#cxWB').innerHTML = ''; setH2('#cxItBal', '') }
   }
@@ -584,6 +607,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
   }
   async function walletReady() {
     if (me()) return me()
+    if (TW().instant) return TW().addr
     try { if (typeof connect === 'function') await connect(); else await window.PumpLaunch?.connect?.() } catch {}
     paintWal(); return me()
   }
@@ -591,16 +615,17 @@ html.cx-on .main { padding-bottom: 0 !important; }
     const T = TR(), s = S, sym = s?.t?.sym ? '$' + s.t.sym : F().short(s.mint)
     if (!(v > 0)) return T?.toast?.(side === 'buy' ? 'Set an amount first' : 'Set a percent first', 't-err')
     const owner = await walletReady(); if (!owner) return T?.toast?.('Connect your wallet to trade', 't-err')
+    const tw = TW(), inst = !!(tw.instant && tw.secret && tw.addr === owner)
     if (!window.PumpLaunch?.swapWallet) return T?.toast?.('The trade engine is still loading, try again in a moment', 't-err')
     if (btn) btn.disabled = true
-    const tt = T.toast(side === 'buy' ? `Buying ${F().fAmt(v)} SOL of ${sym}… approve in your wallet` : `Selling ${Math.min(100, v)}% of ${sym}… approve in your wallet`, 't-pend', 90000)
+    const tt = T.toast((side === 'buy' ? `Buying ${F().fAmt(v)} SOL of ${sym}` : `Selling ${Math.min(100, v)}% of ${sym}`) + (inst ? '…' : '… approve in Phantom'), 't-pend', 90000)
     try {
       // the right engine for the coin: a Meteora curve -> MeteoraLaunch; a pump.fun curve, or anything graduated / on a DEX -> PumpLaunch
       // (the curve directly, else Jupiter's router)
       let eng = window.PumpLaunch
       try { const v = await window.DzzTrade?.venueOf?.(s.mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
-      const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }) }, (k, sig) => { if (k === 'sent' && sig) tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }) })
-      T.ledger?.(s.mint, side === 'buy' ? 'b' : 's', r.sol)
+      const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }), ...(inst ? { signerSecret: tw.secret } : {}) }, (k, sig) => { if (k === 'sent' && sig) tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }) })
+      T.ledger?.(s.mint, side === 'buy' ? 'b' : 's', r.sol); dispatchEvent(new Event('dzz-trade'))
       tt.set(`${side === 'buy' ? 'Bought' : 'Sold'} · ${sym} · ${F().fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
     } catch (e) { let m = String(e?.message || e).replace(/\s+/g, ' '); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} failed · ${sym}: ${m.slice(0, 120)}`, 't-err', { ttl: 12000 }) }
     finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); paintWal(); setTimeout(holdings, 1500) } }
@@ -630,7 +655,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     if (a === 'it' || a === 'itoff') { const st = lsGet(ITKEY, {}); st.off = a === 'itoff' ? true : !st.off; lsSet(ITKEY, st); P.querySelector('#cxIt').hidden = !!st.off; fitIt(); paintTools(); return }
     if (a === 'fold') { const st = lsGet(ITKEY, {}); st.fold = !st.fold; lsSet(ITKEY, st); P.querySelector('#cxIt').classList.toggle('fold', st.fold); return }
     if (a === 'edit') return editToggle()
-    if (a === 'wal' || b.id === 'cxWal') { walletReady(); return }
+    if (a === 'wal' || b.id === 'cxWal') { if (window.DzzTrWallet) window.DzzTrWallet.pop(b); else walletReady(); return }
     if (a === 'small') { s.small = !s.small; b.classList.toggle('on', s.small); b.style.color = s.small ? 'var(--pk)' : ''; paintTrades(); return }
     if (a === 'insol') { s.inSol = !s.inSol; paintBottom(); return }
     if (b.dataset.set != null) { const x = sets(); x.p = +b.dataset.set; lsSet(PKEY, x); s.edit = false; paintIt(); return }

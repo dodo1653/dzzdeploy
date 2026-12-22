@@ -703,6 +703,30 @@ body.pc-on { overflow: hidden; }
   .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 22px; }
 }
 
+/* dashboard top, compact (user 2026-12-22: "my account and pnl card look terrible, especially in compact mode, revamp it to a
+   different more compact design"): one row. The account is a slim horizontal card (avatar, name, a line, two small buttons; the
+   banner a faint wash behind it); the figures sit beside it in one row, net first and largest. */
+@media (min-width: 1100px) {
+  .view[data-view="dashboard"]:not([hidden]) { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr) !important; }
+  .view[data-view="dashboard"] > .phero { display: flex; align-items: center; min-height: 0; border-radius: 12px; }
+  .view[data-view="dashboard"] .phero .pbanner { position: absolute !important; inset: 0; height: auto !important; aspect-ratio: auto !important; opacity: .28; -webkit-mask-image: linear-gradient(90deg, #000, transparent 88%); mask-image: linear-gradient(90deg, #000, transparent 88%); }
+  .view[data-view="dashboard"] .phero .pbanner::after { display: none; }
+  .view[data-view="dashboard"] .phero .pbody { flex-direction: row !important; align-items: center !important; flex-wrap: nowrap !important; gap: 14px !important; padding: 16px 16px !important; width: 100%; box-sizing: border-box; }
+  .view[data-view="dashboard"] .phero .pav { width: 50px !important; height: 50px !important; margin-top: 0 !important; flex: none; }
+  .view[data-view="dashboard"] .phero .pname { display: block !important; flex: 1 1 auto !important; min-width: 0; width: auto !important; }
+  .view[data-view="dashboard"] .phero .pname h2 { font-size: 16px !important; line-height: 1.2; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .view[data-view="dashboard"] .phero .pname p { display: block !important; margin: 3px 0 0; font: 400 11.5px/1.35 var(--ui); color: var(--t3); display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .view[data-view="dashboard"] > .phero .pbody > .pend { width: 128px !important; flex: none !important; display: grid !important; grid-template-columns: 1fr !important; gap: 6px !important; margin: 0 !important; }
+  .view[data-view="dashboard"] .phero .pend .btn { flex: none !important; height: 30px; padding: 0 11px; font-size: 12px; justify-content: flex-start; }
+  .view[data-view="dashboard"] > .figs { grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) !important; grid-template-rows: auto !important; border-radius: 12px; }
+  .view[data-view="dashboard"] > .figs > div { grid-row: 1 !important; border-top: 0 !important; border-left: 1px solid var(--line) !important; padding: 14px 18px !important; justify-content: center; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) { grid-column: 1 !important; border-left: 0 !important; padding: 14px 20px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(1) { grid-column: 2 !important; } .view[data-view="dashboard"] > .figs > div:nth-child(2) { grid-column: 3 !important; } .view[data-view="dashboard"] > .figs > div:nth-child(3) { grid-column: 4 !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .v { font-size: clamp(26px, 2.4vw, 34px) !important; margin: 4px 0 2px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(4) .k { font-size: 11px !important; }
+  .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 18px !important; margin: 4px 0 2px; }
+  .view[data-view="dashboard"] > .figs > div .s { font-size: 11.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 /* Account (2026-12-21 remake): your profile card on the left, settings sections on the right */
 #accIn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 1100px) { #accIn { grid-template-columns: 360px minmax(0, 1fr); } #accIn > .phero { position: sticky; top: 16px; } #accIn > .amsg { grid-column: 1 / -1; } }
@@ -862,10 +886,10 @@ body.pc-on { overflow: hidden; }
     <a class="nv" href="#launch" data-view="launch"><svg class="ic"><use href="/assets/icons.svg#launch"/></svg>Launch</a>
     <a class="nv" href="#trenches" data-view="trenches"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 12h3.5l2.5-6.5 4.5 13 2.75-6.5h5.25"/></svg>Trenches</a>
     <a class="nv" href="#wallets" data-view="wallets"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 9.5h18M16 14h2"/></svg>Wallets<span class="cnt" id="navWallets"></span></a>
-    <a class="nv" href="#coins" data-view="coins"><svg class="ic"><use href="/assets/icons.svg#coins"/></svg>My coins<span class="cnt" id="navCoins"></span></a>
+    <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
     <a class="nv" href="#fees" data-view="fees"><svg class="ic"><use href="/assets/icons.svg#fees"/></svg>Creator fees</a>
     <a class="nv" href="#history" data-view="history"><svg class="ic"><use href="/assets/icons.svg#clock"/></svg>History</a>
-    <a class="nv" href="#board" data-view="board"><svg class="ic"><use href="/assets/icons.svg#board"/></svg>Leaderboard</a>
+    <a class="nv" href="#coins" data-view="coins"><svg class="ic"><use href="/assets/icons.svg#coins"/></svg>My coins<span class="cnt" id="navCoins"></span></a>
     <a class="nv" href="#extension" data-view="extension"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2 2 0 1 1 4 0V6h3.5A1.5 1.5 0 0 1 18 7.5V11h1.5a2 2 0 1 1 0 4H18v3.5a1.5 1.5 0 0 1-1.5 1.5H13v-1.5a2 2 0 1 0-4 0V20H5.5A1.5 1.5 0 0 1 4 18.5V15h1.5a2 2 0 1 0 0-4H4V7.5A1.5 1.5 0 0 1 5.5 6H9z"/></svg>Extension</a>
     <a class="nv" href="#account" data-view="account"><svg class="ic"><use href="/assets/icons.svg#user"/></svg>Account</a>
     <div class="fill"></div>
@@ -888,6 +912,7 @@ body.pc-on { overflow: hidden; }
           <button type="button" data-mm="copy"><svg class="ic sm"><use href="/assets/icons.svg#copy"/></svg>Copy address</button>
           <button type="button" data-mm="change"><svg class="ic sm"><use href="/assets/icons.svg#wallet"/></svg>Change wallet</button>
           <a href="#account" data-mm="acct"><svg class="ic sm"><use href="/assets/icons.svg#user"/></svg>Account</a>
+          <button type="button" data-mm="settings"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
           <button type="button" data-mm="out" class="mm-out"><svg class="ic sm"><use href="/assets/icons.svg#out"/></svg>Sign out</button>
         </div></div>
       </div>
@@ -1091,7 +1116,7 @@ body.pc-on { overflow: hidden; }
 
     <!-- HISTORY -->
     <section class="view" data-view="history" hidden>
-      <div class="vh"><div><h2>History</h2><p>Every launch and every fee claim from the wallets on your account, to the second, read from Solana. Times are in your time zone<span id="hZone"></span>.</p></div><button class="btn" id="hCsv" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Download CSV</button></div>
+      <div class="vh"><div><h2>History</h2><p>Every launch and every fee claim from the wallets on your account, to the second, read from Solana. Times are in your time zone<span id="hZone"></span>.</p></div></div>
       <div class="figs" id="hFigs">
         <div><span class="k"><i class="acc"></i>Launches</span><span class="v" id="hLaunches"><span class="plain">–</span></span><span class="s" id="hLaunchesS"></span></div>
         <div><span class="k"><i class="ok"></i>Claims</span><span class="v" id="hClaims"><span class="plain">–</span></span><span class="s" id="hClaimsS"></span></div>
@@ -1238,7 +1263,7 @@ body.pc-on { overflow: hidden; }
 <div class="toast" id="toast"></div>
 
 
-<script src="/assets/launcher.js?v=sw1"></script>
+<script src="/assets/launcher.js?v=sw2"></script>
 <script src="/assets/engine.js"></script>
 <script>
 // the hosted dzz backend, in the page: the browser engine grinds, localStorage keeps the keys (this browser only)
@@ -1464,7 +1489,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=sw1'
+const METEORA_JS = '/assets/meteora.js?v=sw2'
 let vampQ = null, vampApplying = false   // the vamped coin's pair, kept across venue switches (see applyVampPair)
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
@@ -2862,6 +2887,7 @@ summary(); stats()
     if (k === 'copy') { try { await navigator.clipboard.writeText(window.dzzSolAddr?.() || ''); toast('Address copied') } catch { toast('Copying is blocked here', true) } }
     if (k === 'change') { try { const p = window.phantom?.solana || window.solana; await p?.disconnect?.() } catch {} $('wallet').click(); setTimeout(meSub, 1500) }
     if (k === 'out') { DzzAuth.signOut(); location.replace('/login') }
+    if (k === 'settings') { if (window.DzzSettings?.open) window.DzzSettings.open(); else $('setBtn')?.click() }
   })
   setInterval(() => { if (meP) meSub() }, 2000); window.dzzMeSub = () => { if (meP) meSub() }
   // the coins of every wallet on the account, for My coins
@@ -3199,7 +3225,7 @@ summary(); stats()
   $('hq').addEventListener('input', drawHistory)
   $('hList').addEventListener('click', (e) => { const k = e.target.closest('button[data-ca]'); if (k) { e.preventDefault(); copyCa(k) } })
   seg('hkind', (v) => { hKind = v; drawHistory() })
-  $('hCsv').onclick = () => {
+  if ($('hCsv')) $('hCsv').onclick = () => {
     if (!D) return
     const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`
     const lines = [['time_utc', 'date_local', 'time_local', 'type', 'coin', 'ticker', 'mint', 'venue', 'wallet', 'amount_sol', 'usd_today', 'transaction'].join(',')]
@@ -3645,8 +3671,9 @@ summary(); stats()
 <script src="/assets/trade.js?v=1"></script>
 <script src="/assets/live.js?v=10"></script>
 <script src="/assets/xpreview.js?v=1"></script>
-<script src="/assets/trenches.js?v=6"></script>
-<script src="/assets/coinpage.js?v=5"></script>
+<script src="/assets/trenches.js?v=8"></script>
+<script src="/assets/coinpage.js?v=7"></script>
+<script src="/assets/trport.js?v=2"></script>
 <script src="/assets/settings.js?v=8"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>

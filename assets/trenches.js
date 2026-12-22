@@ -485,7 +485,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     view.innerHTML = `<div class="trx" id="trx">
       <div class="trx-top">
         <h2>Pulse</h2>
-        <div class="trx-tabs" id="trxTabs"><button type="button" data-tab="pulse">${ic('cols')}Pulse</button><button type="button" data-tab="trending">${ic('flame')}Trending</button></div>
+        <div class="trx-tabs" id="trxTabs"><button type="button" data-tab="pulse">${ic('cols')}Pulse</button><button type="button" data-tab="trending">${ic('flame')}Trending</button><button type="button" data-tab="port">${ic('wallet')}Portfolio</button></div>
         <label class="trx-q">${ic('search')}<input id="trxQ" placeholder="Search by name, ticker or CA" spellcheck="false" autocomplete="off"><kbd>/</kbd></label>
         <div class="trx-seg" id="trxOne" hidden>${COLS.map(([k, l]) => `<button type="button" data-one="${k}">${l}</button>`).join('')}</div>
         <div class="trx-sp"></div>
@@ -495,6 +495,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
         <div class="trx-seg" id="trxLay" title="Layout"><button type="button" data-lay="cols" title="Three columns">${ic('cols')}</button><button type="button" data-lay="one" title="One column">${ic('list')}</button></div>
       </div>
       <div class="trx-cols" id="trxCols">${COLS.map(([k, l]) => `<section class="trx-col" data-col="${k}"><header class="trx-ch"><h3>${l}</h3><span class="t-pz" title="Paused while the pointer is on the list">${ic('pause')}</span><input class="t-cs" placeholder="Search by ticker or name" spellcheck="false" autocomplete="off"><button type="button" class="trx-fb" data-hid="${k}" title="Show hidden coins in this column">${ic('eyeoff')}</button><button type="button" class="trx-fb" data-filter="${k}" title="Filters">${ic('filter')}<b hidden></b></button></header><div class="trx-list"><div class="trx-body"></div><div class="trx-empty" hidden>Waiting for coins…</div></div></section>`).join('')}</div>
+      <div class="trx-port" id="trxPort" hidden></div>
       <div class="trx-trend" id="trxTrend" hidden>
         <div class="trx-th"><h3>Trending</h3><div class="trx-seg" id="trxCat"><button type="button" data-cat="toptrending">Trending</button><button type="button" data-cat="toptraded">Top volume</button><button type="button" data-cat="toporganicscore">Organic</button></div>
           <div class="trx-seg" id="trxTf">${['5m', '1h', '6h', '24h'].map((x) => `<button type="button" data-tf="${x}">${x}</button>`).join('')}</div>
@@ -571,8 +572,9 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     root.dataset.compact = S.compact ? '1' : '0'; root.dataset.circle = S.circle ? '1' : '0'
     for (const [k] of SHOWS) root.classList.toggle('t-no-' + k, !S.show[k])
     $('trxTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.tab === S.tab))
-    const pulse = S.tab !== 'trending'
-    colsEl.hidden = !pulse; trendEl.hidden = pulse
+    const pulse = S.tab !== 'trending' && S.tab !== 'port'
+    const h2 = root.querySelector('.trx-top h2'); if (h2) h2.textContent = S.tab === 'port' ? 'Portfolio' : S.tab === 'trending' ? 'Trending' : 'Pulse'
+    colsEl.hidden = !pulse; trendEl.hidden = S.tab !== 'trending'; $('trxPort').hidden = S.tab !== 'port'; window.DzzTrPort?.show(S.tab === 'port')
     $('trxLay').hidden = !pulse
     $('trxLay').querySelectorAll('button').forEach((b) => b.classList.toggle('t-on', b.dataset.lay === S.layout))
     const one = S.layout === 'one' || innerWidth <= 860
