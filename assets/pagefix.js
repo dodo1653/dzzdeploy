@@ -25,6 +25,7 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
 .mark .logo svg, .tmark .logo svg { width: 20px; height: 20px; fill: var(--acc); filter: drop-shadow(0 0 10px rgba(var(--acc-rgb), .28)); }
 .mark .logo b, .tmark .logo b { font: 700 15px/1 'Orbitron', var(--ui); letter-spacing: .3em; text-transform: uppercase; color: var(--ink); margin-right: -.3em; }
 .mark .logo b i, .tmark .logo b i { font-style: normal; color: var(--acc); }
+#meSub .mu { display: none; } .me-top #meSub .mb { flex: none; } .me-top #meSub .ma { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the Launch slots dock sits above the empty state: the empty state gives up its height so the page doesn't scroll */
 #qlBox ~ #lxEmpty { min-height: calc(100vh - 64px - 30px - 80px - 66px) !important; }
 /* no title row above the pages on a desktop (user 2026-12-22: the small page name over the page's own heading wasted a row);
@@ -33,7 +34,22 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
   .main > .topbar { display: none !important; }
   .shell > .side > .mewrap { margin-top: auto; padding-top: 8px; }
   .shell > .side > .mewrap .me-top { width: 100%; max-width: none !important; box-sizing: border-box; }
-  html:not([data-navmode="top"]) .shell > .side > .mewrap .memenu { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+  html:not([data-navmode="top"]) .shell > .side > .mewrap .memenu { top: auto; bottom: calc(100% + 6px); left: 0; right: 0; width: auto !important; }
+  /* the sidebar wallet card (user 2026-12-22: a divider cut through the balance, revamp it): two quiet lines, address over balance,
+     the $ value beside it, the avatar on the left, a chevron pointing up at the menu. Hairline edge, no dividers */
+  .shell > .side > .mewrap .me-top { flex-direction: row !important; height: auto !important; min-height: 52px; padding: 9px 30px 9px 9px !important; gap: 10px !important; border-radius: 12px !important; border: 1px solid rgba(255,255,255,.07) !important; background: rgba(12,12,14,.66) !important; position: relative; }
+  .shell > .side > .mewrap .me-top:hover { border-color: rgba(255,255,255,.13) !important; background: rgba(18,18,21,.8) !important; }
+  .shell > .side > .mewrap .me-top .av { width: 32px !important; height: 32px !important; flex: none; }
+  .shell > .side > .mewrap .me-top > div { display: grid !important; gap: 2px; flex: 1; min-width: 0; }
+  .shell > .side > .mewrap .me-top > div::after { display: none !important; }
+  .shell > .side > .mewrap .me-top::after { content: ''; position: absolute; right: 13px; top: 50%; width: 5px; height: 5px; margin-top: -1px; border-left: 1.5px solid #6f7479; border-top: 1.5px solid #6f7479; transform: rotate(45deg); }
+  .shell > .side > .mewrap .me-top #meSub:not(.mm-con) { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "a a" "b u"; align-items: baseline; row-gap: 5px; column-gap: 7px; }
+  .shell > .side > .mewrap .me-top #meSub .ma { grid-area: a; display: flex; align-items: center; gap: 6px; padding: 0 !important; border: 0 !important; font: 500 10.5px/1 var(--mono) !important; color: #6f7479 !important; letter-spacing: .02em; }
+  .shell > .side > .mewrap .me-top #meSub .ma::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px rgba(var(--acc-rgb), .14); flex: none; }
+  .shell > .side > .mewrap .me-top #meSub .mb { grid-area: b; gap: 6px !important; font: 600 15px/1 var(--mono) !important; color: #f4f6f6; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .shell > .side > .mewrap .me-top #meSub .mb img { width: 13px !important; height: 13px !important; align-self: center; }
+  .shell > .side > .mewrap .me-top #meSub .mu { display: block; grid-area: u; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1 var(--mono); color: #6f7479; font-variant-numeric: tabular-nums; }
+  .shell > .side > .mewrap .me-top.low #meSub .mb { color: var(--bad) !important; }
   .lx-side { top: 0 !important; height: calc(100vh - 30px) !important; }
   .view[data-view="launch"] .lx { min-height: calc(100vh - 30px) !important; }
   .lx-empty { min-height: calc(100vh - 30px - 80px) !important; }

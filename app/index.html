@@ -2808,7 +2808,7 @@ summary(); stats()
     if (!window.dzzSolAddr?.()) { const pv = window.phantom?.solana || window.solflare || window.backpack || window.solana; if (pv?.isConnected && pv.publicKey && !meSub.busy) { meSub.busy = true; connect().catch(() => {}).finally(() => (meSub.busy = false)) } }
     const w = window.dzzSolAddr?.() || '', b = typeof bal === 'number' ? bal : null
     const el = $('meSub'); el.classList.toggle('mm-con', !w)
-    el.innerHTML = w ? `<span class="mb"><img src="/assets/venues/sol.svg" alt="">${b != null ? b.toFixed(b >= 100 ? 1 : 3) : '…'}</span><span class="ma">${esc(w.slice(0, 4))}…${esc(w.slice(-4))}</span>` : 'Connect wallet'
+    el.innerHTML = w ? `<span class="mb"><img src="/assets/venues/sol.svg" alt="">${b != null ? b.toFixed(b >= 100 ? 1 : 3) : '…'}</span><span class="ma">${esc(w.slice(0, 4))}…${esc(w.slice(-4))}</span>${b != null && typeof solUsd === 'number' && solUsd > 0 ? `<span class="mu">$${(b * solUsd).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>` : ''}` : 'Connect wallet'
     $('meCard').classList.toggle('low', !!$('wallet')?.classList.contains('low'))
     if (w) { $('mmAddr').textContent = w.slice(0, 6) + '…' + w.slice(-6); $('mmBal').innerHTML = b != null ? `<img src="/assets/venues/sol.svg" alt="">${b.toFixed(4)}<em>SOL${typeof solUsd === 'number' && solUsd > 0 ? ' · $' + (b * solUsd).toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''}</em>` : '' }
   }
@@ -3597,13 +3597,13 @@ summary(); stats()
 <script src="/assets/fb.js?v=4"></script>
 <script src="/assets/wallets-pro.js?v=lf1"></script>
 <script src="/assets/motion.js?v=2"></script>
-<script src="/assets/pagefix.js?v=23"></script>
+<script src="/assets/pagefix.js?v=24"></script>
 <script src="/assets/launches.js?v=6"></script>
 <script src="/assets/launchtools.js?v=1"></script>
 <script src="/assets/tstlaunch.js?v=4"></script>
 <script src="/assets/tasks.js?v=14"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
-<script src="/assets/simulate.js?v=6"></script>
+<script src="/assets/simulate.js?v=7"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>

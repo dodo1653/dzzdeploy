@@ -652,8 +652,11 @@
     const o = feeOwner(s); if (!o || !s.fees || s.fees.busy) return
     s.fees.busy = true; s.dirty.head = true; paintHead(true)
     try {
-      if (met()) { const M = await metLib(); await M.claim({ owner: o.addr, pool: s.pool || s.curve?.pool, ...(o.secret ? { signerSecret: o.secret } : {}), note: () => {} }) }
-      else await window.PumpLaunch.claimSolFees({ owner: o.addr, mint: s.mint, ...(o.secret ? { signerSecret: o.secret } : {}) }, () => {})
+      let sig = null
+      if (met()) { const M = await metLib(); const r = await M.claim({ owner: o.addr, pool: s.pool || s.curve?.pool, ...(o.secret ? { signerSecret: o.secret } : {}), note: () => {} }); sig = typeof r === 'string' ? r : r?.sig || r?.signature || r?.sigs?.slice(-1)[0] || null }
+      else { const r = await window.PumpLaunch.claimSolFees({ owner: o.addr, mint: s.mint, ...(o.secret ? { signerSecret: o.secret } : {}) }, () => {}); sig = r?.sig || null }
+      // the claim goes into the fee history at once: the dashboard's PnL, the calendar and History count it (same as Creator fees)
+      if (sig && typeof logClaims === 'function') logClaims([sig])
       window.dzzToast?.(`Claimed ${s.fees.unit === 'SOL' ? fSol(s.fees.amt, 4) + ' SOL' : fA(s.fees.amt) + ' ' + s.fees.unit} into ${o.name} ${short(o.addr)}`)
     } catch (e) { let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; window.dzzToast?.('Claim: ' + m.slice(0, 160), true) }
     if (s.fees) s.fees.busy = false; s.due.fees = 0; s.dirty.head = true

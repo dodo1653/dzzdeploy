@@ -298,6 +298,41 @@
 @media (max-width: 980px) { .sm-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sm-key { display: none; } }
 @media (max-width: 560px) { .sm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }`
   document.head.appendChild(st)
+  // the look (user 2026-12-22: "like axiom, aesthetic, sharp, minimal"): one flat dark surface, square corners, hairlines instead of
+  // boxes, quiet uppercase captions, mono figures, the chart as the hero, timeframes as plain text buttons
+  const st2 = document.createElement('style')
+  st2.textContent = `
+.sim-p { width: min(1240px, 100%); border-radius: 6px; border-color: #1c1c20; background: #0b0b0d; box-shadow: 0 50px 120px -30px #000, 0 0 0 1px rgba(255,255,255,.02); }
+.sm-h { padding: 0 8px 0 16px; height: 48px; border-color: #1c1c20; }
+.sm-h h3 { font: 600 14px/1 var(--ui); letter-spacing: -.01em; } .sm-h .sub { font-size: 12px; }
+.sm-h .btn { height: 28px; border-radius: 4px; font-size: 12px; } .sm-h .iconbtn { width: 28px; height: 28px; border-radius: 4px; }
+.sm-cav { padding: 7px 16px; background: transparent; border-color: #1c1c20; font-size: 11.5px; color: #5d6366; }
+.sm-b { padding: 0; gap: 0; }
+.sm-ven { padding: 12px 16px 10px; gap: 8px; } .sm-ven b { font-size: 12.5px; } .sm-ven span { font-size: 12px; color: #6f7579; }
+.sm-cut { margin: 0 16px 10px; border-radius: 3px; border-color: #1c1c20; background: transparent; font-size: 12px; }
+.sm-stats { gap: 0; border-top: 1px solid #1c1c20; border-bottom: 1px solid #1c1c20; }
+.sm-st { padding: 11px 16px 12px; border: 0; border-radius: 0; background: transparent; border-left: 1px solid #1c1c20; } .sm-st:first-child { border-left: 0; }
+.sm-st span { font: 500 10.5px/14px var(--ui); letter-spacing: .07em; color: #5d6366; }
+.sm-st b { margin-top: 5px; font: 500 15px/20px var(--mono); letter-spacing: -.01em; }
+.sm-st small { font-size: 11px; color: #5d6366; }
+.sm-st .bar { height: 2px; border-radius: 0; background: #1c1c20; margin-top: 9px; } .sm-st .bar i { background: #f0f5f5; }
+.sm-chart { border: 0; border-bottom: 1px solid #1c1c20; border-radius: 0; background: #0b0b0d; }
+.sm-tb { min-height: 36px; padding: 0 12px; gap: 14px; background: #0b0b0d; border-color: #1c1c20; }
+.sm-seg { padding: 0; gap: 0; border: 0; background: none; border-radius: 0; }
+.sm-seg + .sm-seg { padding-left: 14px; border-left: 1px solid #1c1c20; }
+.sm-seg button { padding: 4px 7px; border-radius: 3px; font: 500 11.5px/16px var(--mono); color: #5d6366; }
+.sm-seg button.on { background: transparent; color: #f0f5f5; } .sm-seg button:hover { color: #c8ccce; background: #141417; }
+.sm-tb .mc { font-size: 11.5px; }
+.sm-cv { height: 430px; background: #0b0b0d; }
+.sm-tbl { border: 0; border-radius: 0; background: transparent; max-height: 220px; }
+.sm-tbl th { background: #0b0b0d; font: 500 10.5px/14px var(--ui); letter-spacing: .07em; color: #5d6366; padding: 9px 16px; border-color: #1c1c20; }
+.sm-tbl td { background: transparent; padding: 7px 16px; border-color: #151518; font-size: 12px; }
+.sm-tbl tbody tr:hover td { background: #111114; }
+.sm-tbl tfoot td { background: #0b0b0d; border-color: #1c1c20; }
+.sm-foot { padding: 9px 16px 12px; border-top: 1px solid #1c1c20; font-size: 11px; color: #5d6366; }
+.sm-empty.in { border-radius: 3px; border-color: #1c1c20; background: transparent; margin: 12px 16px; }
+@media (max-width: 980px) { .sm-st:nth-child(4) { border-left: 0; } .sm-st:nth-child(n+4) { border-top: 1px solid #1c1c20; } }`
+  document.head.appendChild(st2)
 
   // ---------------------------------------------------------------- the panel
   const INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'
@@ -447,15 +482,15 @@
     if (D?.create && D.load && !drawChart.off) {
       if (!drawChart.ready) { drawChart.loading ||= D.load().then(() => { drawChart.ready = true; if (back && !back.hidden && res && mode === 'time') draw() }).catch(() => { drawChart.off = true }) }
       else try {
-        if (!dzc) { cv.style.display = 'none'; const host = document.createElement('div'); host.className = 'sm-dzc'; el.prepend(host); dzc = D.create(host, { format: (v) => money(v), title: (S?.sym ? '$' + S.sym : 'Simulated') + ' · Market cap' }) }
+        if (!dzc) { cv.style.display = 'none'; const host = document.createElement('div'); host.className = 'sm-dzc'; el.prepend(host); dzc = D.create(host, { format: (v) => pxf(v), title: (S?.sym ? '$' + S.sym : 'Simulated') + ' · Market cap' }) }
         const T0 = Math.floor(Date.now() / 60000) * 60                                 // as if the coin went live this minute
         dzc.setBars(bs.filter((b, i) => b.tr.length || i === 0 || i === bs.length - 1).map((b) => ({ time: T0 + b.i * bk, open: b.o, high: b.h, low: b.l, close: b.c })), { reset: true })
         dzc.setMarkers([])
         const L = window.LightweightCharts
         if (L && dzc.chart) {
-          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = 'rgba(200,201,209,0.1)'
-          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 10.5, rightOffset: 6 } })
+          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = 'rgba(200,201,209,0.055)'
+          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#0b0b0d' }, textColor: '#8b9094', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#1c1c20', scaleMargins: { top: 0.12, bottom: 0.1 } }, timeScale: { borderColor: '#1c1c20', barSpacing: 10.5, rightOffset: 6 } })
           try { dzc.candles.applyOptions({ upColor: '#ffffff', downColor: '#5a5a5f', wickUpColor: '#ffffff', wickDownColor: '#5a5a5f', borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
           try { dzc.volume.applyOptions({ visible: false }) } catch {}
         }
@@ -478,6 +513,13 @@
     return { g, W, H, mono: css.getPropertyValue('--mono').trim() || 'ui-monospace, monospace', ACC: css.getPropertyValue('--acc').trim() || '#4ed8be', INK: css.getPropertyValue('--acc-ink').trim() || '#0a0a0a' }
   }
   const UP = '#4ed8be', DN = '#f26d7e'
+  // chart prices at full precision (USD market cap when the SOL price is known, else the pair unit)
+  function pxf(v) {
+    if (!V?.qUsd) return unitf(v) + ' ' + (V?.unit || 'SOL')
+    v *= V.qUsd
+    const a = Math.abs(v), sig = (n, d) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+    return '$' + (a >= 1e9 ? sig(v / 1e9, 3) + 'B' : a >= 1e6 ? sig(v / 1e6, 3) + 'M' : a >= 1e5 ? sig(v / 1e3, 2) + 'K' : a >= 100 ? sig(v, 2) : a >= 1 ? sig(v, 4) : v.toPrecision(4))
+  }
   function priceAxis(g, lo, hi, y, L, pw, mono, avoidY) {
     const conv = V.qUsd || 1, step = nice(((hi - lo) * conv) / 5) / conv
     g.font = `11px ${mono}`; g.textBaseline = 'middle'; g.textAlign = 'left'
