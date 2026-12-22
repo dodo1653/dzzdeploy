@@ -360,7 +360,7 @@
       if (menu && !menu.hidden) { e.stopImmediatePropagation(); e.preventDefault(); closeMenu(); return }
       return
     }
-    if (!/^[123]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+    return
     const a = document.activeElement
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(a?.tagName) || a?.isContentEditable) return
     if (!onLaunch() || $('lcBack')?.hidden === false || (dlg && !dlg.hidden) || $('ask')?.hidden === false) return
@@ -372,10 +372,72 @@
   addEventListener('resize', closeMenu); addEventListener('scroll', (e) => { const b = $('qlBox'); if (e.target === document || (b && e.target.contains?.(b))) closeMenu() }, true)
   // the footer note goes back to normal once the card closes
   function watchCard() {
-    const back = $('lcBack'); if (!back || back._ql) return; back._ql = 1
-    new MutationObserver(() => { if (back.hidden) { const m = back.querySelector('.lc-f .m'); if (m?.dataset.ql) { m.textContent = m.dataset.ql; delete m.dataset.ql } } }).observe(back, { attributes: true, attributeFilter: ['hidden'] })
+    const back = $('lcBack'); if (!back) return; mountCardPresets(); if (back._ql) return; back._ql = 1
+    new MutationObserver(() => { mountCardPresets(); if (back.hidden) { const m = back.querySelector('.lc-f .m'); if (m?.dataset.ql) { m.textContent = m.dataset.ql; delete m.dataset.ql } } }).observe(back, { attributes: true, attributeFilter: ['hidden'] })
   }
-  function mountAll() { mountSlots(); mountPresetsBtn(); watchCard() }
+  // ---------------------------------------------------------------- launch presets (user 2026-12-22: the slots dock and the
+  // Tasks-card presets are gone; one small Presets menu in the launch card's header saves the whole setup, tasks included, and
+  // loading one fills the open card so every change shows). Stored in 'dzz-launch-presets'; the old slots + task presets move in once.
+  const LK = 'dzz-launch-presets'
+  const lps = () => read(LK, []).filter((x) => x && x.name && x.snap)
+  const setLps = (l) => write(LK, l.slice(0, 40))
+  ;(() => {
+    if (localStorage.getItem(LK) != null) return
+    const out = []
+    slotsRaw().forEach((x, i) => { if (x) out.push({ name: x.name || x.coin?.sym || `Slot ${i + 1}`, at: x.at || Date.now(), snap: x.snap }) })
+    presets().forEach((x) => out.push({ name: x.name, at: x.at || Date.now(), snap: { tasks: x.tasks }, tasksOnly: true }))
+    setLps(out)
+  })()
+  let lpMenu = null
+  function lpPaint() {
+    const l = lps()
+    lpMenu.innerHTML = `<div class="lp-h"><b>Presets</b><small>the whole setup: pad, pair, fees, dev buy, launch mode, tasks</small></div>
+      <div class="lp-save"><input id="lpName" placeholder="Name this setup" maxlength="40" spellcheck="false"><button type="button" class="btn sm acc" id="lpSave">Save</button></div>
+      <div class="lp-list">${l.length ? l.map((x, i) => `<div class="lp-row" data-i="${i}" title="Load it into this card"><span class="lp-n">${esc(x.name)}</span><span class="lp-s">${esc(x.tasksOnly ? taskLine(x.snap.tasks) : summary(x.snap))}</span><button type="button" class="lp-x" data-del="${i}" title="Delete">×</button></div>`).join('') : '<div class="lp-e">No presets yet. Set up this card and save it.</div>'}</div>`
+    $('lpName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('lpSave').click() } }
+    $('lpSave').onclick = () => {
+      const name = ($('lpName').value || '').trim(); if (!name) return $('lpName').focus()
+      const snap = snapshot(); if (!snap) return toast('Open a launch first', true)
+      const next = lps().filter((x) => x.name !== name); next.unshift({ name, at: Date.now(), snap: clone(snap) }); setLps(next); lpPaint(); toast(`Preset “${name}” saved`)
+    }
+  }
+  function lpToggle(btn) {
+    if (!lpMenu) { lpMenu = document.createElement('div'); lpMenu.className = 'lp-menu'; lpMenu.hidden = true; document.body.appendChild(lpMenu)
+      lpMenu.addEventListener('click', async (e) => {
+        const d = e.target.closest('[data-del]'); if (d) { e.stopPropagation(); const l = lps(); const [gone] = l.splice(+d.dataset.del, 1); setLps(l); lpPaint(); toast(`Deleted “${gone?.name}”`); return }
+        const r = e.target.closest('.lp-row'); if (!r) return
+        const x = lps()[+r.dataset.i]; if (!x) return
+        lpMenu.hidden = true
+        if (x.tasksOnly) { setTasks(x.snap.tasks); repaintTasks() } else await applySnap(clone(x.snap))
+        toast(`Loaded “${x.name}”`)
+      }) }
+    if (!lpMenu.hidden) { lpMenu.hidden = true; return }
+    lpPaint(); const r = btn.getBoundingClientRect()
+    lpMenu.style.top = Math.round(r.bottom + 6) + 'px'; lpMenu.style.left = Math.round(Math.max(12, Math.min(innerWidth - 332, r.right - 320))) + 'px'; lpMenu.hidden = false
+    setTimeout(() => $('lpName')?.focus(), 0)
+  }
+  document.addEventListener('mousedown', (e) => { if (lpMenu && !lpMenu.hidden && !e.target.closest('.lp-menu, #lcPresets')) lpMenu.hidden = true })
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && lpMenu && !lpMenu.hidden) { e.stopImmediatePropagation(); lpMenu.hidden = true } }, true)
+  function mountCardPresets() {
+    const acts = document.querySelector('#lcBack .lc-h .acts'); if (!acts || $('lcPresets')) return
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm ghost'; b.id = 'lcPresets'; b.title = 'Save this setup, or load a saved one'
+    b.innerHTML = 'Presets <svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>'
+    b.onclick = (e) => { e.stopPropagation(); lpToggle(b) }; acts.prepend(b)
+  }
+  const lpCss = document.createElement('style')
+  lpCss.textContent = `#qlBox { display: none !important; } #tkPresets { display: none !important; }
+.lp-menu { position: fixed; z-index: 120; width: 320px; padding: 10px; border-radius: 10px; border: 1px solid #26272b; background: #141416; box-shadow: 0 24px 60px -20px #000; font-family: var(--ui); }
+.lp-menu[hidden] { display: none; }
+.lp-h b { display: block; font: 600 13px var(--ui); color: var(--ink); } .lp-h small { display: block; margin-top: 2px; font: 400 11.5px var(--ui); color: var(--t3); }
+.lp-save { display: flex; gap: 6px; margin: 10px 0 8px; } .lp-save input { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: #0a0a0a; color: var(--ink); font: 400 13px var(--ui); outline: 0; } .lp-save input:focus { border-color: rgba(var(--acc-rgb), .6); } .lp-save .btn { height: 30px; }
+.lp-list { display: grid; gap: 2px; max-height: 260px; overflow: auto; }
+.lp-row { display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 0 8px; align-items: center; padding: 7px 8px; border-radius: 7px; cursor: pointer; }
+.lp-row:hover { background: #1c1d20; } .lp-n { font: 500 13px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-s { grid-column: 1; font: 400 11.5px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-x { grid-column: 2; grid-row: 1 / 3; all: unset; cursor: pointer; text-align: center; color: var(--t3); font: 400 16px var(--ui); } .lp-x:hover { color: var(--bad); }
+.lp-e { padding: 8px; font: 400 12px var(--ui); color: var(--t3); }`
+  document.head.appendChild(lpCss)
+  function mountAll() { document.getElementById('qlBox')?.remove(); mountCardPresets(); watchCard() }
   addEventListener('DOMContentLoaded', () => { setTimeout(mountAll, 120); setTimeout(mountAll, 600); setTimeout(mountAll, 1500) })
   addEventListener('hashchange', () => setTimeout(mountAll, 80))
   addEventListener('storage', (e) => { if (e.key === QK) paintSlots() })
