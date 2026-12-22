@@ -844,6 +844,7 @@ body.pc-on { overflow: hidden; }
 .mc-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-top: 10px; }
 .mc-g label { display: grid; gap: 4px; font: 500 11.5px var(--ui); color: var(--t3); } .mc-g select { height: 32px; padding: 0 8px; font-size: 12.5px; }
 .mc-f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#fromNote.warn { color: #f2a65a; }
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b0b0c">
@@ -1577,7 +1578,7 @@ async function fromFill() {
   const pick = opts.some((o) => o.v === saved) ? saved : ely ? (fresh[0] || opts[0]).v : (fresh.find((o) => fromBal[o.a] > 0) || opts[0]).v
   sel.innerHTML = opts.map((o) => `<option value="${o.v}"${o.v === pick ? ' selected' : ''}>${esc(o.t)}${o.a ? ' · ' + (fromBal[o.a] != null ? fromBal[o.a].toFixed(4) + ' ' + o.unit : '…') + (o.used ? ' · used' : ' · fresh') : ''}</option>`).join('')
   $('fromNote').textContent = flo ? 'Float launches sign with Phantom.' : ely ? 'Make, fund and copy keys for Elysium wallets under Wallets. The newest fresh one is picked for you.' : 'Make and fund fresh wallets under Wallets. A launch from a dzz wallet is signed in this page, and its key claims the fees.'
-  fromSet(key, sel.value)
+  fromSet(key, sel.value); fromWarn()
   // balances, then redraw once
   const need = opts.filter((o) => o.a && fromBal[o.a] == null); if (need.length && !fromFill.busy) { fromFill.busy = true
     try { const [W, E] = await Promise.all([ely ? null : walL(), ely ? elyL() : null]); await Promise.all(need.map(async (o) => { try { fromBal[o.a] = ely ? await E.balance(o.a) : await W.solBalance(o.a, st?.settings?.rpc) } catch { fromBal[o.a] = 0 } })) } catch {}
@@ -1585,6 +1586,15 @@ async function fromFill() {
   if (ely) eRefresh()
 }
 window.dzzFromFill = fromFill
+// launching from the connected wallet puts it on chain as the dev: say so under Launch from (2026-12-22: a launch went out from
+// Phantom while the user thought it was private)
+function fromWarn() {
+  const n = $('fromNote'), v = $('fromSel')?.value; if (!n) return
+  const risky = v === 'phantom' && venue !== 'elysium' && !(venue === 'meteora' && (() => { try { return mPriv } catch { return false } })())
+  n.classList.toggle('warn', risky)
+  if (risky) n.textContent = 'Your connected wallet launches this coin, so explorers show it as the dev. For a dev nobody can trace to you, pick a wallet you funded privately, or turn Private launch on.'
+}
+$('fromSel')?.addEventListener('change', fromWarn); document.addEventListener('click', (e) => { if (e.target.closest('#mpriv, #venue')) setTimeout(fromWarn, 50) })
 // the dzz Solana wallet picked to launch from (null = Phantom)
 const fromWallet = () => { if (venue === 'elysium' || venue === 'float') return null; const v = $('fromSel')?.value || ''; return v.startsWith('sol:') ? solWallets().find((w) => w.publicKey === v.slice(4)) || null : null }
 const E_WHY_LOCAL = "Phantom can't sign on Elysium, so dzz keeps an Elysium wallet for your launches in this browser. Fund it with SOL from Phantom: it arrives as HYPE on Elysium in seconds, through Relay. Launches go to Montra, Elysium's biggest launchpad."
@@ -1895,8 +1905,8 @@ let mPriv = false, darkLib = null, privBlock = ''
 const b58 = (bytes) => { const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'; let n = 0n; for (const x of bytes) n = n * 256n + BigInt(x); let o = ''; while (n > 0n) { o = A[Number(n % 58n)] + o; n /= 58n } for (const x of bytes) { if (x === 0) o = '1' + o; else break } return o }
 const PK = 'dzz-private'
 const privGet = () => { try { return JSON.parse(localStorage.getItem(PK) || 'null') } catch { return null } }
-const privSet = (v) => { try { localStorage.setItem(PK, JSON.stringify(v)) } catch {} }
-const dark = async () => darkLib || (await import('/assets/dark.js?v=1795373824'), (darkLib = window.DzzDark))
+const privSet = (v) => { try { const cur = privGet(); if (v && cur?.owner && !v.owner) v.owner = cur.owner; localStorage.setItem(PK, JSON.stringify(v)) } catch {} }
+const dark = async () => darkLib || (await import('/assets/dark.js?v=relay1'), (darkLib = window.DzzDark))
 const pnote = (t, e) => { $('privNote').textContent = t; $('privNote').style.color = e ? '#ff6b5a' : '' }
 let privTimer = 0
 async function privReady() {
@@ -1936,7 +1946,7 @@ async function privRefresh() {
   const p = privGet(); if (!p) return; privListDraw()
   if (p.vault && darkLib) {
     try { const a = await darkLib.vaultAddress(p.vault), onAddr = Number(await darkLib.solBalance(a)) / 1e9
-      if (Date.now() - (window.__privAt || 0) > 60000) { window.__privAt = Date.now(); try { const n = await darkLib.privateBalance(p.vault); window.__privN = n; window.__priv = n.toFixed(4) + ' SOL' } catch { window.__priv = 'unreadable right now (Helius over its limit)' } } const priv = window.__priv || 'checking…'; if (!$('privFund').disabled) $('privFund').textContent = window.__privN > 0 ? 'Send ' + window.__privN.toFixed(4) + ' SOL to launch wallet' : 'Fund privately'
+      if (Date.now() - (window.__privAt || 0) > 60000) { window.__privAt = Date.now(); try { const n = (await darkLib.privateBalance(p.vault)) + (await darkLib.ownerBalance?.(p) || 0); window.__privN = n; window.__priv = n.toFixed(4) + ' SOL' } catch { window.__priv = 'unreadable right now (Helius over its limit)' } } const priv = window.__priv || 'checking…'; if (!$('privFund').disabled) $('privFund').textContent = window.__privN > 0 ? 'Send ' + window.__privN.toFixed(4) + ' SOL to launch wallet' : 'Fund privately'
       $('privVaultLine').innerHTML = 'Vault <code>' + a.slice(0, 4) + '…' + a.slice(-4) + '</code> holds ' + onAddr.toFixed(4) + ' SOL · in Privacy Rings: <b>' + priv + '</b>' } catch {}
   } else if (p.vault) { dark().then(() => privRefresh()).catch(() => {}); return }
   try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [p.wallets[0].publicKey] }) })).json(); $('privBal').textContent = (r.result.value / 1e9).toFixed(3) } catch {}
@@ -1993,7 +2003,7 @@ window.DzzWalletsPage = (() => {
       if (p.vault) {
         const D = await dark(), va = await D.vaultAddress(p.vault), vv = await W.solBalance(va, rpc).catch(() => 0)
         if (vv > 0.00001) found.push({ kind: 'vault', label: 'Private vault', addr: va, sol: vv, note: 'deposited from Phantom, not yet in Privacy Rings' })
-        try { const pv = await D.privateBalance(p.vault); if (pv > 0) found.push({ kind: 'rings', label: 'Privacy Rings balance', addr: '', sol: pv, note: 'inside Privacy Rings, not paid out yet' }) } catch (e) { msg('Could not read the Privacy Rings balance right now: ' + String(e.message || e).slice(0, 120), true) }
+        try { const pv = (await D.privateBalance(p.vault)) + (await D.ownerBalance?.(p) || 0); if (pv > 0) found.push({ kind: 'rings', label: 'Privacy Rings balance', addr: '', sol: pv, note: 'inside Privacy Rings, not paid out yet' }) } catch (e) { msg('Could not read the Privacy Rings balance right now: ' + String(e.message || e).slice(0, 120), true) }
       }
       paintFound()
       if (!found.length) msg('Nothing found: every private funding in this browser was delivered. If the SOL is still missing, it was in another browser or device.')
@@ -3595,7 +3605,7 @@ summary(); stats()
 <script src="/assets/media.js?v=2"></script>
 <script src="/assets/profile.js?v=4"></script>
 <script src="/assets/fb.js?v=4"></script>
-<script src="/assets/wallets-pro.js?v=lf1"></script>
+<script src="/assets/wallets-pro.js?v=priv1"></script>
 <script src="/assets/motion.js?v=2"></script>
 <script src="/assets/pagefix.js?v=24"></script>
 <script src="/assets/launches.js?v=6"></script>
