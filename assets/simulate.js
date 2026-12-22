@@ -266,8 +266,8 @@
 .sm-st b { display: block; margin-top: 4px; font: 500 17px/22px var(--mono); color: #f0f5f5; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sm-st small { display: block; margin-top: 2px; font: 400 11.5px/15px var(--ui); color: #676e70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sm-st .bar { height: 3px; border-radius: 3px; background: #1f2024; margin-top: 7px; overflow: hidden; } .sm-st .bar i { display: block; height: 100%; background: var(--acc); }
-.sm-chart { border: 1px solid #1f2024; border-radius: 8px; background: #0a0a0a; overflow: hidden; }
-.sm-tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid #1f2024; }
+.sm-chart { border: 1px solid #28282c; border-radius: 2px; background: #101014; overflow: hidden; }
+.sm-tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 10px; min-height: 30px; background: #18181b; border-bottom: 1px solid #28282c; }
 .sm-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; border: 1px solid #1f2024; background: #0e0e0f; }
 .sm-seg button { all: unset; cursor: pointer; padding: 3px 8px; border-radius: 5px; font: 500 12px/16px var(--mono); color: #676e70; transition: color .15s, background .15s; }
 .sm-seg.ui button { font-family: var(--ui); }
@@ -276,7 +276,7 @@
 .sm-key { display: flex; gap: 10px; align-items: center; font: 400 12px var(--ui); color: #676e70; }
 .sm-key i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; font: 600 8.5px/1 var(--mono); color: #0a0a0a; font-style: normal; margin-right: 4px; vertical-align: -2px; }
 .sm-tb .sp { flex: 1; } .sm-tb .mc { font: 500 12px var(--mono); color: #c8ccce; } .sm-tb .mc em { font-style: normal; color: #676e70; }
-.sm-cv { position: relative; height: 296px; } .sm-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .sm-cv .sm-dzc { position: absolute; inset: 0; }
+.sm-cv { position: relative; height: 340px; background: #101014; } .sm-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .sm-cv .sm-dzc { position: absolute; inset: 0; }
 .sm-tip { position: absolute; pointer-events: none; z-index: 2; min-width: 150px; padding: 8px 10px; border-radius: 8px; border: 1px solid #1f2024; background: rgba(18,18,18,.96); font: 400 11.5px/17px var(--mono); color: #c8ccce; box-shadow: 0 10px 30px -10px #000; }
 .sm-tip[hidden] { display: none; } .sm-tip b { color: #f0f5f5; font-weight: 500; } .sm-tip .h { color: #676e70; font-family: var(--ui); margin-bottom: 3px; } .sm-tip .r { display: flex; justify-content: space-between; gap: 12px; }
 .sm-tbl { border: 1px solid #1f2024; border-radius: 8px; background: #0e0e0f; overflow: auto; max-height: 238px; }
@@ -354,7 +354,7 @@
     $('smRoll').disabled = !(S.mode === 'spread' && picked) && !bOk
     res = simulate(S, v, seed)
     if (res.over && !res.trades.length) return empty(`This dev buy is more than the whole curve takes: ${vn} would refuse it.`, `About ${unitf(res.over.fits)} ${v.unit} fills the curve. Lower the dev buy.`, v.label)
-    if (first) mode = res.lastT < 1 ? 'curve' : 'time'
+    mode = 'time'   // the time chart only (the curve view is gone)
     if (first || win < res.lastT) { win = (WINDOWS.find(([w]) => w >= res.lastT * 1.08 + 5) || WINDOWS[WINDOWS.length - 1])[0]; bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win] }
     paint()
   }
@@ -374,17 +374,15 @@
         ${stat('Trades', String(nIn), span(r.lastT) + (r.back ? ` · ${unitf(r.back)} ${esc(u)} back` : ''))}
       </div>
       <div class="sm-chart"><div class="sm-tb">
-          <div class="sm-seg ui" id="smView"><button type="button" data-m="time"${mode === 'time' ? ' class="on"' : ''}>Time</button><button type="button" data-m="curve"${mode === 'curve' ? ' class="on"' : ''}>Curve</button></div>
           ${mode === 'time' ? `<div class="sm-seg" id="smWin">${WINDOWS.map(([w, l]) => `<button type="button" data-w="${w}"${w === win ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
           <div class="sm-seg" id="smBk">${BUCKETS.map(([b, l]) => `<button type="button" data-b="${b}"${b === bk ? ' class="on"' : ''}${win / b > MAX_BARS || win / b < 10 ? ' disabled' : ''}>${l}</button>`).join('')}</div>` : `<span class="lbl">${esc(u)} raised → market cap</span>`}
-          <div class="sm-key">${[...new Set(r.trades.map((x) => x.role))].map((k) => `<span><i style="background:${ROLE[k][2]}">${ROLE[k][1]}</i>${ROLE[k][0]}</span>`).join('')}${r.trades.some((x) => x.side === 'sell') ? '<span><i style="background:#f26d7e">S</i>Sell</span>' : ''}</div>
           <span class="sp"></span>
           <span class="mc">${mode === 'curve' ? `<em>raised</em> ${unitf(r.raised)} <em>of</em> ${unitf(r.target)} ${esc(u)} <em>· MC</em> ${money(r.path[0][1])} <em>→</em> ${money(r.path[r.path.length - 1][1])} <em>at the top</em>` : `<em>MC</em> ${money(r.startMc)} <em>→</em> ${money(r.endMc)}${r.peakMc > r.endMc * 1.001 ? ` <em>· peak</em> ${money(r.peakMc)}` : ''}${r.complete ? ' <em>· curve complete</em>' : ''}${after ? ` <em>· ${after} trade${after === 1 ? '' : 's'} after ${WINDOWS.find(([w]) => w === win)[1]}</em>` : ''}`}</span>
         </div><div class="sm-cv" id="smCv"><canvas id="smCanvas"></canvas><div class="sm-tip" id="smTip" hidden></div></div></div>
       <div class="sm-tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th class="r">${esc(u)} in</th><th class="r">${esc(u)} out</th><th class="r">Tokens</th><th class="r">Supply</th><th class="r">Avg entry MC</th></tr></thead><tbody>${rows(r)}</tbody>
         <tfoot><tr><td><b>Total</b></td><td>${nIn} trade${nIn === 1 ? '' : 's'}</td><td class="r">${unitf(r.spent)}</td><td class="r">${r.back ? unitf(r.back) : '<span class="neg">–</span>'}</td><td class="r">${tokf(r.wallets.reduce((a, w) => a + w.tokIn - w.tokOut, 0n))}</td><td class="r">${pct(r.heldPct)}</td><td class="r">${(() => { const t = r.wallets.reduce((a, w) => a + w.tokIn, 0n); return t ? money(avgMc(r.spent, t)) : '–' })()}</td></tr></tfoot></table></div>
       ${bt ? `<div class="sm-foot">Buy task: ${bt.n} of ${bt.total} buys, ${unitf(bt.spent)} of ${S.tasks.buy.budget} ${esc(u)} budget${bt.why ? ', stopped: ' + esc(bt.why) : bt.done ? '' : ', still going at 1 h'}.${!V.qUsd && +S.tasks.buy.stopK ? ' The stop at market cap needs the SOL price, which is not loaded yet.' : ''}</div>` : ''}`
-    $('smView').onclick = (e) => { const b = e.target.closest('button[data-m]'); if (!b || b.dataset.m === mode) return; mode = b.dataset.m; paint() }
+    mode = 'time'
     if (mode === 'time') {
       $('smWin').onclick = (e) => { const b = e.target.closest('button[data-w]'); if (!b) return; win = +b.dataset.w; if (win / bk > MAX_BARS || win / bk < 10) bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win]; paint() }
       $('smBk').onclick = (e) => { const b = e.target.closest('button[data-b]'); if (!b || b.disabled) return; bk = +b.dataset.b; paint() }
@@ -452,8 +450,21 @@
         if (!dzc) { cv.style.display = 'none'; const host = document.createElement('div'); host.className = 'sm-dzc'; el.prepend(host); dzc = D.create(host, { format: (v) => money(v), title: (S?.sym ? '$' + S.sym : 'Simulated') + ' · Market cap' }) }
         const T0 = Math.floor(Date.now() / 60000) * 60                                 // as if the coin went live this minute
         dzc.setBars(bs.filter((b, i) => b.tr.length || i === 0 || i === bs.length - 1).map((b) => ({ time: T0 + b.i * bk, open: b.o, high: b.h, low: b.l, close: b.c })), { reset: true })
-        dzc.setMarkers(marks.map((m) => ({ ...m, time: T0 + m.time })))
-        const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange({ from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
+        dzc.setMarkers([])
+        const L = window.LightweightCharts
+        if (L && dzc.chart) {
+          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = 'rgba(200,201,209,0.1)'
+          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 10.5, rightOffset: 6 } })
+          try { dzc.candles.applyOptions({ upColor: '#ffffff', downColor: '#5a5a5f', wickUpColor: '#ffffff', wickDownColor: '#5a5a5f', borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
+          try { dzc.volume.applyOptions({ visible: false }) } catch {}
+        }
+        if (dzc.setBubbles && res) {
+          const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = V?.unit || 'SOL'
+          dzc.setBubbles(res.trades.map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
+            tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitf(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
+        }
+        const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 60 ? { from: n - 60, to: n + 4 } : { from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
         fit(); requestAnimationFrame(fit); setTimeout(fit, 250); view = null; $('smTip').hidden = true; return
       } catch { drawChart.off = true; dropChart(); el.querySelector('.sm-dzc')?.remove(); cv.style.display = '' }
     }
