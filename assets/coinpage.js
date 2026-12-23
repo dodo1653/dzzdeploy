@@ -623,8 +623,8 @@ html.cx-on .main { padding-bottom: 0 !important; }
       // the right engine for the coin: a Meteora curve -> MeteoraLaunch; a pump.fun curve, or anything graduated / on a DEX -> PumpLaunch
       // (the curve directly, else Jupiter's router)
       let eng = window.PumpLaunch
-      try { const v = await window.DzzTrade?.venueOf?.(s.mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
-      const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }), ...(inst ? { signerSecret: tw.secret } : {}) }, (k, sig) => { if (k === 'sent' && sig) tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }) })
+      try { const v = s.venue ? { venue: s.venue } : await window.DzzTrade?.venueOf?.(s.mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
+      const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }), ...(inst ? { signerSecret: tw.secret } : {}) }, (k, sig) => { if (k === 'sent' && sig) { tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }); if (btn) btn.disabled = false } })
       tt.set(`${side === 'buy' ? 'Bought' : 'Sold'} · ${sym} · ${F().fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
       // exact figures from the chain: what the wallet really spent or received, every fee included
       const got = await window.DzzTrWallet?.actual?.(r.sig, owner).catch(() => null), solReal = got?.sol || r.sol
@@ -633,6 +633,16 @@ html.cx-on .main { padding-bottom: 0 !important; }
     } catch (e) { let m = String(e?.message || e).replace(/\s+/g, ' '); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} failed · ${sym}: ${m.slice(0, 120)}`, 't-err', { ttl: 12000 }) }
     finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); paintWal(); setTimeout(holdings, 1500) } }
   }
+  // while a coin page is open and visible: its curve / pool state, a blockhash and the trading wallet's balance stay warm (every 2.5 s)
+  setInterval(async () => {
+    const s = S; if (!s || !P || document.hidden) return
+    try {
+      if (s.venue === undefined) { s.venue = null; const v = await window.DzzTrade?.venueOf?.(s.mint); s.venue = v?.venue || '' }
+      const own = me()
+      if (s.venue === 'meteora-dbc') (await window.DzzTrade.loadMeteora())?.prewarm?.(s.mint, own)
+      else window.PumpLaunch?.prewarm?.(s.mint, own)
+    } catch {}
+  }, 2500)
   const buy = (amt, btn) => trade('buy', amt, btn)
   const sell = (pct, btn) => trade('sell', pct, btn)
 
