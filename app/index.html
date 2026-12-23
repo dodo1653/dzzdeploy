@@ -2496,6 +2496,7 @@ async function launch() {
       ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), shareQuote: true, buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0, ...(window.dzzCurveAdv?.() ? { adv: window.dzzCurveAdv() } : {}) }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
       : await pumpLaunch({ ...coin, pair: pair === 'COIN' ? 'SOL' : pair === 'TOKEN' ? tokenPick.mint : pair, quoteCoin: pair === 'COIN' ? $('qc').value.trim() : undefined, feeBps, buy: +$('buy').value || 0, split: sp.length ? sp : undefined }, prog)
+    if (venue === 'meteora' && r?.mint) try { window.DzzTasks?.launched?.({ mint: r.mint, sym: symbol, devSecret: priv ? priv.secretKey : null, ownIn: +$('buy').value || 0 }) } catch {}
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note('Launched in ' + lapReport()); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool }); extNotify({ ok: true, mint: r.mint, symbol, name, venue: r.venue })
     const k = st?.keys.find((x) => x.mint === r.mint)
     $('done').innerHTML = `<div class="done"><div class="t">$${esc(symbol)} is live.</div><code>${mark(r.mint, k?.pattern)}</code>
@@ -3725,7 +3726,7 @@ summary(); stats()
 <script src="/assets/launches.js?v=6"></script>
 <script src="/assets/launchtools.js?v=1"></script>
 <script src="/assets/tstlaunch.js?v=4"></script>
-<script src="/assets/tasks.js?v=15"></script>
+<script src="/assets/tasks.js?v=16"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
 <script src="/assets/simulate.js?v=9"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>

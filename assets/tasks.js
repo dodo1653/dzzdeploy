@@ -555,7 +555,7 @@
     ticking = false
     if (!R || !s) return
     if (s.complete) return stop('the coin left its curve')
-    R.state = s; R.unit = s.unit || (s.sol === false ? 'token' : 'SOL')
+    R.state = s; R.unit = s.unit || (s.sol === false ? (/^meteora/.test(s.venue || '') ? 'SOL' : s.quoteSymbol || 'token') : 'SOL')   // Meteora buys spend SOL on every pair
     if (R.base == null) R.base = s.realSol   // a coin already live: its curve so far is the starting line
     // outside = SOL in the curve your wallets did not put there, since the tasks started (fees taken off your buys, sells added back)
     R.outside = s.realSol - R.base - R.ownIn * 0.988 + R.ownOut
@@ -740,8 +740,20 @@
   // a different draft picked: its own task settings
   addEventListener('storage', (e) => { if (e.key === 'dzz-launch-active') { closeSheet(); paint() } })
   document.addEventListener('click', (e) => { if (e.target.closest('#lxList [data-id], #lxNew, #lxPlus')) setTimeout(() => { closeSheet(); paint() }, 50); if (e.target.closest('#pair, #tlist')) setTimeout(paint, 60) })
+  // the launch page calls this right after every Meteora launch (2026-12-23: a launch that ran unwrapped, because the engine loaded
+  // between two checks of the 1 s hook, started no tasks and the Buy task never bought). Starts once per coin: a no-op when the
+  // wrapped launch already started them.
+  function launched({ mint, sym, devSecret, ownIn }) {
+    if (!mint || (R && R.mint === mint)) return
+    const c = cfg(); if (!any(c)) return
+    const sw = c.snipe.on ? groupWallets(c.snipe.group) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
+    const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null
+    if (S) { S.mint = mint; armed.add(mint) }
+    start({ mint, sym: sym || '', devSecret: devSecret || null, wallets: [], ownIn: +ownIn || 0, snipe: S })
+    if (S) runSnipe(S)
+  }
   window.DzzTasks = {
-    start, stop,
+    start, stop, launched,
     running: () => (R ? { mint: R.mint, outside: R.outside, unit: R.unit || 'SOL', buy: R.buys[0] && { n: R.buys[0].n, spent: R.buys[0].spent, paused: R.buys[0].paused, done: R.buys[0].done }, buys: R.buys.map((B) => ({ name: B.name, n: B.n, of: B.queue.length, spent: B.spent, paused: B.paused, waiting: B.waiting, done: B.done })), snipe: R.snipe && { state: R.snipe.state, done: R.snipe.done } } : null),
     // keys: start / pause / resume and stop for Buy task i (0 = the first)
     pauseBuy: (i = 0) => toggleBuy(i), stopBuy: (i = 0) => stopBuy(i), startBuy: (i = 0) => { const B = buyAt(i); if (B?.waiting) toggleBuy(i) },
