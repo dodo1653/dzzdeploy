@@ -2017,7 +2017,7 @@ document.addEventListener('click', async (e) => {
   if (privBlock) { pnote(privBlock, true); return }
   if (p.wallets[0].used) { await privInit(); return pnote('That launch wallet already launched a coin, so a fresh one is ready. Press Fund privately again.') }
   const amt = $('privAmt').value.trim(); if (!(+amt > 0)) { pnote('Enter how much SOL the launch wallet needs.', true); return }
-  $('privFund').disabled = true; let at = 'approve'
+  $('privFund').disabled = true; let at = 'approve'; $('privErr')?.remove()
   try {
     pnote('Loading the privacy engine (first time only)…'); const D = await dark()
     if (!p.vault) { p.vault = D.newSeed(); privSet(p) }
@@ -2026,7 +2026,12 @@ document.addEventListener('click', async (e) => {
     if (p.pending == null) { try { p.pending = (await D.solBalance(await D.vaultAddress(p.vault))) > 0n } catch { p.pending = true } privSet(p) }
     await D.fund(p.vault, p.wallets[0].publicKey, amt, (s) => { at = s; privSteps(s); if (s === 'proving') pnote('Building the zero-knowledge proof and sending it through the relayer. About 10 to 30 seconds.') }, p, () => privSet(p))
     privSteps('ready'); pnote('The launch wallet is funded from Privacy Rings. Set your dev buy and hold to launch.'); setTimeout(privRefresh, 2000)
-  } catch (err) { privSteps(at, true); pnote(darkLib ? darkLib.explain(err) : String(err.message || err), true) }
+  } catch (err) {
+    privSteps(at, true); const m = darkLib ? darkLib.explain(err) : String(err.message || err); pnote(m, true)
+    // the reason, right under the red step (the note sits in another column on wide screens), and the full error in the console
+    let el = $('privErr'); if (!el) { el = document.createElement('div'); el.id = 'privErr'; el.style.cssText = 'margin-top:6px;color:#ff6b5a;font:500 12.5px/1.45 var(--ui);word-break:break-word'; $('privSteps').after(el) }
+    el.textContent = m; console.error('[dzz private funding]', err)
+  }
   $('privFund').disabled = false
 })
 // ---------------------------------------------------------------- Wallets page (dense list, Axiom-style)
