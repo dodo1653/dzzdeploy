@@ -109,7 +109,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
 .cx .cx-it .itw { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-bottom: 1px solid #232327; background: none; color: var(--tx); font: 500 12px var(--ui); cursor: pointer; text-align: left; }
 .cx .cx-it .itw:hover { background: #1b1b1f; } .cx .cx-it .itw .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t2); }
 .cx .cx-it .itw b { display: inline-flex; align-items: center; font: 600 12px var(--mono); } .cx .cx-it .itw em { font: 500 10.5px var(--ui); font-style: normal; color: var(--t3); padding: 2px 6px; border-radius: 4px; background: #222226; } .cx .cx-it .itw svg { width: 11px; height: 11px; color: var(--t3); }
-.cx .cx-it .itw.none .nm { color: var(--a); } .cx .cx-it .tp-dot { width: 7px; height: 7px; border-radius: 50%; background: #6f727a; flex: none; } .cx .cx-it .tp-dot.i { background: var(--g); box-shadow: 0 0 0 3px rgba(47,209,137,.15); }
+.cx .cx-it .itw.none .nm { color: var(--a); } .cx .cx-it .itw.slow em { color: var(--a); background: rgba(240,190,94,.12); } .cx .cx-it .tp-dot { width: 7px; height: 7px; border-radius: 50%; background: #6f727a; flex: none; } .cx .cx-it .tp-dot.i { background: var(--g); box-shadow: 0 0 0 3px rgba(47,209,137,.15); }
 .cx .cx-it .itb { padding: 10px 10px 10px; gap: 6px; }
 .cx .cx-it .itl { padding: 0; font: 600 11px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); } .cx .cx-it .itl small { text-transform: none; letter-spacing: 0; font: 500 11px var(--mono); }
 .cx .cx-it .itl:nth-of-type(n+2) { margin-top: 6px; }
@@ -593,7 +593,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     const a = me(), f = F(), b = P.querySelector('#cxWal')
     const tw = TW()
     b.classList.toggle('none', !a); b.querySelector('span').textContent = a ? tw.name + ' ' + f.short(a) : 'Connect your wallet to trade'
-    const w2 = P.querySelector('#cxItW'); if (w2) { w2.classList.toggle('none', !a); w2.querySelector('.nm').textContent = a ? tw.name : 'Connect a wallet'; w2.querySelector('em').textContent = a ? (tw.instant ? 'Instant' : 'Approve each') : ''; w2.querySelector('.tp-dot').classList.toggle('i', !!tw.instant) }
+    const w2 = P.querySelector('#cxItW'); if (w2) { w2.classList.toggle('none', !a); w2.querySelector('.nm').textContent = a ? tw.name : 'Connect a wallet'; w2.querySelector('em').textContent = a ? (tw.instant ? 'Instant' : 'Make instant') : ''; w2.querySelector('.tp-dot').classList.toggle('i', !!tw.instant); w2.classList.toggle('slow', !!a && !tw.instant) }
     if (a) TR()?.balances?.([a]).then((m) => { const v = m?.[a]; if (v == null || !P) return; P.querySelector('#cxWB').innerHTML = SOLM + f.fS(v); const ib = P.querySelector('#cxItBal'); if (ib) ib.innerHTML = SOLM + f.fS(v) })
     else { P.querySelector('#cxWB').innerHTML = ''; setH2('#cxItBal', '') }
   }
@@ -625,8 +625,11 @@ html.cx-on .main { padding-bottom: 0 !important; }
       let eng = window.PumpLaunch
       try { const v = await window.DzzTrade?.venueOf?.(s.mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
       const r = await eng.swapWallet({ owner, mint: s.mint, side, ...(side === 'buy' ? { sol: v } : { pct: v }), ...(inst ? { signerSecret: tw.secret } : {}) }, (k, sig) => { if (k === 'sent' && sig) tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} sent · ${sym}`, 't-pend', { sig }) })
-      T.ledger?.(s.mint, side === 'buy' ? 'b' : 's', r.sol); dispatchEvent(new Event('dzz-trade'))
       tt.set(`${side === 'buy' ? 'Bought' : 'Sold'} · ${sym} · ${F().fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
+      // exact figures from the chain: what the wallet really spent or received, every fee included
+      const got = await window.DzzTrWallet?.actual?.(r.sig, owner).catch(() => null), solReal = got?.sol || r.sol
+      T.ledger?.(s.mint, side === 'buy' ? 'b' : 's', solReal); dispatchEvent(new Event('dzz-trade'))
+      if (got) tt.set(`${side === 'buy' ? 'Bought' : 'Sold'} · ${sym} · ${F().fS(got.sol)} SOL${got.tok ? ' · ' + F().fN(got.tok) + ' ' + (s.t?.sym || '') : ''}`, 't-ok', { sig: r.sig, ttl: 10000 })
     } catch (e) { let m = String(e?.message || e).replace(/\s+/g, ' '); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; tt.set(`${side === 'buy' ? 'Buy' : 'Sell'} failed · ${sym}: ${m.slice(0, 120)}`, 't-err', { ttl: 12000 }) }
     finally { if (btn) btn.disabled = false; if (S === s) { paintPnl(); paintIt(); paintWal(); setTimeout(holdings, 1500) } }
   }

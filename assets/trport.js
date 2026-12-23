@@ -37,6 +37,17 @@
     if (v && v !== 'phantom') { const w = dzzWallets().find((x) => x.publicKey === v); if (w) return { addr: w.publicKey, secret: w.secretKey, name: w.name || 'dzz wallet', instant: true } }
     return { addr: phantomAddr(), secret: null, name: 'Phantom', instant: false }
   }
+  let autoTried = false
+  async function autoPick() {
+    if (autoTried || localStorage.getItem(TW)) return; autoTried = true
+    const ws = dzzWallets(); if (!ws.length) return
+    const named = ws.find((w) => /^trading$/i.test(w.name || '')); if (named) return setTw(named.publicKey, true)
+    try {
+      const m = await window.DzzTrenches?.balances?.(ws.map((w) => w.publicKey)); if (!m) return
+      const best = ws.map((w) => [w, +m[w.publicKey] || 0]).sort((a, b) => b[1] - a[1])[0]
+      if (best && best[1] >= 0.01 && !localStorage.getItem(TW)) { setTw(best[0].publicKey, true); window.dzzToast?.(`Instant trades on: ${best[0].name || 'dzz wallet'} ${short(best[0].publicKey)} (${fS(best[1])} SOL). Change it on the wallet chip.`) }
+    } catch {}
+  }
   function setTw(v) { try { localStorage.setItem(TW, v) } catch {} D.addr = null; dispatchEvent(new Event('dzz-trwallet')); paintChip(); if (shown) load(true) }
   async function newTrading() {
     const W = await g('walL')?.(); if (!W?.newSol) return window.dzzToast?.('The wallet tools are still loading, try again in a moment', true)
@@ -44,7 +55,14 @@
     p.wallets.unshift(w); g('privSet')?.(p); setTw(w.publicKey)
     window.dzzToast?.(`Trading wallet ${short(w.publicKey)} made. Fund it from Wallets (Fund, Private or Plain), then trades go out instantly.`)
   }
-  window.DzzTrWallet = { get: tw, set: setTw, addr: () => tw().addr, make: newTrading, pop: (a) => walletPop(a) }
+  async function actual(sig, addr) {
+    for (let i = 0; i < 8; i++) {
+      try { const tx = await rpc('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]); if (tx) return parse(tx, addr, sig) || null } catch {}
+      await new Promise((r) => setTimeout(r, 700))
+    }
+    return null
+  }
+  window.DzzTrWallet = { get: tw, set: setTw, addr: () => tw().addr, make: newTrading, pop: (a) => walletPop(a), actual }
 
   // ---------------------------------------------------------------- data
   const D = { addr: null, at: 0, sol: null, pos: [], hist: [], meta: {}, busy: false, err: '', solUsd: 0, histAt: 0 }
@@ -260,7 +278,9 @@
       let eng = window.PumpLaunch
       try { const v = await window.DzzTrade?.venueOf?.(mint); if (v?.venue === 'meteora-dbc') eng = await window.DzzTrade.loadMeteora() } catch {}
       const r = await eng.swapWallet({ owner: w.addr, mint, side: 'sell', pct, ...(w.secret ? { signerSecret: w.secret } : {}) }, (k, sig) => { if (k === 'sent' && sig) tt?.set?.(`Sell sent · ${sym}`, 't-pend', { sig }) })
-      T?.ledger?.(mint, 's', r.sol); tt?.set?.(`Sold · ${sym} · ${fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
+      tt?.set?.(`Sold · ${sym} · ${fS(r.sol)} SOL`, 't-ok', { sig: r.sig, ttl: 10000 })
+      const got = await actual(r.sig, w.addr).catch(() => null); T?.ledger?.(mint, 's', got?.sol || r.sol)
+      if (got) tt?.set?.(`Sold · ${sym} · ${fS(got.sol)} SOL received`, 't-ok', { sig: r.sig, ttl: 10000 })
     } catch (e) { let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet'; tt?.set?.(`Sell failed · ${sym}: ${m.slice(0, 120)}`, 't-err', { ttl: 12000 }) }
     finally { btn.disabled = false; setTimeout(() => load(true), 2500) }
   }
@@ -330,7 +350,7 @@
   document.head.appendChild(css)
 
   // keep the chip on the page (Trenches is built on first visit; the coin page on every open) and fresh while it is in view
-  setInterval(() => { if (document.querySelector('#trx .trx-top, #cx .cx-hact')) { mountChip(); if (/^#(trenches|coin)/.test(location.hash) && !document.hidden) load(false) } }, 1500)
+  setInterval(() => { if (document.querySelector('#trx .trx-top, #cx .cx-hact')) { mountChip(); autoPick(); if (/^#(trenches|coin)/.test(location.hash) && !document.hidden) load(false) } }, 1500)
   addEventListener('dzz-trwallet', paintChip)
   window.DzzTrPort = { show, load, data: () => D, open: openPort }
 })()
