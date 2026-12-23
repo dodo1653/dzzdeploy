@@ -97,7 +97,7 @@ html.dzz-pxcards .card::before, html.dzz-pxcards .card::after { opacity: 0 !impo
   .view[data-view="dashboard"] > * { grid-column: 1 / -1; margin: 0 !important; }
   .view[data-view="dashboard"] > .phero { grid-column: 1 !important; grid-row: 1; }
   .view[data-view="dashboard"] > .figs { grid-column: 2 !important; grid-row: 1; }
-  .view[data-view="dashboard"] .phero .pbanner { aspect-ratio: auto !important; height: 78px !important; }
+  /* (the banner fills the whole dashboard card now: app/index.html, 2026-12-23; its old 78 px strip height is gone) */
   .view[data-view="dashboard"] .phero .pbody { padding: 0 16px 14px !important; gap: 8px !important; }
   .view[data-view="dashboard"] .phero .pav { width: 60px !important; height: 60px !important; margin-top: -30px !important; border-width: 4px !important; border-color: #0e0e0f !important; font-size: 22px !important; }
   .view[data-view="dashboard"] .phero .pname h2 { font-size: 18px !important; }
