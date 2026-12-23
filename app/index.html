@@ -2762,8 +2762,7 @@ async function keySync() {
     try {
       const t = window.DzzAuth?.token?.(); if (!t) return
       const p = privGet() || { vault: null, wallets: [] }; p.wallets ||= []
-      // the main wallet's key (imported to make it instant) never leaves this browser
-      const up = p.wallets.filter((w) => Array.isArray(w.secretKey) && w.secretKey.length === 64 && !w.synced && !w.localOnly)
+      const up = p.wallets.filter((w) => Array.isArray(w.secretKey) && w.secretKey.length === 64 && !w.synced)
       if (up.length) {
         const r = await fetch('/api/keys', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ wallets: up.map((w) => ({ publicKey: w.publicKey, secretKey: Array.from(w.secretKey), mint: w.mint, name: w.name, at: w.at, used: w.used, bridge: w.bridge })) }) })
         if (r.ok) { const q = privGet() || p; for (const w of q.wallets || []) if (up.some((u) => u.publicKey === w.publicKey)) w.synced = true; privSet(q) }
@@ -3727,8 +3726,8 @@ summary(); stats()
 <script src="/assets/live.js?v=10"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=9"></script>
-<script src="/assets/coinpage.js?v=11"></script>
-<script src="/assets/trport.js?v=4"></script>
+<script src="/assets/coinpage.js?v=10"></script>
+<script src="/assets/trport.js?v=3"></script>
 <script src="/assets/settings.js?v=8"></script>
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
