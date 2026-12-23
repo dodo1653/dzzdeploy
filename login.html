@@ -9,14 +9,15 @@
 <meta name="description" content="Sign in to dzz with Discord, X or a Solana wallet. Your launches and creator fees from every wallet, in one place.">
 <script>
 // already signed in (and not just back from a provider with an error): straight to the dashboard
-;(() => { let t = null; try { t = localStorage.getItem('dzz.profile') } catch {}; if (t && !/dzz_(token|error)=/.test(location.hash)) location.replace(new URLSearchParams(location.search).get('next') || '/app') })()
+// (?account opens the "signed in as" screen instead: the app's top-left mark links here)
+;(() => { let t = null; try { t = localStorage.getItem('dzz.profile') } catch {}; const q = new URLSearchParams(location.search); if (t && !q.has('account') && !/dzz_(token|error)=/.test(location.hash)) location.replace(q.get('next') || '/app') })()
 </script>
 <script src="/assets/theme.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Orbitron:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/type.css?v=2">
-<link rel="stylesheet" href="/assets/entry.css?v=2">
+<link rel="stylesheet" href="/assets/entry.css?v=3">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#060607">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
@@ -35,14 +36,25 @@
 <main class="e-center">
   <div class="e-stack">
     <span class="e-mark e-in d1" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v3.4H4z M13.6 8.6H20l-9.6 6.8H4z M4 16.6h16V20H4z"/></svg></span>
-    <h1 class="e-in d2">Launch at the address<br><span>you choose.</span></h1>
-    <p class="e-sub e-in d2">Sign in to dzz.</p>
+    <h1 class="e-in d2" id="hd">Launch at the address<br><span>you choose.</span></h1>
+    <p class="e-sub e-in d2" id="sub">Sign in to dzz.</p>
+    <!-- signed in (opened with ?account): continue, switch account or log out -->
+    <div class="e-who e-in d3" id="who" hidden>
+      <button class="e-go e-cont" id="cont"><img id="whoAv" alt=""><span><b id="whoName">Continue</b><small id="whoSub"></small></span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <div class="e-row">
+        <button class="e-opt" id="switch"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Switch account</span></button>
+        <button class="e-opt" id="out"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg><span>Log out</span></button>
+      </div>
+    </div>
+    <div id="signin">
     <div class="e-opts e-in d3">
       <button class="e-opt" data-p="discord"><svg class="ic brand"><use href="/assets/icons.svg#discord"/></svg><span>Continue with Discord</span><em></em></button>
       <button class="e-opt" data-p="x"><svg class="ic brand"><use href="/assets/icons.svg#x"/></svg><span>Continue with X</span><em></em></button>
     </div>
     <div class="e-or e-in d4">or</div>
     <button class="e-opt e-in d4" id="wallet"><svg class="ic"><use href="/assets/icons.svg#wallet"/></svg><span>Continue with a Solana wallet</span></button>
+    <button class="e-back" id="back" hidden>Back to your account</button>
+    </div>
     <p class="e-msg" id="msg" role="status"></p>
   </div>
 </main>
@@ -62,13 +74,45 @@ const say = (t, err) => { $('msg').textContent = t || ''; $('msg').className = '
 const NAMES = { google: 'Google', discord: 'Discord', x: 'X' }
 const next = new URLSearchParams(location.search).get('next') || '/app'
 const go = () => location.replace(next)
+// ---- the "signed in as" screen (?account, opened from the app's top-left mark)
+const ACCOUNT = new URLSearchParams(location.search).has('account')
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+function view(signedIn) {
+  $('who').hidden = !signedIn; $('signin').hidden = signedIn
+  $('hd').innerHTML = signedIn ? 'Welcome back.' : 'Launch at the address<br><span>you choose.</span>'
+  $('sub').textContent = signedIn ? 'You are signed in to dzz.' : (ACCOUNT && DzzAuth.token() ? 'Sign in with another account to switch to it.' : 'Sign in to dzz.')
+  $('back').hidden = signedIn || !(ACCOUNT && DzzAuth.token())
+  // switching views after load: no entrance delay
+  if (view.ran) document.querySelectorAll('#who .e-in, #signin .e-in').forEach((e) => { e.style.animationDelay = '0s'; e.style.animationDuration = '.45s' })
+  view.ran = true
+}
+async function showAccount() {
+  view(true); say('')
+  const p = await DzzAuth.me(true)
+  if (!p) { view(false); return }
+  const id = (p.identities || []).find((i) => i.provider === 'x') || (p.identities || []).find((i) => i.provider === 'discord')
+  const handle = id ? (id.provider === 'x' ? '@' + (id.handle || id.name) : (id.handle || id.name)) : p.wallets?.[0] ? p.wallets[0].slice(0, 4) + '…' + p.wallets[0].slice(-4) : ''
+  const name = p.name || handle || 'your account'
+  $('whoName').textContent = 'Continue as ' + name
+  $('whoSub').textContent = [handle && handle !== name ? handle : '', `${p.wallets?.length || 0} wallet${p.wallets?.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+  const av = p.avatar || id?.avatar || ''
+  $('whoAv').hidden = !av; if (av) $('whoAv').src = av
+}
+$('cont').onclick = () => go()
+$('switch').onclick = () => { view(false); say('Your current session stays until the new sign-in finishes.') }
+$('back').onclick = () => showAccount()
+$('out').onclick = () => { DzzAuth.signOut(); view(false); say('Logged out. Sign in to continue.') }
+
 ;(async () => {
   if (DzzAuth.lastError) say(DzzAuth.lastError, true)
-  else if (DzzAuth.token()) return go()                 // back from Discord / X, signed in
+  else if (DzzAuth.token() && !ACCOUNT) return go()     // back from Discord / X, signed in
+  if (ACCOUNT && DzzAuth.token()) showAccount()
   const on = await DzzAuth.providers()
   document.querySelectorAll('.e-opt[data-p]').forEach((b) => { if (!on[b.dataset.p]) { b.disabled = true; b.querySelector('em').textContent = 'soon' } })
 })()
-document.querySelectorAll('.e-opt[data-p]').forEach((b) => (b.onclick = () => { say(`Going to ${NAMES[b.dataset.p]}…`); DzzAuth.oauth(b.dataset.p, { back: location.origin + '/login' + location.search }) }))
+// coming back from Discord / X lands on /login without ?account, so a switch goes straight into the app
+const backQ = (() => { const q = new URLSearchParams(location.search); q.delete('account'); const s = q.toString(); return s ? '?' + s : '' })()
+document.querySelectorAll('.e-opt[data-p]').forEach((b) => (b.onclick = () => { say(`Going to ${NAMES[b.dataset.p]}…`); DzzAuth.oauth(b.dataset.p, { back: location.origin + '/login' + backQ }) }))
 $('wallet').onclick = async () => {
   try { $('wallet').disabled = true; say('Sign the message in your wallet. It is not a transaction and costs nothing.'); await DzzAuth.signInWallet(); say('Signed in. Opening your dashboard…'); go() }
   catch (e) { say(e.message, true) } finally { $('wallet').disabled = false }

@@ -62,3 +62,16 @@ body.entry::after { content: ''; position: fixed; inset: -50%; z-index: 0; point
 @keyframes ein { to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .e-glow i, .e-horizon, body.entry::after { animation: none !important; } .e-fade { display: none; } .e-in { animation: none; opacity: 1; transform: none; } .e-horizon { transform: none; opacity: .3; } }
 @media (max-width: 520px) { .e-top { padding: 16px; } .e-mark { width: 64px; height: 64px; margin-bottom: 24px; } }
+
+/* signed-in screen on /login?account: continue as, switch account, log out */
+.e-who { display: grid; gap: 10px; }
+.e-cont { margin-top: 0; height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 12px; text-align: left; }
+.e-cont img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; background: #d9dce1; }
+.e-cont span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.e-cont b { font: 600 14.5px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.e-cont small { font: 500 12px var(--ui); color: #5d636d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.e-cont .ic { width: 18px; height: 18px; flex: none; }
+.e-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.e-row .e-opt { gap: 8px; }
+.e-row #out:hover { border-color: rgba(242, 109, 126, .45); box-shadow: none; }
+.e-back { margin-top: 14px; background: none; border: 0; color: var(--t3); font: 500 12.5px var(--ui); cursor: pointer; } .e-back:hover { color: var(--ink); }
