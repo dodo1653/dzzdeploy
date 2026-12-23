@@ -59,7 +59,9 @@
     if (Date.now() - q.at > 60e3) { q.at = Date.now(); fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${mint}`).then((r) => r.json()).then((j) => { q.p = +j?.[0]?.usdPrice || q.p }).catch(() => {}) }
     return q.p
   }
-  const mcK = (s) => { if (s?.mcSol == null) return null; const p = s.sol === false ? quoteUsd(s.quoteMint) : usd(); return p ? (s.mcSol * p) / 1000 : null }
+  // Meteora's curveState gives mcSol already in SOL (converted at Jupiter's rate) on every pair; pump.fun token pairs give it in the
+  // pair's units. Pricing Meteora's SOL figure at ZEC's dollar price read market caps ~12x high and tripped $K marks at launch (2026-12-23)
+  const mcK = (s) => { if (s?.mcSol == null) return null; const p = s.sol === false && !/^meteora/.test(s.venue || '') ? quoteUsd(s.quoteMint) : usd(); return p ? (s.mcSol * p) / 1000 : null }
 
   // ---------------------------------------------------------------- styles
   const stEl = document.createElement('style')
