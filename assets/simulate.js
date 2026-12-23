@@ -330,7 +330,12 @@
 .sm-cv { height: 430px; background: #101014; }
 .sm-chart { background: #101014 !important; } .sm-tb { background: #101014 !important; }
 .sm-clk { font: 500 11.5px/16px var(--mono); color: #c8ccce; font-variant-numeric: tabular-nums; } .sm-clk em { font-style: normal; color: #5d6366; }
-.sm-seg .sm-pp { color: #f0f5f5; min-width: 44px; text-align: center; }
+.sm-chart .sm-tb { min-height: 42px; gap: 12px; padding: 0 14px; border-bottom: 1px solid #1a1a1e; }
+.sm-pbtn { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #f0f5f5; color: #101014; transition: transform .15s, background .15s; } .sm-pbtn:hover { transform: scale(1.06); } .sm-pbtn svg { display: block; }
+.sm-prog { flex: 1; height: 2px; border-radius: 2px; background: #1f2024; overflow: hidden; min-width: 60px; } .sm-prog i { display: block; height: 100%; background: #c8ccce; transition: width .12s linear; }
+.sm-chart .sm-seg + .sm-seg { padding-left: 10px; border-left: 1px solid #1f2024; }
+.sm-cv .dzc-leg, .sm-cv .dzc-foot, .sm-cv .dzc-note { display: none !important; }
+.sm-cv { height: 400px; }
 .sm-tbl { border: 0; border-radius: 0; background: transparent; max-height: 220px; }
 .sm-tbl th { background: #0b0b0d; font: 500 10.5px/14px var(--ui); letter-spacing: .07em; color: #5d6366; padding: 9px 16px; border-color: #1c1c20; }
 .sm-tbl td { background: transparent; padding: 7px 16px; border-color: #151518; font-size: 12px; }
@@ -422,27 +427,31 @@
         ${stat('Trades', String(nIn), span(r.lastT) + (r.back ? ` · ${unitfS(r.back)} ${esc(u)} back` : ''))}
       </div>
       <div class="sm-chart"><div class="sm-tb">
-          ${mode === 'time' ? `<div class="sm-seg" id="smWin">${WINDOWS.map(([w, l]) => `<button type="button" data-w="${w}"${w === win ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
-          <div class="sm-seg" id="smBk">${BUCKETS.map(([b, l]) => `<button type="button" data-b="${b}"${b === bk ? ' class="on"' : ''}${win / b > MAX_BARS || win / b < 10 ? ' disabled' : ''}>${l}</button>`).join('')}</div>` : `<span class="lbl">${esc(u)} raised → market cap</span>`}
-          <div class="sm-seg" id="smPlay"><button type="button" data-p="go" class="sm-pp">${playT == null ? 'Replay' : playRaf ? 'Pause' : 'Play'}</button>${[1, 4, 16].map((x) => `<button type="button" data-s="${x}"${x === playSpeed ? ' class="on"' : ''}>${x}×</button>`).join('')}</div>
+          <button type="button" class="sm-pbtn" id="smPP" aria-label="Play">${playT == null ? RE_I : playRaf ? PA_I : PL_I}</button>
           <span class="sm-clk" id="smClk">${clk(playT == null ? playEnd() : playT)} <em>/ ${clk(playEnd())}</em></span>
-          <span class="sp"></span>
-          <span class="mc">${mode === 'curve' ? `<em>raised</em> ${unitfS(r.raised)} <em>of</em> ${unitfS(r.target)} ${esc(u)} <em>· MC</em> ${money(r.path[0][1])} <em>→</em> ${money(r.path[r.path.length - 1][1])} <em>at the top</em>` : `<em>MC</em> ${money(r.startMc)} <em>→</em> ${money(r.endMc)}${r.peakMc > r.endMc * 1.001 ? ` <em>· peak</em> ${money(r.peakMc)}` : ''}${r.complete ? ' <em>· curve complete</em>' : ''}${after ? ` <em>· ${after} trade${after === 1 ? '' : 's'} after ${WINDOWS.find(([w]) => w === win)[1]}</em>` : ''}`}</span>
+          <span class="sm-prog"><i id="smProg" style="width:${(((playT == null ? playEnd() : playT) / (playEnd() || 1)) * 100).toFixed(1)}%"></i></span>
+          <div class="sm-seg" id="smPlay">${[1, 4, 16].map((x) => `<button type="button" data-s="${x}"${x === playSpeed ? ' class="on"' : ''}>${x}×</button>`).join('')}</div>
+          <div class="sm-seg" id="smBk">${BUCKETS.filter(([b]) => b <= 15).map(([b, l]) => `<button type="button" data-b="${b}"${b === bk ? ' class="on"' : ''}${win / b > MAX_BARS || win / b < 4 ? ' disabled' : ''}>${l}</button>`).join('')}</div>
         </div><div class="sm-cv" id="smCv"><canvas id="smCanvas"></canvas><div class="sm-tip" id="smTip" hidden></div></div></div>
       <div class="sm-tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th class="r">${esc(u)} in</th><th class="r">${esc(u)} out</th><th class="r">Tokens</th><th class="r">Supply</th><th class="r">Avg entry MC</th></tr></thead><tbody>${rows(r)}</tbody>
         <tfoot><tr><td><b>Total</b></td><td>${nIn} trade${nIn === 1 ? '' : 's'}</td><td class="r">${unitfS(r.spent)}</td><td class="r">${r.back ? unitfS(r.back) : '<span class="neg">–</span>'}</td><td class="r">${tokf(r.wallets.reduce((a, w) => a + w.tokIn - w.tokOut, 0n))}</td><td class="r">${pct(r.heldPct)}</td><td class="r">${(() => { const t = r.wallets.reduce((a, w) => a + w.tokIn, 0n); return t ? money(avgMc(r.spent, t)) : '–' })()}</td></tr></tfoot></table></div>
       ${bt ? `<div class="sm-foot">Buy task: ${bt.n} of ${bt.total} buys, ${unitf(bt.spent)} of ${S.tasks.buy.budget} ${esc(u)} budget${bt.why ? ', stopped: ' + esc(bt.why) : bt.done ? '' : ', still going at 1 h'}.${!V.qUsd && +S.tasks.buy.stopK ? ' The stop at market cap needs the SOL price, which is not loaded yet.' : ''}</div>` : ''}`
     mode = 'time'
     if (mode === 'time') {
-      $('smWin').onclick = (e) => { const b = e.target.closest('button[data-w]'); if (!b) return; win = +b.dataset.w; if (win / bk > MAX_BARS || win / bk < 10) bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win]; paint() }
       $('smBk').onclick = (e) => { const b = e.target.closest('button[data-b]'); if (!b || b.disabled) return; bk = +b.dataset.b; paint() }
     }
-    $('smPlay').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { playSpeed = +b.dataset.s; $('smPlay').querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); return } playToggle() }
+    $('smPlay').onclick = (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; playSpeed = +b.dataset.s; $('smPlay').querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)) }
+    $('smPP').onclick = () => playToggle()
     const cv = $('smCv'); cv.onmousemove = hover; cv.onmouseleave = () => { $('smTip').hidden = true; if (hov !== -1) { hov = -1; draw() } }
     draw()
   }
   const clk = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') }
-  function playUi() { const b = document.querySelector('#smPlay .sm-pp'); if (b) b.textContent = playT == null ? 'Replay' : playRaf ? 'Pause' : 'Play'; const c = $('smClk'); if (c) c.innerHTML = `${clk(playT == null ? playEnd() : playT)} <em>/ ${clk(playEnd())}</em>` }
+  const PL_I = '<svg viewBox="0 0 16 16" width="13" height="13"><path d="M4.5 3.2v9.6L12.6 8z" fill="currentColor"/></svg>', PA_I = '<svg viewBox="0 0 16 16" width="13" height="13"><path d="M4.5 3.5h2.4v9H4.5zM9.1 3.5h2.4v9H9.1z" fill="currentColor"/></svg>', RE_I = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.6-3.7"/><path d="M3 3v2.6h2.6"/></svg>'
+  function playUi() {
+    const b = $('smPP'); if (b) b.innerHTML = playT == null ? RE_I : playRaf ? PA_I : PL_I
+    const t = playT == null ? playEnd() : playT, c = $('smClk'); if (c) c.innerHTML = `${clk(t)} <em>/ ${clk(playEnd())}</em>`
+    const g = $('smProg'); if (g) g.style.width = ((t / (playEnd() || 1)) * 100).toFixed(1) + '%'
+  }
   function playStop() { cancelAnimationFrame(playRaf); playRaf = 0 }
   function playStart(from) {
     playStop(); if (!res || mode !== 'time') return
@@ -527,18 +536,19 @@
           let pf = { vol: false, grid: true, mono: true }; try { pf = { ...pf, ...JSON.parse(localStorage.getItem('dzz-coin-chart') || '{}') } } catch {}
           const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = pf.grid ? 'rgba(200,201,209,0.1)' : 'rgba(0,0,0,0)'
           dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 10.5, rightOffset: 6 } })
+            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 14, rightOffset: 8 } })
+          try { dzc.candles.applyOptions({ priceLineVisible: false, lastValueVisible: true }) } catch {}
           const up = pf.mono ? '#ffffff' : '#2fe3ac', dn = pf.mono ? '#5a5a5f' : '#ec397a'
           try { dzc.candles.applyOptions({ upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
           try { dzc.volume.applyOptions({ visible: !!pf.vol }) } catch {}
         }
-        if (dzc.setBubbles && res) {
+        if (false && dzc.setBubbles && res) {   // (2026-12-23: the trade bubbles on every candle read as noise; the table lists the trades)
           const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = DU()
           dzc.setBubbles(res.trades.filter((t) => playT == null || t.t <= playT).map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
             tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitfS(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
         }
         const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 60 ? { from: n - 60, to: n + 4 } : { from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
-        if (playT != null && n > 2) { try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 40 ? { from: Math.min(-1, n - 32), to: n + 7 } : { from: Math.max(-1, n - 120), to: n + 6 }) } catch {} }
+        if (playT != null && n > 2) { try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 30 ? { from: -3, to: Math.max(30, n + 10) } : { from: n - 34, to: n + 10 }) } catch {} }
         else { fit(); requestAnimationFrame(fit); setTimeout(fit, 250) }
         view = null; $('smTip').hidden = true; return
       } catch { drawChart.off = true; dropChart(); el.querySelector('.sm-dzc')?.remove(); cv.style.display = '' }
@@ -558,7 +568,7 @@
     if (!V?.qUsd) return unitfS(v) + ' ' + DU()
     v *= V.qUsd
     const a = Math.abs(v), sig = (n, d) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-    return '$' + (a >= 1e9 ? sig(v / 1e9, 3) + 'B' : a >= 1e6 ? sig(v / 1e6, 3) + 'M' : a >= 1e5 ? sig(v / 1e3, 2) + 'K' : a >= 100 ? sig(v, 2) : a >= 1 ? sig(v, 4) : v.toPrecision(4))
+    return '$' + (a >= 1e9 ? sig(v / 1e9, 2) + 'B' : a >= 1e6 ? sig(v / 1e6, 2) + 'M' : a >= 1e4 ? sig(v / 1e3, 1) + 'K' : a >= 1e3 ? sig(v / 1e3, 3) + 'K' : a >= 1 ? sig(v, 2) : v.toPrecision(3))
   }
   function priceAxis(g, lo, hi, y, L, pw, mono, avoidY) {
     const conv = V.qUsd || 1, step = nice(((hi - lo) * conv) / 5) / conv

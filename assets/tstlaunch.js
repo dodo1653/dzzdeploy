@@ -17,7 +17,7 @@
   // the wallet the real launch will use, exactly as launch() picks it
   function launchWallet() {
     const venue = g('venue'), privOn = venue === 'meteora' && g('mPriv'), pick = !privOn && typeof g('fromWallet') === 'function' ? g('fromWallet')() : null
-    const priv = privOn ? g('privGet')?.()?.wallets?.[0] : pick
+    const priv = privOn ? (g('privLW')?.() || g('privGet')?.()?.wallets?.[0]) : pick
     if (priv) return { address: priv.publicKey, secret: priv.secretKey, kind: pick ? 'dzz wallet' : 'private launch wallet' }
     const sol = g('sol'); return typeof sol === 'string' && sol ? { address: sol, secret: null, kind: 'Phantom' } : null
   }

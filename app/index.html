@@ -1982,11 +1982,22 @@ async function privReady() {
     $('privReady').innerHTML = ok ? 'Ready. Enter how much the launch wallet needs (your dev buy + about 0.02 SOL), press Fund privately, approve once.' : '<b>Not switched on yet.</b> ' + esc(privBlock)
   } catch {}
 }
+// the private launch wallet has its own pointer (p.launch); it is never "whatever is first in the wallet list" (2026-12-23: wallets
+// made on the Wallets page go to the front of the list, so a new buyer wallet silently became the launch wallet, took the launch
+// funding, and the label kept naming the old one). Older saves: the first wallet that is not in a group, not used and not archived.
+function privLW(p = privGet()) {
+  if (!p?.wallets?.length) return null
+  let w = p.launch && p.wallets.find((x) => x.publicKey === p.launch)
+  if (!w) { w = p.wallets.find((x) => !x.used && !x.group && !x.archived && !x.bridge) || p.wallets[0]; p.launch = w.publicKey; privSet(p) }
+  return w
+}
+const privLabel = (p = privGet()) => { const w = privLW(p); if ($('privAddr')) $('privAddr').textContent = w ? w.publicKey.slice(0, 4) + '…' + w.publicKey.slice(-4) : '–' }
 async function privInit() {
   let p = privGet(); const M = await meteora()
-  if (!p || !p.vault) p = { vault: null, wallets: [] }
-  if (!p.wallets.length || p.wallets[0].used) p.wallets.unshift({ ...M.newWallet(), at: Date.now() })
-  privSet(p); $('privAddr').textContent = p.wallets[0].publicKey.slice(0, 4) + '…' + p.wallets[0].publicKey.slice(-4)
+  if (!p || !p.vault) p = { vault: p?.vault || null, wallets: p?.wallets || [], ...(p || {}) }
+  const cur = privLW(p)
+  if (!cur || cur.used) { const w = { ...M.newWallet(), at: Date.now() }; p.wallets.unshift(w); p.launch = w.publicKey }
+  privSet(p); privLabel(p)
   if (!$('privAmt').value) $('privAmt').value = (Math.ceil((needSol() + 0.005) * 1000) / 1000).toString()
   privSteps(null); privRefresh(); privReady()
   clearInterval(privTimer); privTimer = setInterval(() => { if (!mPriv || document.hidden) return; privRefresh(); privReady() }, 6000)
@@ -2013,8 +2024,8 @@ let privQSeq = 0
 async function privCost() {
   const seq = ++privQSeq, amt = +($('privAmt')?.value || 0), n = $('privNote'); if (!n || !(amt > 0)) return
   try {
-    const D = await dark(), p = privGet(); if (!p?.wallets?.[0]) return
-    const q = await D.quote(p.vault, [{ to: p.wallets[0].publicKey, sol: amt }], p); if (seq !== privQSeq) return
+    const D = await dark(), p = privGet(), lw = privLW(p); if (!lw) return
+    const q = await D.quote(p.vault, [{ to: lw.publicKey, sol: amt }], p); if (seq !== privQSeq) return
     const f = (v) => (+v).toFixed(v >= 1 ? 4 : 6).replace(/0+$/, '').replace(/\.$/, '')
     pnote(q.send <= 0 ? `Nothing leaves your wallet: ${f(amt)} SOL is paid to the launch wallet from what you already have in Privacy Rings (${f(q.fees)} network fees).`
       : `${f(q.sendTotal)} SOL leaves your wallet: ${f(amt)} to the launch wallet · ${f(q.fees)} network fees for the private payouts${q.reserve > 0 ? ` · ${f(q.reserve)} kept on your vault (once, stays yours)` : ''} · ${f(q.networkFee)} deposit fee.`)
@@ -2028,17 +2039,17 @@ async function privRefresh() {
       if (Date.now() - (window.__privAt || 0) > 60000) { window.__privAt = Date.now(); try { const n = (await darkLib.privateBalance(p.vault)) + (await darkLib.ownerBalance?.(p) || 0); window.__privN = n; window.__priv = n.toFixed(4) + ' SOL' } catch { window.__priv = 'unreadable right now (Helius over its limit)' } } const priv = window.__priv || 'checking…'; if (!$('privFund').disabled) $('privFund').textContent = 'Fund privately'
       $('privVaultLine').innerHTML = 'Vault <code>' + a.slice(0, 4) + '…' + a.slice(-4) + '</code> holds ' + onAddr.toFixed(4) + ' SOL · in Privacy Rings: <b>' + priv + '</b>' } catch {}
   } else if (p.vault) { dark().then(() => privRefresh()).catch(() => {}); return }
-  try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [p.wallets[0].publicKey] }) })).json(); $('privBal').textContent = (r.result.value / 1e9).toFixed(3) } catch {}
+  try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [privLW(p).publicKey] }) })).json(); privLabel(p); $('privBal').textContent = (r.result.value / 1e9).toFixed(3) } catch {}
 }
 document.addEventListener('click', async (e) => {
   const id = e.target?.id; if (!['privFund', 'privKey', 'privNew', 'privVaultKey'].includes(id)) return
   e.preventDefault(); const p = privGet(); if (!p) return
-  if (id === 'privKey') { await copyText(b58(p.wallets[0].secretKey)); pnote('Launch wallet key copied. Keep it for later (it claims the coin fees in Phantom). Next step: press Fund privately above.'); return }
+  if (id === 'privKey') { await copyText(b58(privLW(p).secretKey)); pnote('Launch wallet key copied. Keep it for later (it claims the coin fees in Phantom). Next step: press Fund privately above.'); return }
   if (id === 'privVaultKey') { if (!p.vault) { pnote('No vault yet: it is made on your first Fund privately.'); return } const D = await dark(); const a = await D.vaultAddress(p.vault); await copyText(b58(await D.vaultSecret(p.vault))); pnote('Vault key copied. In Phantom: Add account, Import private key, paste it: the vault ' + a.slice(0, 4) + '…' + a.slice(-4) + ' shows up as a normal wallet.'); return }
-  if (id === 'privNew') { p.wallets[0].used = true; privSet(p); await privInit(); pnote('New launch wallet ready.'); return }
+  if (id === 'privNew') { privLW(p).used = true; privSet(p); await privInit(); pnote('New launch wallet ready.'); return }
   if (privBlock) { try { const r = await (await fetch('/api/relay')).json(); if (r.key && r.funded) privBlock = '' } catch {} }
   if (privBlock) { pnote(privBlock, true); return }
-  if (p.wallets[0].used) { await privInit(); return pnote('That launch wallet already launched a coin, so a fresh one is ready. Press Fund privately again.') }
+  if (privLW(p).used) { await privInit(); return pnote('That launch wallet already launched a coin, so a fresh one is ready. Press Fund privately again.') }
   const amt = $('privAmt').value.trim(); if (!(+amt > 0)) { pnote('Enter how much SOL the launch wallet needs.', true); return }
   $('privFund').disabled = true; let at = 'approve'; $('privErr')?.remove()
   try {
@@ -2047,7 +2058,7 @@ document.addEventListener('click', async (e) => {
     if (!sol) await connect()
     pnote('')
     if (p.pending == null) { try { p.pending = (await D.solBalance(await D.vaultAddress(p.vault))) > 0n } catch { p.pending = true } privSet(p) }
-    await D.fund(p.vault, p.wallets[0].publicKey, amt, (s) => { at = s; privSteps(s); if (s === 'proving') pnote('Building the zero-knowledge proof and sending it through the relayer. About 10 to 30 seconds.') }, p, () => privSet(p))
+    await D.fund(p.vault, privLW(p).publicKey, amt, (s) => { at = s; privSteps(s); if (s === 'proving') pnote('Building the zero-knowledge proof and sending it through the relayer. About 10 to 30 seconds.') }, p, () => privSet(p))
     privSteps('ready'); pnote('The launch wallet is funded from Privacy Rings. Set your dev buy and hold to launch.'); setTimeout(privRefresh, 2000)
   } catch (err) {
     privSteps(at, true); const m = darkLib ? darkLib.explain(err) : String(err.message || err); pnote(m, true)
@@ -2496,7 +2507,7 @@ async function launch() {
     if (!me) { location.href = '/login?next=' + encodeURIComponent('/app#launch'); throw new Error('Sign in with Discord, X or your wallet to launch.') }
     // private launch on = the private launch wallet launches, whatever "Launch from" says (2026-12-22: a picked dzz wallet funded from
     // Phantom won before, so the coin showed the main wallet as its funder)
-    const privOn = venue === 'meteora' && mPriv, pick = privOn ? null : fromWallet(), priv = privOn ? privGet()?.wallets?.[0] || null : pick
+    const privOn = venue === 'meteora' && mPriv, pick = privOn ? null : fromWallet(), priv = privOn ? privLW() || null : pick
     if (privOn && !priv) throw new Error('Private launch is on but its launch wallet is not ready yet: wait a moment, then fund it with Fund privately.')
     if (!pick && priv?.used) { privInit().catch(() => {}); throw new Error('That launch wallet already launched a coin. A fresh one is ready: fund it with Fund privately, then launch.') }
     if (!priv && typeof sol === 'string' && !me.wallets.includes(sol)) {
@@ -2528,7 +2539,7 @@ async function launch() {
       ${r.venue === 'meteora' || r.venue === 'float' ? `<a href="https://jup.ag/tokens/${esc(r.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(r.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(r.pool || r.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://dexscreener.com/solana/${esc(r.mint)}" target="_blank" rel="noopener">DexScreener ↗</a><a href="https://solscan.io/tx/${esc(r.signature)}" target="_blank" rel="noopener">Transaction ↗</a><a href="#" id="copyCa">Copy CA</a></div>`
     if (r.venue === 'meteora') $('done').insertAdjacentHTML('beforeend', '<p class="hint" style="margin-top:12px">Trading fees wait until you claim them. Press <b>fees</b> on your coin in the Launched list, before or after graduation.</p>')
     if (r.venue === 'float') $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:12px">The creator share of the fees goes to the fee wallet. If it has not arrived, press Claim under <a class="link" href="#fees">Creator fees</a>.</p>${r.buyError ? `<p class="hint low" style="margin-top:8px">The coin is live, but the dev buy did not go through: ${esc(String(r.buyError).slice(0, 160))}. You can buy it on Jupiter.</p>` : ''}`)
-    if (priv) { const p = privGet(), lw = p.wallets.find((x) => x.publicKey === priv.publicKey) || p.wallets[0]; lw.used = true; lw.mint = r.mint; privSet(p); if (!pick) privInit().catch(() => {}); fromFill(); $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:8px">Launched from your dzz wallet ${esc(shortA(priv.publicKey))}. Its key is saved in this browser (copy it under Wallets): it claims this coin's fees.</p>`) }
+    if (priv) { const p = privGet(), lw = p.wallets.find((x) => x.publicKey === priv.publicKey) || privLW(p); lw.used = true; lw.mint = r.mint; privSet(p); if (!pick) privInit().catch(() => {}); fromFill(); $('done').insertAdjacentHTML('beforeend', `<p class="hint" style="margin-top:8px">Launched from your dzz wallet ${esc(shortA(priv.publicKey))}. Its key is saved in this browser (copy it under Wallets): it claims this coin's fees.</p>`) }
     if (priv) { registerPrivate(r.mint, r.signature, priv.secretKey); setTimeout(() => keySync(), 1500) } else registerLaunch(r.mint, r.signature)
     $('copyCa').onclick = async (e) => { e.preventDefault(); await copyText(r.mint); e.target.textContent = 'Copied' }
   } catch (e) {
@@ -3762,10 +3773,10 @@ summary(); stats()
 <script src="/assets/pagefix.js?v=28"></script>
 <script src="/assets/launches.js?v=6"></script>
 <script src="/assets/launchtools.js?v=2"></script>
-<script src="/assets/tstlaunch.js?v=5"></script>
+<script src="/assets/tstlaunch.js?v=6"></script>
 <script src="/assets/tasks.js?v=17"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
-<script src="/assets/simulate.js?v=11"></script>
+<script src="/assets/simulate.js?v=12"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
