@@ -917,6 +917,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
   async function launchCopy(mint, o = {}) {
     if (launching) return; launching = true
     const t = T.get(mint) || {}, sym = t.sym ? '$' + t.sym : short(mint), tt = toastNew(`Making a launch from ${sym}…`, 't-pend', 30000)
+    try { window.DzzLaunchTools?.prefetch?.(mint, { name: t.name, sym: t.sym, icon: t.icon }) } catch {}
     try {
       const L = window.DzzLaunches, Q = window.DzzQuickLaunch, LT = window.DzzLaunchTools
       if (!L?.new || !LT?.clone) throw new Error('the Launch page is still loading, try again in a moment')
@@ -931,7 +932,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
       await sleep(60)
       // only this coin's picture: whatever the setup carried goes first
       if (typeof pic64 !== 'undefined' && pic64) $('pvX')?.click()
-      const r = await LT.clone(mint, (m) => tt.set(m, 't-pend', { ttl: 30000 }))
+      const r = await LT.clone(mint, (m) => tt.set(m, 't-pend', { ttl: 30000 }), { name: t.name, sym: t.sym, icon: t.icon })
       if ($('lcBack')?.hidden) L.open?.()
       const ready = !!($('name')?.value && $('sym')?.value && typeof pic64 !== 'undefined' && pic64)
       tt.set(`${r.sym ? '$' + r.sym : r.name} ready on ${from}${r.pic ? '' : ' (no picture found: add one)'}${ready && !o.now ? ': hold to launch' : ''}`, 't-ok', { ttl: 7000 })
@@ -954,6 +955,8 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     lmenu.style.left = Math.min(innerWidth - lmenu.offsetWidth - 8, x) + 'px'; lmenu.style.top = Math.min(innerHeight - lmenu.offsetHeight - 8, y) + 'px'
     lmenu.onclick = (e) => { const b = e.target.closest('[data-l]'); if (!b) return; lmenu.remove(); lmenu = null; launchCopy(m, { now: b.dataset.l === 'now', btn }) }
   }
+  // the copy starts reading the coin the moment the pointer reaches its Launch button, so the click finds it ready
+  document.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.trx-lb, [data-launch]'); if (!b || b._pre) return; b._pre = 1; const m = b.dataset.launch || b.closest('[data-m]')?.dataset.m, t = m && T.get(m); if (m) try { window.DzzLaunchTools?.prefetch?.(m, { name: t?.name, sym: t?.sym, icon: t?.icon }) } catch {} }, { passive: true })
   document.addEventListener('contextmenu', (e) => { const b = e.target.closest?.('.trx-lb, [data-launch]'); if (!b) return; e.preventDefault(); const m = b.dataset.launch || b.closest('[data-m]')?.dataset.m; if (m) launchMenu(b, m, e.clientX, e.clientY) })
   document.addEventListener('pointerdown', (e) => { if (lmenu && !lmenu.contains(e.target)) { lmenu.remove(); lmenu = null } }, true)
   // shared with the coin page: the venue check (SOL-paired only), the buy, and the ledger of what each buy cost

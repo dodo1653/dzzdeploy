@@ -81,19 +81,36 @@
   // fill one field the way typing would (the draft autosaves on input)
   const set = (id, v) => { const el = $(id); if (!el || v == null) return; el.value = String(v).slice(0, el.maxLength > 0 ? el.maxLength : 1000); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
   const stamp = (d) => (typeof ownStamp === 'function' ? ownStamp(d) : d)
-  async function cloneFrom(ca, say = () => {}) {
+  // everything a clone needs, started as early as possible (Trenches calls prefetch when the pointer reaches a coin's Launch
+  // button) and kept for 2 minutes: Jupiter's token, the coin's own metadata, and its picture as a ready file
+  const PRE = new Map()
+  function prefetch(ca, hint = {}) {
+    ca = String(ca || '').trim(); if (!isMint(ca)) return null
+    const h = PRE.get(ca); if (h && Date.now() - h.at < 120000) return h
+    const jup = jupToken(ca), meta = fetch('/api/caimg?meta=1&ca=' + encodeURIComponent(ca)).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    const blobOf = (u) => fetch(u).then((r) => (r.ok ? r.blob() : null)).then((b) => (b && /^image\//.test(b.type) && b.size > 200 ? b : null)).catch(() => null)
+    // the picture: the row's own icon straight away, else Jupiter's icon, else the site's CA picture path
+    const img = (async () => (hint.icon && (await blobOf(hint.icon))) || (await jup.then((j) => (j?.icon ? blobOf(j.icon) : null))) || (await blobOf('/api/caimg?ca=' + encodeURIComponent(ca))))()
+    const e = { at: Date.now(), jup, meta, img }; PRE.set(ca, e); if (PRE.size > 40) PRE.delete(PRE.keys().next().value)
+    return e
+  }
+  // hint = what the caller already knows (a Trenches row: name, sym, icon): filled at once, the rest follows as it arrives
+  async function cloneFrom(ca, say = () => {}, hint = {}) {
     ca = String(ca || '').trim(); if (!isMint(ca)) throw new Error('That is not a coin address.')
-    say('Reading the coin…')
-    const [jup, meta] = await Promise.all([jupToken(ca), fetch('/api/caimg?meta=1&ca=' + encodeURIComponent(ca)).then((r) => (r.ok ? r.json() : null)).catch(() => null)])
-    if (!jup && !meta) throw new Error('No coin found at that address.')
-    const name = meta?.name || jup?.name || '', sym = (meta?.symbol || jup?.symbol || '').replace(/[^A-Za-z0-9=]/g, '').slice(0, 10)
+    const P = prefetch(ca, hint)
+    if (hint.name) set('name', hint.name); if (hint.sym) set('sym', String(hint.sym).replace(/[^A-Za-z0-9=]/g, '').slice(0, 10))
+    say(hint.name ? 'Copying the picture…' : 'Reading the coin…')
+    // the picture and the details in parallel; the picture usually wins (it is the row's own icon)
+    const picP = P.img.then(async (b) => { if (!b || typeof pick !== 'function') return false; try { await pick(new File([b], 'coin', { type: b.type })); return true } catch { return false } })
+    const [jup, meta] = await Promise.all([P.jup, P.meta])
+    if (!jup && !meta && !hint.name) throw new Error('No coin found at that address.')
+    const name = meta?.name || jup?.name || hint.name || '', sym = (meta?.symbol || jup?.symbol || hint.sym || '').replace(/[^A-Za-z0-9=]/g, '').slice(0, 10)
     set('name', name); set('sym', sym); set('desc', stamp(meta?.description || ''))
     set('x', meta?.twitter || jup?.twitter || ''); set('web', meta?.website || jup?.website || ''); set('tg', meta?.telegram || jup?.telegram || '')
-    // the picture: the app's own CA path first (server side, so any host works), then Jupiter's icon
-    say('Copying the picture…')
-    let pic = false
-    try { if (typeof useCaPicture === 'function' && $('caImg')) { const before = typeof pic64 !== 'undefined' ? pic64 : null; $('caImg').value = ca; await useCaPicture(); pic = typeof pic64 !== 'undefined' && !!pic64 && pic64 !== before; $('caImg').value = '' } } catch {}
-    if (!pic && jup?.icon && typeof pick === 'function') { try { const b = await (await fetch(jup.icon)).blob(); if (/^image\//.test(b.type)) { await pick(new File([b], 'coin', { type: b.type })); pic = true } } catch {} }
+    let pic = await picP
+    if (!pic) {   // last resort: the app's own CA picture path (server side, any host)
+      try { if (typeof useCaPicture === 'function' && $('caImg')) { const before = typeof pic64 !== 'undefined' ? pic64 : null; $('caImg').value = ca; await useCaPicture(); pic = typeof pic64 !== 'undefined' && !!pic64 && pic64 !== before } } catch {}
+    }
     return { name, sym, pic, socials: [meta?.twitter || jup?.twitter, meta?.website || jup?.website, meta?.telegram || jup?.telegram].filter(Boolean).length }
   }
   function cloneUi() {
@@ -270,5 +287,5 @@
     for (const id of ['hist', 'hList']) { const el = $(id); if (el) new MutationObserver(decorateRows).observe(el, { childList: true }) }
   }
   addEventListener('DOMContentLoaded', () => setTimeout(boot, 30))
-  window.DzzLaunchTools = { clone: cloneFrom, relaunch, check: (m) => TC.open(m) }
+  window.DzzLaunchTools = { clone: cloneFrom, prefetch, relaunch, check: (m) => TC.open(m) }
 })()
