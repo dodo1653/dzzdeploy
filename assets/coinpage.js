@@ -668,7 +668,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     if (a === 'it' || a === 'itoff') { const st = lsGet(ITKEY, {}); st.off = a === 'itoff' ? true : !st.off; lsSet(ITKEY, st); P.querySelector('#cxIt').hidden = !!st.off; fitIt(); paintTools(); return }
     if (a === 'fold') { const st = lsGet(ITKEY, {}); st.fold = !st.fold; lsSet(ITKEY, st); P.querySelector('#cxIt').classList.toggle('fold', st.fold); return }
     if (a === 'edit') return editToggle()
-    if (a === 'wal' || b.id === 'cxWal') { if (window.DzzTrWallet) window.DzzTrWallet.pop(b); else walletReady(); return }
+    if (a === 'wal' || b.id === 'cxWal') { const T2 = window.DzzTrWallet; if (T2 && b.id === 'cxItW' && !T2.get().instant && T2.get().addr) { T2.makeMainInstant(); return } if (T2) T2.pop(b); else walletReady(); return }
     if (a === 'small') { s.small = !s.small; b.classList.toggle('on', s.small); b.style.color = s.small ? 'var(--pk)' : ''; paintTrades(); return }
     if (a === 'insol') { s.inSol = !s.inSol; paintBottom(); return }
     if (b.dataset.set != null) { const x = sets(); x.p = +b.dataset.set; lsSet(PKEY, x); s.edit = false; paintIt(); return }

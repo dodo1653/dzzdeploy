@@ -35,7 +35,40 @@
   function tw() {
     const v = localStorage.getItem(TW) || ''
     if (v && v !== 'phantom') { const w = dzzWallets().find((x) => x.publicKey === v); if (w) return { addr: w.publicKey, secret: w.secretKey, name: w.name || 'dzz wallet', instant: true } }
-    return { addr: phantomAddr(), secret: null, name: 'Phantom', instant: false }
+    const ph = phantomAddr(), k = ph && dzzWallets().find((x) => x.publicKey === ph)
+    if (k) return { addr: ph, secret: k.secretKey, name: 'Main wallet', instant: true }
+    return { addr: ph, secret: null, name: 'Phantom', instant: false }
+  }
+  const OPS_JS = '/assets/walletops.js?v=lf1'
+  let opsP = null
+  const ops = () => window.DzzOps ? Promise.resolve(window.DzzOps) : (opsP ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = OPS_JS; sc.onload = () => ok(window.DzzOps); sc.onerror = () => { opsP = null; no(new Error('could not load the wallet tools')) }; document.head.appendChild(sc) }))
+  function phantomInstant() {
+    closePop()
+    let ph = phantomAddr()
+    const back = document.createElement('div'); back.className = 'tp-sheetb'
+    back.innerHTML = `<div class="tp-sheet" role="dialog" aria-modal="true">
+      <div class="tp-sh"><b>Make your main wallet instant</b><button type="button" class="tp-x" data-x>×</button></div>
+      <p>Phantom asks you to approve every transaction; no site can turn that off. To trade instantly from <b>${esc(ph ? short(ph) : 'your Phantom')}</b> itself, dzz needs its key in this browser, like your other dzz wallets.</p>
+      <ol><li>In Phantom: Settings → your account → <b>Show Private Key</b>, then copy it.</li><li>Paste it below. dzz checks it belongs to ${esc(ph ? short(ph) : 'the connected wallet')} before keeping it.</li></ol>
+      <label class="tp-key"><input type="password" id="tpKey" placeholder="Phantom private key" spellcheck="false" autocomplete="off"><button type="button" data-show>Show</button></label>
+      <small class="tp-kerr" id="tpKerr"></small>
+      <p class="tp-warn">The key stays in this browser only (never sent to dzz's servers), like every dzz wallet key. Anyone with this browser profile can trade from the wallet: only do this on your own computer.</p>
+      <div class="tp-sf"><button type="button" class="tp-btn" data-x>Cancel</button><button type="button" class="tp-btn acc" data-go>Make instant</button></div></div>`
+    document.body.append(back)
+    const close = () => back.remove(), err = (t) => { $('tpKerr').textContent = t || '' }
+    back.onclick = async (e) => {
+      if (e.target === back || e.target.closest('[data-x]')) return close()
+      if (e.target.closest('[data-show]')) { const i = $('tpKey'); i.type = i.type === 'password' ? 'text' : 'password'; return }
+      if (!e.target.closest('[data-go]')) return
+      if (!ph) { try { await g('connect')?.() } catch {} ph = phantomAddr(); if (!ph) return err('Connect Phantom first.') }
+      let w; try { w = (await ops()).fromKeyText($('tpKey').value.trim()) } catch { return err('That is not a Solana private key.') }
+      if (w.publicKey !== ph) return err(`That key is for ${short(w.publicKey)}, not your connected ${short(ph)}.`)
+      const p = g('privGet')?.() || { vault: null, wallets: [] }, have = p.wallets.find((x) => x.publicKey === ph)
+      if (have) { have.secretKey = w.secretKey; have.localOnly = true; delete have.archived } else p.wallets.unshift({ ...w, at: Date.now(), imported: true, localOnly: true, name: 'Main wallet' })
+      g('privSet')?.(p); $('tpKey').value = ''; close(); setTw('phantom')
+      window.dzzToast?.(`Main wallet ${short(ph)} is instant now: trades sign here, no Phantom popup.`)
+    }
+    setTimeout(() => $('tpKey')?.focus(), 30)
   }
   let autoTried = false
   async function autoPick() {
@@ -62,7 +95,7 @@
     }
     return null
   }
-  window.DzzTrWallet = { get: tw, set: setTw, addr: () => tw().addr, make: newTrading, pop: (a) => walletPop(a), actual }
+  window.DzzTrWallet = { get: tw, set: setTw, addr: () => tw().addr, make: newTrading, pop: (a) => walletPop(a), actual, makeMainInstant: () => phantomInstant() }
 
   // ---------------------------------------------------------------- data
   const D = { addr: null, at: 0, sol: null, pos: [], hist: [], meta: {}, busy: false, err: '', solUsd: 0, histAt: 0 }
@@ -175,9 +208,10 @@
     if (pop) return closePop()
     const w = tw(), ws = dzzWallets(), ph = phantomAddr()
     pop = document.createElement('div'); pop.className = 'tp-pop'
-    const row = (v, name, addr, sub, on) => `<button type="button" class="tp-w${on ? ' on' : ''}" data-v="${esc(v)}"><span class="tp-dot ${v === 'phantom' ? '' : 'i'}"></span><span class="tp-wn"><b>${esc(name)}</b><small>${esc(addr ? short(addr) : 'not connected')} · ${sub}</small></span><span class="tp-wb" data-bal="${esc(addr)}"></span></button>`
+    const row = (v, name, addr, sub, on) => `<button type="button" class="tp-w${on ? ' on' : ''}" data-v="${esc(v)}"><span class="tp-dot ${sub === 'instant' ? 'i' : ''}"></span><span class="tp-wn"><b>${esc(name)}</b><small>${esc(addr ? short(addr) : 'not connected')} · ${sub}</small></span><span class="tp-wb" data-bal="${esc(addr)}"></span></button>`
     pop.innerHTML = `<div class="tp-ph"><span>Trading wallet</span><button type="button" class="tp-x" data-x>×</button></div>
-      <div class="tp-ws">${row('phantom', 'Phantom', ph, 'approve each trade', !w.instant)}${ws.map((x) => row(x.publicKey, x.name || 'dzz wallet', x.publicKey, 'instant', w.instant && w.addr === x.publicKey)).join('')}</div>
+      <div class="tp-ws">${row('phantom', tw().name === 'Main wallet' ? 'Main wallet' : 'Phantom', ph, ph && dzzWallets().some((x) => x.publicKey === ph) ? 'instant' : 'approve each trade', !!ph && w.addr === ph)}${ws.filter((x) => x.publicKey !== ph).map((x) => row(x.publicKey, x.name || 'dzz wallet', x.publicKey, 'instant', w.instant && w.addr === x.publicKey)).join('')}</div>
+      ${ph && !dzzWallets().some((x) => x.publicKey === ph) ? '<button type="button" class="tp-mk" data-mk>Make my main wallet instant</button>' : ''}
       <div class="tp-pf"><button type="button" data-new>+ New wallet</button><button type="button" data-port>Portfolio</button><a href="#wallets">Fund</a></div>
       <p class="tp-note">A dzz wallet's key is in this browser, so its trades are signed here and go out with no popup. Phantom asks you to approve each one.</p>`
     document.body.append(pop)
@@ -186,6 +220,7 @@
       if (e.target.closest('[data-x]')) return closePop()
       const b = e.target.closest('[data-v]'); if (b) { setTw(b.dataset.v); if (b.dataset.v === 'phantom' && !phantomAddr()) g('connect')?.().then(() => { paintChip(); load(true) }).catch(() => {}); closePop(); return }
       if (e.target.closest('[data-new]')) { closePop(); newTrading(); return }
+      if (e.target.closest('[data-mk]')) return phantomInstant()
       if (e.target.closest('[data-port]')) { closePop(); openPort(); return }
       if (e.target.closest('a')) closePop()
     }
@@ -309,6 +344,15 @@
 .tp-pf { display: flex; gap: 6px; padding: 8px 4px 4px; border-top: 1px solid #222227; margin-top: 6px; }
 .tp-pf button, .tp-pf a { flex: 1; height: 28px; border: 1px solid #26262b; border-radius: 6px; background: #18181c; color: #c8ccce; font: 500 12px var(--ui); cursor: pointer; display: grid; place-items: center; text-decoration: none; }
 .tp-pf button:hover, .tp-pf a:hover { color: #fff; border-color: #34343a; }
+.tp-mk { display: block; width: calc(100% - 8px); margin: 6px 4px 0; height: 32px; border: 1px solid rgba(47,209,137,.35); border-radius: 7px; background: rgba(47,209,137,.1); color: #2fd189; font: 600 12.5px var(--ui); cursor: pointer; } .tp-mk:hover { background: rgba(47,209,137,.18); }
+.tp-sheetb { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: rgba(4,4,6,.6); backdrop-filter: blur(6px); }
+.tp-sheet { width: min(460px, 100%); padding: 20px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; background: #111113; box-shadow: 0 40px 100px -30px #000; color: #e6e7ea; font: 400 13.5px/1.55 var(--ui); }
+.tp-sh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; } .tp-sh b { font: 600 17px var(--head); }
+.tp-sheet p { margin: 0 0 10px; color: #a1a3a8; } .tp-sheet p b { color: #e6e7ea; } .tp-sheet ol { margin: 0 0 12px; padding-left: 18px; color: #a1a3a8; } .tp-sheet ol b { color: #e6e7ea; }
+.tp-key { display: flex; gap: 6px; height: 44px; padding: 4px 4px 4px 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: #0a0a0c; align-items: center; } .tp-key:focus-within { border-color: rgba(47,209,137,.5); }
+.tp-key input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: #f0f5f5; font: 500 13px var(--mono); } .tp-key button { height: 34px; padding: 0 11px; border: 1px solid rgba(255,255,255,.08); border-radius: 7px; background: #18181b; color: #c8ccce; font: 500 12px var(--ui); cursor: pointer; }
+.tp-kerr { display: block; min-height: 16px; margin: 6px 0 4px; color: #f2546a; font-size: 12px; } .tp-warn { font-size: 12px !important; color: #7d8085 !important; }
+.tp-sf { display: flex; gap: 8px; margin-top: 14px; } .tp-sf .tp-btn { flex: 1; height: 40px; border-radius: 10px; }
 .tp-note { margin: 6px 6px 4px; color: #6f727a; font-size: 11.5px; line-height: 1.45; }
 .trx-port { display: flex; flex-direction: column; gap: 0; border: 1px solid #222227; border-radius: 4px; background: rgba(16,16,20,.82); min-height: 0; overflow: hidden; }
 .tp-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #1f1f24; flex-wrap: wrap; }
