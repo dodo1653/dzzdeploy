@@ -7,7 +7,18 @@ export async function put(name, body, contentType = 'application/json') {
   if (!r.ok) throw new Error(`store refused ${name}: ${r.status} ${(await r.text()).slice(0, 80)}`)
   return { url: urlOf(name) }
 }
+// null only when the file really isn't there. A read that fails throws: callers add to what they read and save it back, so taking a
+// failed read for an empty list would wipe the saved one (the launch list, the key backup)
 export async function getJson(name) {
-  try { const r = await fetch(urlOf(name) + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) return await r.json() } catch {}
-  return null
+  let why = ''
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 300 * i))
+    try {
+      const r = await fetch(urlOf(name) + '?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+      if (r.ok) return await r.json()
+      if (r.status === 404) return null
+      why = r.status
+    } catch (e) { why = e.message }
+  }
+  throw new Error(`dzz's store is not answering (${why}). Try again in a minute.`)
 }
