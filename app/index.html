@@ -3516,6 +3516,8 @@ summary(); stats()
     const chip = (m, label) => m ? `<button class="ca cak" type="button" data-ca="${esc(m)}" title="${esc(m)}"><code>${label ? esc(label) + ' · ' : ''}${esc(m.slice(0, 4))}…${esc(m.slice(-4))}</code><span>Copy CA</span></button>` : ''
     const cas = (c) => { const list = c.coins?.length > 1 ? c.coins : [c.coins?.[0] || c], out = list.map((x) => chip(caOf(x), list.length > 1 ? '$' + (x.symbol || '') : '')).join(''); return out ? `<div class="cas">${out}</div>` : '' }
     sortUi(); const rows = view()
+    const su = window.dzzSolUsd || (typeof solUsd === 'number' && solUsd) || 0
+    const usdL = (l) => { if (!su || !(l > 0)) return ''; const v = (l / 1e9) * su; return '$' + (v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'K' : v.toFixed(2)) + ' · ' }   // the $ beside a SOL figure (2026-12-23)
     $('claimRows').innerHTML = rows.length ? rows.map(({ c, i }) => {
       const w = c.fee?.waiting, F = window.DzzFig, born = c.fee?.born || c.at, lastC = (c.fee?.claims || []).find((k) => k.at)
       if (c.venue === 'ely') { const none = c.waiting != null && !(c.waiting > 0)
@@ -3526,13 +3528,13 @@ summary(); stats()
         const title = n > 1 ? `${n} pump.fun coins <small>${c.coins.slice(0, 4).map((x) => '$' + esc(x.symbol)).join(' ')}${n > 4 ? ' …' : ''}</small>` : `${esc(c.name)} <small>$${esc(c.symbol)}</small>`
         const sub = c.split ? (v.split?.can ? 'fee split: shared out to every wallet in the split' : `fee split: pump.fun shares it out from ${(v.split?.min || 0).toFixed(4)} SOL`) : 'one claim collects every coin from this wallet'
         return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${title}</b><span class="who">pump.fun · paired with SOL · from ${short(c.dev)} · ${sub}</span>${cas(c)}</div></div>
-        <div class="amt">${window.DzzFig.sol(c.split ? (v.split?.waiting || 0) : v.vault)}<small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
+        <div class="amt">${window.DzzFig.sol(c.split ? (v.split?.waiting || 0) : v.vault)}<small>${usdL(c.split ? (v.split?.waiting || 0) : v.vault)}waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
       if (c.venue === 'pumpq') { const q = c.q, none = !(q.waiting > 0)
         return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">pump.fun · paired with ${esc(q.unit)} · from ${short(c.dev)}</span>${cas(c)}</div></div>
         <div class="amt"><span class="solv">${q.waiting.toLocaleString('en-US', { maximumFractionDigits: q.waiting < 10 ? 4 : 0 })} ${esc(q.unit)}</span><small>waiting</small></div>${none ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>` }
       const amt = w == null ? '<span class="solv none">—</span>' : F.sol(w)
       return `<div class="crow"><div class="coinc">${c.image ? `<img src="${esc(c.image)}" alt="">` : `<span class="ph">${esc((c.symbol || '?')[0])}</span>`}<div style="min-width:0"><b>${esc(c.name)} <small>$${esc(c.symbol)}</small></b><span class="who">from ${short(c.dev)}${born ? ` · launched ${F.date(born)} ${F.time(born).slice(0, 5)}` : ''}${lastC ? ` · last claim ${F.ago(lastC.at)}` : ''}</span>${cas(c)}</div></div>
-        <div class="amt">${amt}<small>${w == null ? 'fees in its token' : 'waiting'}${c.fee?.claimed ? ` · ${F.text(c.fee.claimed)} collected` : ''}</small></div>${w === 0 ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>`
+        <div class="amt">${amt}<small>${w == null ? 'fees in its token' : usdL(w) + 'waiting'}${c.fee?.claimed ? ` · ${F.text(c.fee.claimed)} collected` : ''}</small></div>${w === 0 ? '<span class="nothing">Nothing to claim</span>' : `<button class="btn acc" type="button" data-i="${i}">Claim</button>`}</div>`
     }).join('') : list.length && hideEmpty ? '<div class="lempty">Nothing is waiting on any of your coins right now. Untick Hide empty to see them all.</div>' : '<div class="lempty">No coins with fees to claim found for this browser or your account. Paste a contract address below.</div>'
   }
   async function claim(b) {
@@ -3767,7 +3769,7 @@ summary(); stats()
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
-<script src="/assets/live.js?v=17"></script>
+<script src="/assets/live.js?v=18"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=10"></script>
 <script src="/assets/coinpage.js?v=11"></script>
