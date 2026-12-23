@@ -70,7 +70,12 @@ async function payout(ownerSeed, to, slot, amount) {
   let v = null
   for (let i = 0; i < 8; i++) { v = await vault(ownerSeed, slot); if (v.lamports > 0n) break; await sleep(2500) }
   if (!v || v.lamports <= 0n) throw new Error('The vault has not seen the deposit yet. Press the button again in a minute: it picks up where it stopped.')
-  const amt = amount != null && amount > 0n && amount < v.lamports ? amount : v.lamports
+  // only coins the SDK will really spend (plain, unspent SOL notes); the balance can include notes it won't use yet, and asking for
+  // more than the spendable part fails with WALLET_INSUFFICIENT_BALANCE (2026-12-23: "not enough SOL" at the launch-wallet payout)
+  const spendable = v.w.utxos().filter((e) => !e.spent && e.utxo.asset === SOL_MINT && e.utxo.amount > 0n && e.utxo.ringProgramId === undefined && e.ringDataHash === undefined && e.dataHash === undefined && e.utxo.data.isEmpty()).reduce((a, e) => a + e.utxo.amount, 0n)
+  if (spendable <= 0n) throw new Error('PR_SETTLING: Privacy Rings holds ' + (Number(v.lamports) / 1e9).toFixed(4) + ' SOL for you but none of it is spendable yet (it is still settling). Your SOL is safe: press the button again in a minute.')
+  const want = amount != null && amount > 0n ? amount : v.lamports
+  const amt = want < spendable ? want : spendable
   const owner = await vaultSigner(ownerSeed), payer = toAddress(await relayer())
   const tx = await buildWithdrawalTransaction({ client: v.c, wallet: v.w, keys: v.keys, feePayer: payer, recipient: toAddress(to), amount: amt })
   const part = await partiallySignTransaction([owner.keyPair], tx), b64 = getBase64EncodedWireTransaction(part)
@@ -159,6 +164,8 @@ function explain(e) {
   if (/RATE_LIMITED|429|max usage|API_HTTP|CLIENT_INDEXER|WALLET_SYNC/i.test(t)) return 'Privacy Rings (Helius) is refusing requests: the Helius API key is over its limit. Your SOL is safe in the vault. Nothing was sent. It works again once dzz has a Helius key with credits.'
   if (/NO_HELIUS_KEY|503/.test(t)) return 'Private launches need a Helius API key on dzz first.'
   if (/reject|denied|cancel/i.test(t)) return 'Cancelled in the wallet. Nothing was sent.'
+  if (/PR_SETTLING/.test(t)) return t.replace(/^[\s|]*PR_SETTLING: /, '').slice(0, 260)
+  if (/WALLET_INSUFFICIENT_BALANCE/.test(t)) return 'Privacy Rings can pay out less than asked right now (part of your balance is still settling). Your SOL is safe: press the button again in a minute.'
   if (/insufficient|InsufficientFunds/i.test(t)) return 'Not enough SOL in the connected wallet for that amount plus fees.'
   if (/No Solana wallet/i.test(t)) return 'No wallet found. Open dzz in a browser with Phantom, Solflare or Backpack.'
   if (/vault has not seen|not confirmed|relayer/i.test(t)) return t.replace(/^[\s|]+/, '').slice(0, 220)
