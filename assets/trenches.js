@@ -678,7 +678,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
     }
     list()
     p.onchange = (e) => { const s = e.target.dataset.show, o = e.target.dataset.o; if (s) S.show[s] = e.target.checked; if (o) { S[o] = e.target.checked; if (o === 'sound' && S.sound) blip(true) } save(); paintTop(); if (o === 'showHidden') { kick(true, true); trendPaint() } }
-    p.onclick = (e) => {
+    p.onclick = async (e) => {
       const u = e.target.closest('[data-unhide]'); if (u) { const [kind, ...v] = u.dataset.unhide.split(':'); unhide(kind, v.join(':')); list(); return }
       if (e.target.closest('[data-addkw]')) { const v = p.querySelector('[data-hkw]').value.trim().toLowerCase(); if (v) { hideKw(v); p.querySelector('[data-hkw]').value = ''; list() } return }
       const io = p.querySelector('[data-hio]')
@@ -689,7 +689,7 @@ svg.trx-i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentCo
         catch { for (const a of io.value.split(/[\s,]+/)) if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) && !H.ca.has(a)) { H.ca.add(a); n++ } }
         hsave(); io.value = ''; io.hidden = true; list(); paintTop(); kick(true, true); trendPaint(); window.dzzToast?.(`${n} added to the hidden list`); return
       }
-      if (e.target.closest('[data-hclr]')) { if (!confirm('Unhide every coin, dev and word?')) return; H.ca.clear(); H.dev.clear(); H.kw.length = 0; hsave(); list(); paintTop(); kick(true, true); trendPaint() }
+      if (e.target.closest('[data-hclr]')) { if (!(await (window.dzzAsk ? window.dzzAsk('Unhide everything?', 'Every hidden coin, dev and word shows in Trenches again.', 'Unhide all') : Promise.resolve(confirm('Unhide every coin, dev and word?'))))) return; H.ca.clear(); H.dev.clear(); H.kw.length = 0; hsave(); list(); paintTop(); kick(true, true); trendPaint() }
     }
   }
   function hideCoin(m) { H.ca.add(m); hsave(); afterHide() }
