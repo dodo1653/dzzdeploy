@@ -1949,7 +1949,7 @@ const b58 = (bytes) => { const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijk
 const PK = 'dzz-private'
 const privGet = () => { try { return JSON.parse(localStorage.getItem(PK) || 'null') } catch { return null } }
 const privSet = (v) => { try { const cur = privGet(); if (v && cur?.owner && !v.owner) v.owner = cur.owner; localStorage.setItem(PK, JSON.stringify(v)) } catch {} }
-const dark = async () => darkLib || (await import('/assets/dark.js?v=src2'), (darkLib = window.DzzDark))
+const dark = async () => darkLib || (await import('/assets/dark.js?v=src3'), (darkLib = window.DzzDark))
 const pnote = (t, e) => { $('privNote').textContent = t; $('privNote').style.color = e ? '#ff6b5a' : '' }
 let privTimer = 0
 async function privReady() {
@@ -1993,7 +1993,7 @@ async function privCost() {
     const D = await dark(), p = privGet(); if (!p?.wallets?.[0]) return
     const q = await D.quote(p.vault, [{ to: p.wallets[0].publicKey, sol: amt }], p); if (seq !== privQSeq) return
     const f = (v) => (+v).toFixed(v >= 1 ? 4 : 6).replace(/0+$/, '').replace(/\.$/, '')
-    pnote(q.held > q.fees ? `${f(q.held - q.fees)} SOL already in Privacy Rings goes to the launch wallet first (${f(q.fees)} network fees); nothing new leaves your wallet for that part.`
+    pnote(q.send <= 0 ? `Nothing leaves your wallet: ${f(amt)} SOL is paid to the launch wallet from what you already have in Privacy Rings (${f(q.fees)} network fees).`
       : `${f(q.sendTotal)} SOL leaves your wallet: ${f(amt)} to the launch wallet · ${f(q.fees)} network fees for the private payouts${q.reserve > 0 ? ` · ${f(q.reserve)} kept on your vault (once, stays yours)` : ''} · ${f(q.networkFee)} deposit fee.`)
   } catch {}
 }
@@ -2002,7 +2002,7 @@ async function privRefresh() {
   const p = privGet(); if (!p) return; privListDraw()
   if (p.vault && darkLib) {
     try { const a = await darkLib.vaultAddress(p.vault), onAddr = Number(await darkLib.solBalance(a)) / 1e9
-      if (Date.now() - (window.__privAt || 0) > 60000) { window.__privAt = Date.now(); try { const n = (await darkLib.privateBalance(p.vault)) + (await darkLib.ownerBalance?.(p) || 0); window.__privN = n; window.__priv = n.toFixed(4) + ' SOL' } catch { window.__priv = 'unreadable right now (Helius over its limit)' } } const priv = window.__priv || 'checking…'; if (!$('privFund').disabled) $('privFund').textContent = window.__privN >= 0.002 ? 'Send ' + window.__privN.toFixed(4) + ' SOL to launch wallet' : 'Fund privately'
+      if (Date.now() - (window.__privAt || 0) > 60000) { window.__privAt = Date.now(); try { const n = (await darkLib.privateBalance(p.vault)) + (await darkLib.ownerBalance?.(p) || 0); window.__privN = n; window.__priv = n.toFixed(4) + ' SOL' } catch { window.__priv = 'unreadable right now (Helius over its limit)' } } const priv = window.__priv || 'checking…'; if (!$('privFund').disabled) $('privFund').textContent = 'Fund privately'
       $('privVaultLine').innerHTML = 'Vault <code>' + a.slice(0, 4) + '…' + a.slice(-4) + '</code> holds ' + onAddr.toFixed(4) + ' SOL · in Privacy Rings: <b>' + priv + '</b>' } catch {}
   } else if (p.vault) { dark().then(() => privRefresh()).catch(() => {}); return }
   try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [p.wallets[0].publicKey] }) })).json(); $('privBal').textContent = (r.result.value / 1e9).toFixed(3) } catch {}
@@ -2079,7 +2079,7 @@ window.DzzWalletsPage = (() => {
       if (!sol) await connect(); const W = await walL(), rpc = st?.settings?.rpc
       if (x.kind === 'key') { const r = await W.sweepSol({ secret: x.secret, to: sol, rpc }); msg(`Sent ${r.sol.toFixed(4)} SOL to your Phantom.`) }
       else if (x.kind === 'vault') { const D = await dark(); const r = await W.sweepSol({ secret: await D.vaultSecret(privGet().vault), to: sol, rpc }); msg(`Sent ${r.sol.toFixed(4)} SOL to your Phantom.`) }
-      else { const D = await dark(), p = privGet(); msg('Paying out of Privacy Rings: building the proof, 10-30 s…'); await D.fund(p.vault, sol, String(x.sol), () => {}, p, () => privSet(p)); msg('Paid ' + x.sol.toFixed(4) + ' SOL out of Privacy Rings to your Phantom.') }
+      else { const D = await dark(), p = privGet(); msg('Paying out of Privacy Rings: building the proof, 10-30 s…'); await D.fundMany(p.vault, [{ to: sol, sol: null }], () => {}, p, () => privSet(p)); msg('Paid what Privacy Rings held out to your Phantom.') }
       found.splice(+b.dataset.i, 1); paintFound(); draw()
     } catch (err) { b.disabled = false; let m = String(err.message || err); msg((darkLib && x.kind === 'rings' ? darkLib.explain(err) : m).slice(0, 220), true) }
   }

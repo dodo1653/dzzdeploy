@@ -26,6 +26,8 @@ async function vault(seed, slot) {
   const b = getPrivateTokenBalances(w).find((x) => x.mint === SOL_MINT)
   return { c, kp, keys, w, lamports: b ? b.amount : 0n }
 }
+const spendableOf = (v) => v.w.utxos().filter((e) => !e.spent && e.utxo.asset === SOL_MINT && e.utxo.amount > 0n && e.utxo.ringProgramId === undefined && e.ringDataHash === undefined && e.dataHash === undefined && e.utxo.data.isEmpty()).reduce((a, e) => a + e.utxo.amount, 0n)
+const RENT_MIN = 890_880n   // Solana's minimum for a plain account: a payout must never leave a new wallet below it
 async function solBalance(addr) { const c = await R._client(); return BigInt((await c.solanaRpc.getBalance(toAddress(addr)).send()).value) }
 async function vaultAddress(seed) { return (await vaultSigner(seed)).address }
 
@@ -76,6 +78,8 @@ async function payout(ownerSeed, to, slot, amount) {
   if (spendable <= 0n) throw new Error('PR_SETTLING: Privacy Rings holds ' + (Number(v.lamports) / 1e9).toFixed(4) + ' SOL for you but none of it is spendable yet (it is still settling). Your SOL is safe: press the button again in a minute.')
   const want = amount != null && amount > 0n ? amount : v.lamports
   const amt = want < spendable ? want : spendable
+  const have = await solBalance(String(to)).catch(() => 0n)
+  if (have + amt < RENT_MIN) throw new Error('PR_SETTLING: only ' + (Number(amt) / 1e9).toFixed(6) + ' SOL is spendable in Privacy Rings right now, under the 0.00089 SOL a new wallet must hold. Nothing was sent. Press the button again in a minute, or add SOL.')
   const owner = await vaultSigner(ownerSeed), payer = toAddress(await relayer())
   const tx = await buildWithdrawalTransaction({ client: v.c, wallet: v.w, keys: v.keys, feePayer: payer, recipient: toAddress(to), amount: amt })
   const part = await partiallySignTransaction([owner.keyPair], tx), b64 = getBase64EncodedWireTransaction(part)
@@ -99,7 +103,7 @@ async function payout(ownerSeed, to, slot, amount) {
 // then it never asks the wallet again, it only waits for the vault to show it and pays it out. Any failure to READ the vault stops
 // everything (it is never taken as an empty vault).
 async function fund(seed, to, sol, step = () => {}, state = {}, save = () => {}) {
-  const r = await fundMany(seed, [{ to, sol: null }], step, state, save, sol)
+  const r = await fundMany(seed, [{ to, sol: sol != null && +sol > 0 ? +sol : null }], step, state, save)
   return { payout: r[0]?.sig }
 }
 // pay one or several wallets privately: one deposit from the connected wallet (one approval) covering every amount, then one
@@ -113,8 +117,8 @@ const relayFee = (n) => FEE_PER_PAYOUT * BigInt(n + 1)    // n payouts + the ref
 async function relayerBalance() { try { return await solBalance(await relayer()) } catch { return 0n } }
 // what a private funding costs before anything is sent: from = the connected wallet (null) or a dzz wallet's key
 async function quote(seed, targets, state = {}) {
-  const owner = state.owner || storedOwner(), legacy = seed ? (await vault(seed)).lamports > 2_000_000n : false
-  const held = legacy ? (await vault(seed)).lamports : owner ? (await vault(owner)).lamports : 0n
+  const owner = state.owner || storedOwner(), legacy = seed ? spendableOf(await vault(seed)) > 2_000_000n : false
+  const held = legacy ? spendableOf(await vault(seed)) : owner ? spendableOf(await vault(owner)) : 0n
   const toWallets = targets.reduce((a, t) => a + (t.sol == null ? 0n : LAMP(t.sol)), 0n), fee = relayFee(targets.length), want = toWallets + fee
   const deficit = want > held ? want - held : 0n
   const onAddr = seed ? await solBalance(await vaultAddress(seed)) : 0n, reserveTop = deficit > 0n && onAddr < RESERVE ? RESERVE - onAddr : 0n
@@ -128,9 +132,9 @@ async function fundMany(seed, targets, step = () => {}, state = {}, save = () =>
   try { localStorage.setItem(OWNER_KEY, state.owner) } catch {}
   const owner = state.owner, out = [], fee = relayFee(targets.length), relayerAddr = await relayer()
   // SOL an older version deposited under the vault's own key is paid out first (through the relayer as well)
-  const legacy = (await vault(seed)).lamports > 2_000_000n   // dust under an old vault key never replaces a deposit
+  const legacy = spendableOf(await vault(seed)) > 2_000_000n   // dust under an old vault key never replaces a deposit
   const idSeed = legacy ? seed : owner
-  let held = (await vault(idSeed)).lamports
+  let held = spendableOf(await vault(idSeed))
   const want = targets.reduce((a, t) => a + (t.sol == null ? 0n : LAMP(t.sol)), 0n) + fee
   if (!legacy && (held <= 0n || held < want)) {
     const onAddr = await solBalance(await vaultAddress(seed))
@@ -142,7 +146,7 @@ async function fundMany(seed, targets, step = () => {}, state = {}, save = () =>
     }
     step('proving'); state.pending = true; save()
     const d = await depositFromVault(seed, owner); if (d?.slot) { state.slot = String(d.slot); save() }
-    held = (await vault(owner, d?.slot)).lamports
+    held = spendableOf(await vault(owner, d?.slot))
   } else step('proving')
   let slot = state.slot ? BigInt(state.slot) : undefined
   // 1) the relayer's refill (its fees for this round), so it is never the reason a funding stops
