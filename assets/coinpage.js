@@ -209,7 +209,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     mountChart()
   }
   function close() {
-    for (const t of timers) clearInterval(t); timers = []; clearInterval(clockT)
+    for (const t of timers) { if (t?.stop) { try { t.stop() } catch {} } else clearInterval(t) } timers = []; clearInterval(clockT)
     try { feedObj?.stop() } catch {} try { chartApi?.destroy() } catch {} feedObj = chartApi = null
     closeMenu(); S = null; document.documentElement.classList.remove('cx-on')
   }
@@ -396,10 +396,36 @@ html.cx-on .main { padding-bottom: 0 !important; }
       const el = document.createElement('div'); box.replaceChildren(el)
       chartApi = DzzChart.create(el, {}); window.__cxChart = chartApi   // tests read the drawn bubbles from it
       feedObj = DzzChart.feed({ chain: 'solana', token: s.mint, jup: s.a || undefined, poll: true, usd: solUsd, refresh: () => 2000 })
-      feedObj.start()
+      feedObj.start(); fastFeed(s, feedObj)
       look(); footer(el)
       attach(); marks()
     }).catch(() => { if (S === s) box.innerHTML = '<div class="cx-empty">The chart did not load. Check the connection, then open the coin again.</div>' })
+  }
+  // the chart's live edge from the chain (assets/fasttrades.js, 2026-12-23: "1s candles register so slow, they should be as quick as
+  // axiom"): each trade's signature arrives over the page's one WebSocket about a second after the chain; the transaction is read and
+  // parsed with the Live screen's parsers and drawn at once. Jupiter's own copy of the same trade (same signature) is dropped.
+  function fastFeed(s, f) {
+    const L = window.DzzLive; if (!L?._parseTx) return
+    const load = () => window.DzzFast ? Promise.resolve(window.DzzFast) : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/fasttrades.js?v=1'; sc.onload = () => ok(window.DzzFast); sc.onerror = no; document.head.append(sc) })
+    ;(async () => {
+      const F = await load(); if (S !== s || feedObj !== f || !F) return
+      let coin = null, supT = 1e9
+      const v = await window.DzzTrade?.venueOf?.(s.mint).catch(() => null)
+      if (/^meteora/.test(v?.venue || '')) {
+        const c = await window.DzzTrade.curveState(s.mint).catch(() => null); if (!c || c.sol === false) return   // the coin page trades SOL pairs
+        coin = { pool: c.migrated ? '' : c.pool, qmint: c.quoteMint, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, qsol: true }; supT = c.supply / 10 ** c.baseDecimals
+      }
+      const seen = new Set()
+      const stop = F.watch(s.mint, async (sig) => {
+        if (S !== s || feedObj !== f || seen.has(sig)) return; seen.add(sig)
+        const tx = await F.tx(sig); if (!tx || S !== s || feedObj !== f) return
+        const meta = { signature: sig, slot: tx.slot, blockTime: tx.blockTime, err: null }
+        const list = coin ? L._parseMetTx(tx, meta, s.mint, { coin }) : L._parseTx(tx, meta, s.mint)
+        const ticks = list.filter((t) => t.mc > 0).map((t) => ({ id: t.id, t: t.t, pn: t.mc / supT, p0n: null, vn: t.sol || 0, sig, o: t.slot }))
+        if (ticks.length) f.addTicks(ticks)
+      })
+      timers.push({ stop })
+    })().catch(() => {})
   }
   // Axiom's chart (the owner's TradingView settings): white up / grey down candles, 1 px wicks of the same colour, grid both ways
   // rgba(200,201,209,.1), dashed #C8C9D1 crosshair, margins 10 % / 8 %, ~10.5 px a bar. "Candle colours" switches to green / red.

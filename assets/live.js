@@ -415,7 +415,7 @@
     S = fresh({ mint, ...o, view: false, chain: 'solana' }); if (o.createSig) S.src.createSig = o.createSig
     if (S.venue === 'met') startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, supply: o.jup?.totalSupply || o.res?.jup?.totalSupply || undefined, refresh: () => 3000 })
     else { startFeed(S, { chain: 'solana', token: mint, pair: o.res?.pair || null, jup: o.jup || o.res?.jup || null, pump: true, supply: 1e9, refresh: () => (streamUp() ? 15000 : 2000) }); streamOn(S) }
-    keysOn()
+    fastOn(S); keysOn()
     S.own = ownMap()
     // a launch's wallets: the dev and the picked first-block wallets are followed from the start
     if (S.dev?.addr) { S.launchAddrs.add(S.dev.addr); S.track.add(S.dev.addr) }
@@ -513,6 +513,24 @@
       })
     }).catch(() => {})
   }
+  // fast trades (assets/fasttrades.js, 2026-12-23: "1s candles register so slow, they should be as quick as axiom"): the coin's own
+  // WebSocket subscription hands over each new signature about a second after the chain; it is fetched and parsed with the same
+  // parsers as the poll (ids are signature:index, so a trade the poll also finds is counted once). While it is open the poll slows.
+  let fastLoad = null
+  const fastLib = () => window.DzzFast ? Promise.resolve(window.DzzFast) : (fastLoad ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/fasttrades.js?v=1'; sc.onload = () => (window.DzzFast ? ok(window.DzzFast) : no(new Error('fast trades did not load'))); sc.onerror = () => { fastLoad = null; no(new Error('fast trades did not load')) }; document.head.append(sc) }))
+  const fastUp = () => window.DzzFast?.status() === 'open'
+  function fastOn(s) {
+    fastLib().then((F) => {
+      if (S !== s || s.unfast || s.view) return
+      s.unfast = F.watch(s.mint, async (sig) => {
+        if (S !== s || (s.venue === 'met' && !s.src.coin)) return   // a Meteora coin's pool details come with the first poll
+        if (s.sigSeen?.has(sig)) return; (s.sigSeen ||= new Set()).add(sig)
+        const tx = await F.tx(sig); if (!tx || S !== s) return
+        const list = (s.venue === 'met' ? parseMetTx : parseTx)(tx, { signature: sig, slot: tx.slot, blockTime: tx.blockTime, err: null }, s.mint, s.src)
+        if (list.length) addTrades(list)
+      })
+    }).catch(() => {})
+  }
   // the Tasks keybinds (Dump, Dev sell) act on this coin when no task runner is on (tasks.js calls this; false = not handled)
   function keysOn() {
     const T = window.DzzTasks; if (!T) return
@@ -527,7 +545,7 @@
     if (P) { P.remove(); P = null }
     document.querySelector('.lx-main')?.classList.remove('lv-solo', 'lv-live'); entries()
   }
-  const stopLoop = () => { clearInterval(loopT); loopT = 0; try { S?.unstream?.() } catch {} if (S) S.unstream = null; if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
+  const stopLoop = () => { clearInterval(loopT); loopT = 0; try { S?.unstream?.() } catch {} try { S?.unfast?.() } catch {} if (S) { S.unstream = null; S.unfast = null } if (S?.ch) { try { S.ch.api?.destroy() } catch {} try { S.ch.feed?.stop() } catch {} S.ch.api = null } }
 
   // the coin's name, ticker and picture when it was opened from an address: the site's /api/caimg, else DAS getAsset
   async function meta() {
@@ -997,7 +1015,7 @@
     if (now >= s.due.fees && !s.view) { s.due.fees = now + 20000; loadFees(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
     if (now >= (s.due.ownH || 0) && !s.ownBusy) { s.due.ownH = now + 20000 * slow; ownHistory(s) }
-    if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : 2000 * slow); feed(s) }
+    if (now >= s.due.feed && !s.inflight.feed) { s.due.feed = now + (streamUp() && s.polls ? 15000 : fastUp() && s.polls ? 6000 : 2000 * slow); feed(s) }
     if (now >= s.due.curve && !s.inflight.curve) { s.due.curve = now + 6000 * slow; curve(s) }
     if (now >= s.due.hold && !s.inflight.hold) { s.due.hold = now + 12000 * slow; holdings(s) }
     if (now >= s.due.bal && !s.inflight.bal) { s.due.bal = now + 15000 * slow; balances(s) }
