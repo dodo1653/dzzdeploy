@@ -89,7 +89,7 @@ export default async function handler(req, res) {
     if (priv) {
       // the launch wallet signs for the account, or (a launch made on another device) the money trail leads back to the account
       if (!proofOk(keys[0], me.id, mint, b.proof) && !(b.trail && (await trailOk(keys[0], me.wallets, b.trail)))) return res.status(403).json({ error: b.trail ? 'the money trail does not lead back to a wallet on this account' : 'the launch wallet did not sign for this account' })
-      const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 10), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra, profile: me.id, boardKey: me.boardKey }
+      const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 16), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra, profile: me.id, boardKey: me.boardKey }
       const plist = [coin, ...((await getJson(PRIV_LIST))?.coins || []).filter((c) => c.mint !== mint)].slice(0, 2000)
       await put(PRIV_LIST, JSON.stringify({ coins: plist }))
       const { profile, boardKey, ...out } = coin; return res.status(200).json({ ok: true, coin: { ...out, private: true } })
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
     // the launching wallet has to be on a dzz profile (signed in with Discord, X or that wallet): no anonymous launches
     const dev = keys[0], own = await fetch(STORE + '/admin/board', { method: 'POST', headers: { authorization: 'Bearer ' + (process.env.STORE_KEY || ''), 'content-type': 'application/json' }, body: JSON.stringify({ wallets: [dev] }), signal: AbortSignal.timeout(8000) }).then((r) => r.json()).catch(() => null)
     if (own && !own.owners?.[dev] && !(await linked(dev))) return res.status(403).json({ error: 'sign in to dzz and link this wallet before launching: launches from wallets on no profile are not listed' })
-    const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 10), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra }
+    const coin = { mint, name: meta.name.slice(0, 32), symbol: meta.symbol.slice(0, 16), image, uri: meta.uri, sig, at: (tx.blockTime || Math.floor(Date.now() / 1000)) * 1000, dev: keys[0], ...extra }
     list = [coin, ...(await readList()).filter((c) => c.mint !== mint)].slice(0, 500)
     await put('launched.json', JSON.stringify({ coins: list }))
     return res.status(200).json({ ok: true, coin })

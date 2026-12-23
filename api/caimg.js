@@ -71,7 +71,7 @@ async function metaOf(ca) {
       out.twitter ||= (p.info?.socials || []).find((x) => x.type === 'twitter')?.url || ''; out.telegram ||= (p.info?.socials || []).find((x) => x.type === 'telegram')?.url || ''; out.website ||= p.info?.websites?.[0]?.url || '' }
   }
   for (const k of ['twitter', 'website', 'telegram']) if (out[k] && !/^https?:\/\//.test(out[k])) out[k] = /^@?\w{1,15}$/.test(out[k]) && k === 'twitter' ? 'https://x.com/' + out[k].replace('@', '') : ''
-  out.name = String(out.name).slice(0, 32); out.symbol = String(out.symbol).slice(0, 13); out.description = String(out.description).slice(0, 1000)
+  out.name = String(out.name).slice(0, 32); out.symbol = String(out.symbol).slice(0, 16); out.description = String(out.description).slice(0, 1000)
   return out.name || out.symbol ? out : null
 }
 

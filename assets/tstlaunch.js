@@ -3,9 +3,11 @@
 // wallet shows a TST test before the real coin. Name and ticker TST, no picture, no dev buy, a plain random address; the
 // details are a fixed blank file (https://dzzx.pages.dev/tst.json), so nothing is uploaded. It does not count as the
 // wallet's launch: the private launch wallet stays unused for the real coin, and nothing goes to the leaderboard.
-// Costs only pump.fun's create rent + the network fee (about 0.02 SOL).
+// Costs only pump.fun's create rent + the network fee: 0.0029 SOL measured on 2026-12-24 (its own transaction, simulated), and Solana
+// wants 0.0003 left in the wallet. NEED is the floor; the launcher checks the transaction itself before anything is sent.
 ;(() => {
   const $ = (id) => document.getElementById(id)
+  const NEED = 0.0033
   const URI = 'https://dzzx.pages.dev/tst.json', LK = 'dzz-tst-last'
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const short = (a) => (a ? a.slice(0, 4) + '…' + a.slice(-4) : '')
@@ -38,7 +40,10 @@
     if (!w) return window.dzzToast?.('Pick the launch wallet first (Launch from), or connect Phantom', true)
     // instant: one click, no confirm; the wallet's SOL was checked when the button was drawn, and "sent" shows the moment the
     // transaction leaves (confirmation keeps running behind it)
-    if (bal[w.address] != null && bal[w.address] < 0.025) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${bal[w.address].toFixed(4)} SOL: TST needs about 0.02 SOL on top of your launch`, true)
+    if (bal[w.address] != null && bal[w.address] < NEED) {   // looks short: read it again before saying so (it may have just been funded)
+      const v = await balanceOf(w.address); if (v != null) bal[w.address] = v
+      if (v != null && v < NEED) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${v.toFixed(4)} SOL. TST needs ${NEED} SOL`, true)
+    }
     busy = true; paint('Sending TST…')
     try {
       const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0, priority: 0,
@@ -46,6 +51,7 @@
       write({ mint: r.mint, wallet: w.address, kind: w.kind, at: Date.now(), sig: r.signature })
     } catch (e) {
       let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'
+      else if (/AccountNotFound|InsufficientFunds|insufficient (funds|lamports)|"Custom":1}/i.test(m)) m = `not enough SOL in ${short(w.address)}: it needs ${NEED} SOL. Nothing was sent`
       window.dzzToast?.('TST: ' + m.slice(0, 180), true)
     } finally { busy = false; paint() }
   }
@@ -57,7 +63,7 @@
     const last = read(), w = launchWallet(), same = last.mint && w && last.wallet === w.address
     if (w && !(w.address in bal)) { bal[w.address] = null; balanceOf(w.address).then((v) => { bal[w.address] = v }) }
     box.innerHTML = `<button type="button" class="btn sm ghost tst-go" id="tstGo"${busy ? ' disabled' : ''}>${busy ? esc(status || 'Deploying TST…') : 'Deploy TST first'}</button>
-      <span class="tst-n">${same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · <a href="https://pump.fun/coin/${esc(last.mint)}" target="_blank" rel="noopener">view</a>` : w ? `a bare test coin from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))}` : 'a bare test coin from your launch wallet'}</span>`
+      <span class="tst-n">${same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · <a href="https://pump.fun/coin/${esc(last.mint)}" target="_blank" rel="noopener">view</a>` : w ? `a bare test coin from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))} · about 0.003 SOL` : 'a bare test coin from your launch wallet'}</span>`
     $('tstGo').onclick = deploy
   }
   function mount() {

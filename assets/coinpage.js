@@ -44,6 +44,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
 .cx *, .cx *::before, .cx *::after { transition: none !important; animation: none !important; }
 .cx [hidden] { display: none !important; }
 .cx button { font-family: var(--ui); }
+.cx svg.trx-i { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cx-sol { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 2px; }
 .cx-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 0; border-radius: 2px; background: none; color: var(--t3); cursor: pointer; padding: 0; flex: none; } .cx-ib:hover { color: var(--tx); background: #222226; }
 .cx-ib svg.trx-i { width: 15px; height: 15px; }
@@ -176,11 +177,13 @@ html.cx-on .main { padding-bottom: 0 !important; }
   const cur = () => { const s = sets(); return s.sets[s.p] || DEF_SETS[0] }
   const chartPref = () => ({ tf: '1S', unit: 'mc', cur: 'usd', marks: true, vol: false, grid: true, mono: true, ...lsGet(CKEY, {}) })
 
+  let cssOn = false
+  function css() { if (cssOn) return; cssOn = true; const st = document.createElement('style'); st.textContent = CSS; document.head.append(st) }
   function build() {
     if (built) return true
     const view = document.querySelector('.view[data-view="coin"]'); if (!view) return false
     built = true
-    const st = document.createElement('style'); st.textContent = CSS; document.head.append(st)
+    css()
     TR()?.sprite?.()
     return true
   }
@@ -429,16 +432,18 @@ html.cx-on .main { padding-bottom: 0 !important; }
   }
   // Axiom's chart (the owner's TradingView settings): white up / grey down candles, 1 px wicks of the same colour, grid both ways
   // rgba(200,201,209,.1), dashed #C8C9D1 crosshair, margins 10 % / 8 %, ~10.5 px a bar. "Candle colours" switches to green / red.
-  function look() {
-    const L = window.LightweightCharts, c = chartApi, p = chartPref(); if (!c?.chart || !L) return
+  function chartLook(c, p) {   // shared with Simulate (assets/simulate.js)
+    const L = window.LightweightCharts; if (!c?.chart || !L) return
     const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = p.grid ? 'rgba(200,201,209,0.1)' : 'rgba(0,0,0,0)'
     c.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
       crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 10.5, rightOffset: 6 } })
     const up = p.mono ? '#ffffff' : '#2fe3ac', dn = p.mono ? '#5a5a5f' : '#ec397a'
     c.candles.applyOptions({ upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceLineColor: '#c8c9d1' })
     try { c.volume.applyOptions({ visible: !!p.vol }) } catch {}
-    P.classList.toggle('mono-off', !p.mono)
   }
+  function look() { const p = chartPref(); chartLook(chartApi, p); P.classList.toggle('mono-off', !p.mono) }
+  // the first view: ~10.5 px a bar, the newest 6 bars from the right edge
+  function chartSpan(c, w) { const n = (() => { try { return c.candles.data().length } catch { return 0 } })(); if (!n) return false; const want = Math.max(30, Math.floor((w - 70) / 10.5)); try { c.chart.timeScale().setVisibleLogicalRange({ from: n - 1 + 6 - want, to: n - 1 + 6 }) } catch {} return true }
   // the chart's footer like Axiom's: ranges 3m 1m 5d 1d on the left, the clock and % log auto on the right
   function footer(el) {
     const foot = el.querySelector('.dzc-foot'); if (!foot) return
@@ -468,10 +473,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
     const c = chartApi, s = S; let tries = 0
     const go = () => {
       if (chartApi !== c || S !== s) return
-      const n = (() => { try { return c.candles.data().length } catch { return 0 } })()
-      if (!n) { if (++tries < 15) setTimeout(go, 350); return }
-      const w = P.querySelector('#cxCbox')?.clientWidth || 600, want = Math.max(30, Math.floor((w - 70) / 10.5))
-      try { c.chart.timeScale().setVisibleLogicalRange({ from: n - 1 + 6 - want, to: n - 1 + 6 }) } catch {}
+      if (!chartSpan(c, P.querySelector('#cxCbox')?.clientWidth || 600) && ++tries < 15) setTimeout(go, 350)
     }
     setTimeout(go, 250)
   }
@@ -728,6 +730,7 @@ html.cx-on .main { padding-bottom: 0 !important; }
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', route) : route()
 
   window.DzzCoin = {
+    css, look: chartLook, span: chartSpan, chartPref,
     open: (m) => { location.hash = '#coin/' + m },
     current: () => S?.mint || null,
     prefetch: () => {},

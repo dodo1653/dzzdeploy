@@ -98,13 +98,13 @@
   async function cloneFrom(ca, say = () => {}, hint = {}) {
     ca = String(ca || '').trim(); if (!isMint(ca)) throw new Error('That is not a coin address.')
     const P = prefetch(ca, hint)
-    if (hint.name) set('name', hint.name); if (hint.sym) set('sym', String(hint.sym).replace(/[^A-Za-z0-9=]/g, '').slice(0, 10))
+    if (hint.name) set('name', hint.name); if (hint.sym) set('sym', String(hint.sym).replace(/[^A-Za-z0-9=]/g, '').slice(0, window.dzzSymMax?.() || 13))
     say(hint.name ? 'Copying the picture…' : 'Reading the coin…')
     // the picture and the details in parallel; the picture usually wins (it is the row's own icon)
     const picP = P.img.then(async (b) => { if (!b || typeof pick !== 'function') return false; try { await pick(new File([b], 'coin', { type: b.type })); return true } catch { return false } })
     const [jup, meta] = await Promise.all([P.jup, P.meta])
     if (!jup && !meta && !hint.name) throw new Error('No coin found at that address.')
-    const name = meta?.name || jup?.name || hint.name || '', sym = (meta?.symbol || jup?.symbol || hint.sym || '').replace(/[^A-Za-z0-9=]/g, '').slice(0, 10)
+    const name = meta?.name || jup?.name || hint.name || '', sym = (meta?.symbol || jup?.symbol || hint.sym || '').replace(/[^A-Za-z0-9=]/g, '').slice(0, window.dzzSymMax?.() || 13)
     set('name', name); set('sym', sym); set('desc', stamp(meta?.description || ''))
     set('x', meta?.twitter || jup?.twitter || ''); set('web', meta?.website || jup?.website || ''); set('tg', meta?.telegram || jup?.telegram || '')
     let pic = await picP

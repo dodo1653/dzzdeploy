@@ -16,9 +16,9 @@ export default async function handler(req, res) {
   if (!process.env.STORE_KEY) return res.status(503).json({ error: 'storage is not connected yet (STORE_KEY)' })
   try {
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
-    const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().replace(/^\$+/, '').slice(0, 10)
+    const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().replace(/^\$+/, '').slice(0, 16)
     if (!name || !symbol) return res.status(400).json({ error: 'name and ticker are required' })
-    if (!/^[A-Za-z0-9=]{1,10}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 10 letters, digits or =' })
+    if (!/^[A-Za-z0-9=]{1,16}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 16 letters, digits or =' })
     // the picture is optional: without one the coin launches with no image at all
     const id = crypto.randomBytes(10).toString('hex')
     let pic = null

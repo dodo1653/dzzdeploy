@@ -1,5 +1,5 @@
 // dzz Simulate (BlockX's Simulate, for every pad dzz launches on): plays the open draft's own buys on the venue's own curve, in
-// the order dzz would send them, and shows what comes out: a market cap chart (over time, or along the curve), the opening
+// the order dzz would send them, live, on the Trenches coin page's own layout and chart: candles, trades, holders, the opening
 // market cap, how much of the curve you fill, the supply bought in the launch block and held at the end, what it costs in the
 // pair's own token (and in dollars where the price is known), and every wallet's line.
 //   What it plays: the dev buy (launch block), and on pump.fun's SOL pair also the launch mode's wallets (First block: launch
@@ -22,16 +22,13 @@
   // pump.fun's fresh curve when Solana can't be read (its Global account on 2026-12-21; the first fee tier: 0.95 % + 0.30 %)
   const PUMP_FALLBACK = { vT0: 1073000000000000n, vS0: 30000000000n, rT0: 793100000000000n, supply: 1000000000000000n, feeBps: 95n, creatorBps: 30n, vQ0: 0n, white: [], creatorConfigurable: true, maxCreatorBps: 100n, mayhem: false }
   const SLOT = 0.4                    // seconds a Solana block takes
-  const WINDOWS = [[60, '1m'], [300, '5m'], [900, '15m'], [1800, '30m'], [3600, '1h']]
-  const BUCKETS = [[1, '1s'], [5, '5s'], [15, '15s'], [30, '30s'], [60, '1m']]
-  const MAX_BARS = 1200
   const ROLE = { dev: ['Dev', 'D', '#c9a7ff'], bundle: ['Bundle', 'B', '#6f9bff'], spread: ['Spread', 'S', '#f2c46d'], buyer: ['Buyer', 'T', '#4ed8be'] }
   const VNAME = { pump: 'pump.fun', meteora: 'Meteora', float: 'Float', elysium: 'Elysium', etchy: 'Etchy' }
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
   // the app page's own settings: script-level let / const of app/index.html, read by name (undefined when the page lacks one)
   /* global venue, pair, feeBps, tokenPick, solUsd, mQuote, anyQ, mRate, mFee, mSnipe, mGrad, mStartSol, mStart, mPair, fPair, ePair, eFee, xVenue, xSplit, meteora */
   const APP = { venue: () => venue, pair: () => pair, feeBps: () => feeBps, tokenPick: () => tokenPick, solUsd: () => solUsd, mQuote: () => mQuote, anyQ: () => anyQ, mRate: () => mRate, mFee: () => mFee, mSnipe: () => mSnipe,
-    mGrad: () => mGrad, mStartSol: () => mStartSol, mStart: () => mStart, mPair: () => mPair, fPair: () => fPair, ePair: () => ePair, eFee: () => eFee, xVenue: () => xVenue, xSplit: () => xSplit, meteora: () => meteora }
+    mGrad: () => mGrad, mStartSol: () => mStartSol, mStart: () => mStart, mPair: () => mPair, fPair: () => fPair, ePair: () => ePair, eFee: () => eFee, xVenue: () => xVenue, xSplit: () => xSplit, meteora: () => meteora, pic64: () => pic64 }
   const app = (name) => { try { return APP[name]() } catch { return undefined } }
 
   // ---------------------------------------------------------------- loading: the maths, the pads' public numbers, prices
@@ -335,25 +332,12 @@
 .sm-prog { flex: 1; height: 2px; border-radius: 2px; background: #1f2024; overflow: hidden; min-width: 60px; } .sm-prog i { display: block; height: 100%; background: #c8ccce; transition: width .12s linear; }
 .sm-chart .sm-seg + .sm-seg { padding-left: 10px; border-left: 1px solid #1f2024; }
 .sm-cv .dzc-leg, .sm-cv .dzc-foot, .sm-cv .dzc-note { display: none !important; }
-.zs { display: grid; gap: 0; }
-.zs-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 24px 6px; }
-.zs-mc span, .zs-figs span { display: block; font: 500 10.5px/14px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: #5d6366; }
-.zs-mc b { display: block; margin-top: 6px; font: 500 38px/1 var(--mono); letter-spacing: -.02em; color: #f0e9d6; font-variant-numeric: tabular-nums; }
-.zs-mc small { display: block; margin-top: 8px; font: 400 12px var(--mono); color: #7b8285; font-variant-numeric: tabular-nums; }
-.zs-ctl { display: flex; align-items: center; gap: 14px; }
-.zs-spd { display: flex; gap: 2px; } .zs-spd button { all: unset; cursor: pointer; padding: 4px 7px; border-radius: 6px; font: 500 11.5px var(--mono); color: #5d6366; } .zs-spd button:hover { color: #c8ccce; } .zs-spd button.on { color: #f0e9d6; background: rgba(240,233,214,.06); }
-.zs-pp { all: unset; cursor: pointer; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #f0e9d6; color: #0b0b0d; transition: transform .15s; } .zs-pp:hover { transform: scale(1.06); } .zs-pp svg { width: 14px; height: 14px; }
-.zs-cv { position: relative; height: 300px; margin: 6px 0 0; } .zs-cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.zs-tl { display: flex; align-items: center; gap: 12px; padding: 2px 24px 20px; font: 500 11px var(--mono); color: #5d6366; font-variant-numeric: tabular-nums; }
-.zs-tr { flex: 1; height: 2px; border-radius: 2px; background: rgba(240,245,245,.07); overflow: hidden; } .zs-tr i { display: block; height: 100%; background: rgba(240,233,214,.7); }
-.zs-figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 18px 24px; border-top: 1px solid #17181b; border-bottom: 1px solid #17181b; }
-.zs-figs b { display: block; margin-top: 6px; font: 500 16px var(--mono); color: #f0f5f5; font-variant-numeric: tabular-nums; } .zs-figs small { display: block; margin-top: 3px; font-size: 11px; color: #5d6366; }
-.zs-tbl table { width: 100%; border-collapse: collapse; font: 400 12.5px var(--ui); }
-.zs-tbl th { text-align: left; font: 500 10.5px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: #4a4f52; padding: 14px 24px 8px; } .zs-tbl th.r, .zs-tbl td.r { text-align: right; }
-.zs-tbl td { padding: 9px 24px; color: #c8ccce; border-top: 1px solid #141417; } .zs-tbl td.r { font-family: var(--mono); font-variant-numeric: tabular-nums; } .zs-tbl td code { margin-left: 8px; font: 400 11px var(--mono); color: #5d6366; } .zs-tbl td b { font-weight: 500; color: #f0f5f5; }
-.zs-tbl td:nth-child(4), .zs-tbl th:nth-child(4), .zs-tbl td:nth-child(7), .zs-tbl th:nth-child(7) { display: none; }
-.zs-note { padding: 14px 24px 20px; font-size: 11.5px; color: #4a4f52; }
-@media (max-width: 700px) { .zs-figs { grid-template-columns: repeat(2, 1fr); row-gap: 14px; } .zs-mc b { font-size: 30px; } }
+.zs-cx { --cxh: min(720px, calc(100vh - 150px)); --bh: 176px; --tw: 290px; border-top: 0; }
+.zs-cx .cx-me .pn { grid-template-columns: .8fr .65fr .8fr 1.35fr; }
+.zs-st { display: inline-flex; align-items: center; gap: 8px; padding: 0 4px; } .zs-st b { font: 500 12px var(--ui); color: var(--tx); font-variant-numeric: tabular-nums; } .zs-st small { padding: 0; min-width: 76px; font-variant-numeric: tabular-nums; }
+.zs-st b::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--g); vertical-align: 1px; }
+.cx-bar .zs-st button { border: 1px solid var(--ln); height: 20px; font-size: 11.5px; padding: 0 7px; }
+@media (max-width: 760px) { .zs-cx { --cxh: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: 46px auto 360px 220px auto auto; } .zs-cx > * { grid-column: 1 !important; grid-row: auto !important; border-left: 0 !important; } .zs-cx .cx-vol { padding: 6px 10px; } .zs-cx .cx-bar { overflow-x: auto; } }
 .sm-cv { height: 400px; }
 .sm-tbl { border: 0; border-radius: 0; background: transparent; max-height: 220px; }
 .sm-tbl th { background: #0b0b0d; font: 500 10.5px/14px var(--ui); letter-spacing: .07em; color: #5d6366; padding: 9px 16px; border-color: #1c1c20; }
@@ -367,11 +351,7 @@
 
   // ---------------------------------------------------------------- the panel
   const INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'
-  let back = null, S = null, seed = 1, res = null, win = 300, bk = 1, view = null, hov = -1, mode = 'time', runId = 0, dzc = null
-  // live playback (2026-12-23, owner: "i should be able to see the chart move ... as the buy tasks proceed live"): the launch plays
-  // on its own clock, trade by trade, at 1x / 4x / 16x; playT = the second shown (null = everything)
-  let playT = null, playSpeed = 4, playRaf = 0, playLast = 0, playDrawn = 0, playFresh = false
-  const playEnd = () => Math.min(win, (res?.lastT || 0) + 2)
+  let back = null, S = null, seed = 1, res = null, runId = 0
   function build() {
     if (back) return
     back = document.createElement('div'); back.className = 'sm-back'; back.id = 'smBack'; back.hidden = true
@@ -385,7 +365,6 @@
     $('smRoll').onclick = () => { seed = (Math.random() * 2 ** 31) | 0; run(false) }
     back.addEventListener('mousedown', (e) => { if (e.target === back) close() })
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && back && !back.hidden) { e.stopPropagation(); close() } }, true)
-    addEventListener('resize', () => { if (back && !back.hidden && res) draw() })
   }
   function open() {
     build(); seed = (Math.random() * 2 ** 31) | 0
@@ -424,117 +403,145 @@
     $('smRoll').disabled = !(S.mode === 'spread' && picked) && !bOk
     res = simulate(S, v, seed)
     if (res.over && !res.trades.length) return empty(`This dev buy is more than the whole curve takes: ${vn} would refuse it.`, `About ${unitfS(res.over.fits)} ${v.unit} fills the curve. Lower the dev buy.`, v.label)
-    mode = 'time'   // the time chart only (the curve view is gone)
-    if (first || win < res.lastT) { win = (WINDOWS.find(([w]) => w >= res.lastT * 1.08 + 5) || WINDOWS[WINDOWS.length - 1])[0]; bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win] }
-    playStop(); playT = res.trades.length > 1 ? 0 : null; playFresh = true
     paint()
-    if (playT != null) playStart()
   }
-  // the result, redesigned minimal (2026-12-23, owner: "the stimulate chart still looks ASS, it needs a whole rebrand and revamp that
-  // is minimal aesthetic"): one large market-cap figure that runs with the playback, one smooth line with a soft fill and a dot
-  // where each of your trades lands, a thin timeline, four quiet figures, the wallets. No candles, no boxes, no toolbar.
-  function paint() {
-    hov = -1
-    const r = res, bt = r.buyTask, nIn = r.trades.length, u = DU()
-    const cut = [...V.cut, r.over ? `A later buy of ${unitfS(r.over.amt)} ${u} would be more than the curve has left, so it is not played.` : ''].filter(Boolean)
-    const fig = (k, v, s) => `<div><span>${k}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`
-    dropChart()
-    $('smBody').innerHTML = `<div class="zs">
-      <div class="zs-top">
-        <div class="zs-mc"><span>Market cap</span><b id="zsMc">${usdFine(mcAt(playT == null ? 1e9 : playT))}</b><small id="zsMcS"></small></div>
-        <div class="zs-ctl"><div class="zs-spd" id="smPlay">${[1, 4, 16].map((x) => `<button type="button" data-s="${x}"${x === playSpeed ? ' class="on"' : ''}>${x}×</button>`).join('')}</div>
-          <button type="button" class="zs-pp" id="smPP" aria-label="Play">${playT == null ? RE_I : playRaf ? PA_I : PL_I}</button></div>
-      </div>
-      <div class="zs-cv" id="smCv"><canvas id="smCanvas"></canvas><div class="sm-tip" id="smTip" hidden></div></div>
-      <div class="zs-tl"><span id="smClk">${clk(playT == null ? playEnd() : playT)}</span><div class="zs-tr"><i id="smProg"></i></div><span>${clk(playEnd())}</span></div>
-      <div class="zs-figs">
-        ${fig('Opening', money(r.openMc), V.qUsd ? nat(r.openMc) : '')}
-        ${fig('Curve filled', pct(r.curvePct), '')}
-        ${fig('Held at end', pct(r.heldPct), `${r.wallets.length} wallet${r.wallets.length === 1 ? '' : 's'}`)}
-        ${fig(esc(u) + ' spent', unitfS(r.spent), `${V.qUsd ? dollars(r.spent * V.qUsd) + ' · ' : ''}${unitfS(r.fees)} fees`)}
-      </div>
-      <div class="zs-tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th class="r">${esc(u)} in</th><th class="r">out</th><th class="r">Tokens</th><th class="r">Supply</th><th class="r">Avg entry</th></tr></thead><tbody>${rows(r)}</tbody></table></div>
-      <p class="zs-note">${esc(V.label)} · ${nIn} trade${nIn === 1 ? '' : 's'} ${span(r.lastT)}${bt ? ` · Buy task ${bt.n} of ${bt.total} buys${bt.why ? ', stopped: ' + esc(bt.why) : ''}` : ''}${cut.length ? ' · ' + cut.map(esc).join(' ') : ''}</p>
-    </div>`
-    $('smPlay').onclick = (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; playSpeed = +b.dataset.s; $('smPlay').querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)) }
-    $('smPP').onclick = () => playToggle()
-    const cv = $('smCv'); cv.onmousemove = hoverLine; cv.onmouseleave = () => { $('smTip').hidden = true; if (hov !== -1) { hov = -1; draw() } }
-    draw(); playUi()
+  // the launch as it would look on the coin page (2026-12-24, owner: "the candles are meant to be exact as they look on the trenches
+  // tab like axiom and the buy animation shouldnt be a vid, it should be as if someones actually buying but its my buy tasks"): the
+  // Trenches coin page's own layout, styles and chart settings (DzzCoin.css / look / span, so the two can't drift apart), on the
+  // clock on the wall: each trade lands at its own moment, moves its candle, enters the trades column and the holders. No player.
+  let TT = null, run1 = null, cp = null
+  const TFS = [['1S', '1s', 1], ['5S', '5s', 5], ['15S', '15s', 15], ['1', '1m', 60], ['5', '5m', 300]]
+  const F = () => window.DzzTrenches?.fmt || {}, ic = (n) => window.DzzTrenches?.ic?.(n) || ''
+  const SOLI = () => (DU() === 'SOL' ? '<img class="solm cx-sol" src="/assets/venues/sol.svg" alt="SOL">' : '')
+  const fs = (n) => { const f = F().fS; return SOLI() + (f ? f(toS(n)) : unitfS(n)) }
+  const nameOf = (key) => { const w = res.wallets.find((x) => x.key === key); return key === 'dev' ? 'Dev' : w?.name || short(w?.addr || key) }
+  const setH = (id, v) => { const el = $(id); if (el && el._h !== v) { el._h = v; el.innerHTML = v } }
+  const mcU = (m) => (V?.qUsd ? (F().fU ? F().fU(m * V.qUsd) : money(m)) : nat(m))
+  // what the chart plots: market cap or price, in dollars or in SOL (the coin page's own switches)
+  const plot = (m) => { const v = cp.cur === 'usd' && V.qUsd ? m * V.qUsd : toS(m); return cp.unit === 'mc' ? v : v / (res.supply / 1e6) }
+  function stopLive() { if (run1) { clearInterval(run1.timer); run1 = null } }
+  function startLive() {
+    stopLive()
+    run1 = { i: 0, t0: Date.now() + 900, got: [], timer: 0, mc: res.startMc }   // a breath, then the launch block
+    run1.timer = setInterval(tick, 60); TT?.setBars([], { reset: true }); TT?.setBubbles([]); paintLive(true); tick()
   }
-  // the market cap at a second of the play (the last trade at or before it)
-  // a market cap to the dollar or the cent, for the big figure and the axis (small moves have to show)
-  const usdFine = (m) => { const v = V?.qUsd ? m * V.qUsd : null; if (v == null) return money(m); return '$' + v.toLocaleString('en-US', { minimumFractionDigits: v < 1e5 ? 2 : 0, maximumFractionDigits: v < 1e5 ? 2 : 0 }) }
-  function mcAt(t) { let m = res.startMc; for (const x of res.trades) { if (x.t > t) break; m = x.m1 } return m }
-  // the line: the start, then every trade's market cap; the scale is the whole run's, so the line grows into a fixed frame
-  let lineGeo = null
-  function drawLine(cv) {
-    const box = cv.parentElement.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(200, box.width), H = Math.max(160, box.height)
-    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H)
-    const L = 6, R = 74, T = 18, B = 14, pw = W - L - R, ph = H - T - B, end = Math.max(1, playEnd()), now = playT == null ? end : playT
-    const all = [res.startMc, ...res.trades.map((x) => x.m1)]; let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < hi * 0.002) { hi *= 1.001; lo *= 0.999 } const pad = (hi - lo) * 0.18; lo -= pad; hi += pad
-    const X = (t) => L + (Math.min(t, end) / end) * pw, Y = (m) => T + (1 - (m - lo) / (hi - lo)) * ph
-    // three quiet guides with their values
-    g.font = '500 10.5px ' + (getComputedStyle(document.body).getPropertyValue('--mono') || 'monospace'); g.textBaseline = 'middle'
-    for (let k = 0; k <= 2; k++) { const m = lo + ((hi - lo) * (k + 0.5)) / 3, y = Y(m); g.strokeStyle = 'rgba(240,245,245,.05)'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, Math.round(y) + 0.5); g.lineTo(L + pw, Math.round(y) + 0.5); g.stroke(); g.fillStyle = 'rgba(240,245,245,.32)'; g.fillText(usdFine(m).replace(/\.\d+$/, ''), L + pw + 10, y) }
-    // the path up to now: a step at each trade (the price moves when a trade lands), drawn with a soft fill under it
-    const pts = [[0, res.startMc]]; for (const x of res.trades) { if (x.t > now) break; pts.push([x.t, pts[pts.length - 1][1]], [x.t, x.m1]) }
-    pts.push([now, pts[pts.length - 1][1]])
-    const grd = g.createLinearGradient(0, T, 0, T + ph); grd.addColorStop(0, 'rgba(240,233,214,.13)'); grd.addColorStop(1, 'rgba(240,233,214,0)')
-    g.beginPath(); pts.forEach(([t, m], k) => (k ? g.lineTo(X(t), Y(m)) : g.moveTo(X(t), Y(m)))); g.lineTo(X(now), T + ph); g.lineTo(X(0), T + ph); g.closePath(); g.fillStyle = grd; g.fill()
-    g.beginPath(); pts.forEach(([t, m], k) => (k ? g.lineTo(X(t), Y(m)) : g.moveTo(X(t), Y(m)))); g.strokeStyle = 'rgba(240,233,214,.92)'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke()
-    // your trades: a small dot where each landed (the dev's in its own colour), the hovered one larger
-    const dots = []
-    res.trades.forEach((x, k) => { if (x.t > now) return; const cx = X(x.t), cy = Y(x.m1), col = x.side === 'sell' ? '#f19a8e' : ROLE[x.role]?.[2] || '#f0f5f5'; dots.push({ cx, cy, k }); g.beginPath(); g.arc(cx, cy, hov === k ? 4.5 : 2.6, 0, Math.PI * 2); g.fillStyle = col; g.fill(); if (hov === k) { g.strokeStyle = 'rgba(11,11,13,1)'; g.lineWidth = 2; g.stroke() } })
-    // the playhead: the newest point, breathing while it plays
-    if (playT != null) { const hx = X(now), hy = Y(pts[pts.length - 1][1]); g.strokeStyle = 'rgba(240,245,245,.08)'; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(hx) + 0.5, T); g.lineTo(Math.round(hx) + 0.5, T + ph); g.stroke(); g.beginPath(); g.arc(hx, hy, 3.2, 0, Math.PI * 2); g.fillStyle = '#f0e9d6'; g.fill(); g.beginPath(); g.arc(hx, hy, 7 + 2 * Math.sin(performance.now() / 260), 0, Math.PI * 2); g.fillStyle = 'rgba(240,233,214,.12)'; g.fill() }
-    lineGeo = { dots }
+  function tick() {
+    const r = run1; if (!r || !res) return
+    if (!back || back.hidden) return stopLive()
+    const el = (Date.now() - r.t0) / 1000; let hit = false
+    while (r.i < res.trades.length && res.trades[r.i].t <= el) { const x = res.trades[r.i++]; r.got.push({ x, at: r.t0 + x.t * 1000 }); r.mc = x.m1; hit = true }
+    if (hit) { bars1(); paintLive(true) } else if (Date.now() - (r.p || 0) > 250) paintLive(false)
+    if (r.i >= res.trades.length && !r.done && el > res.lastT + 0.4) { r.done = true; paintLive(true) }
   }
-  function hoverLine(e) {
-    if (!lineGeo) return
-    const r = $('smCv').getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top
-    let best = -1, bd = 14 * 14; for (const d of lineGeo.dots) { const q = (d.cx - mx) ** 2 + (d.cy - my) ** 2; if (q < bd) { bd = q; best = d.k } }
-    const tip = $('smTip')
-    if (best !== hov) { hov = best; draw() }
-    if (best < 0) { tip.hidden = true; return }
-    const x = res.trades[best], names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = DU()
-    tip.innerHTML = `<div class="h">${esc(names.get(x.key) || 'Your wallet')} ${x.side === 'sell' ? 'sold' : 'bought'}</div><div class="r"><span>${esc(u)}</span><b>${unitfS(x.amt)}</b></div><div class="r"><span>MC</span><b>${money(x.m1)}</b></div><div class="r"><span>at</span><b>${x.t === 0 ? 'launch block' : clk(x.t)}</b></div>`
-    tip.hidden = false; place(tip, r, mx, my)
+  // someone waiting on a long gap can go straight to the next buy, or have the rest land now
+  function skip() { const r = run1; if (!r || r.i >= res.trades.length) return; r.t0 -= Math.max(0, res.trades[r.i].t * 1000 - (Date.now() - r.t0) - 250); tick() }
+  function finish() {
+    const r = run1; if (!r) return
+    r.t0 = Date.now() - (res.lastT + 0.5) * 1000; r.got = res.trades.map((x) => ({ x, at: r.t0 + x.t * 1000 })); r.i = res.trades.length; r.mc = res.endMc; r.done = true
+    bars1(true); paintLive(true)
   }
-  const clk = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') }
-  const PL_I = '<svg viewBox="0 0 16 16" width="13" height="13"><path d="M4.5 3.2v9.6L12.6 8z" fill="currentColor"/></svg>', PA_I = '<svg viewBox="0 0 16 16" width="13" height="13"><path d="M4.5 3.5h2.4v9H4.5zM9.1 3.5h2.4v9H9.1z" fill="currentColor"/></svg>', RE_I = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.6-3.7"/><path d="M3 3v2.6h2.6"/></svg>'
-  function playUi() {
-    const b = $('smPP'); if (b) b.innerHTML = playT == null ? RE_I : playRaf ? PA_I : PL_I
-    const t = playT == null ? playEnd() : playT, c = $('smClk'); if (c) c.innerHTML = `${clk(t)} <em>/ ${clk(playEnd())}</em>`
-    const g = $('smProg'); if (g) g.style.width = ((t / (playEnd() || 1)) * 100).toFixed(1) + '%'
-    const mc = $('zsMc'); if (mc && res) { const m = mcAt(t), ch = res.startMc ? (m / res.startMc - 1) * 100 : 0; mc.textContent = usdFine(m); $('zsMcS').textContent = `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}% from launch` }
-  }
-  function playStop() { cancelAnimationFrame(playRaf); playRaf = 0 }
-  function playStart(from) {
-    playStop(); if (!res || mode !== 'time') return
-    if (from != null) { playT = from; playFresh = true }
-    playLast = performance.now(); playDrawn = 0
-    const step = (now) => {
-      if (!res || !back || back.hidden) return playStop()
-      playT += ((now - playLast) / 1000) * playSpeed; playLast = now
-      if (playT >= playEnd()) { playT = null; playStop(); draw(); playUi(); return }
-      if (now - playDrawn > 33) { playDrawn = now; draw(); playUi() }   // ~30 frames a second (a canvas line is cheap)
-      playRaf = requestAnimationFrame(step)
+  // candles exactly as the coin page's feed builds them: one per bucket that traded, each opening where the last one closed
+  function bars1(reset) {
+    const r = run1; if (!TT || !r) return
+    const sec = (TFS.find((x) => x[0] === cp.tf) || TFS[0])[2], out = []; let last = plot(res.startMc)
+    for (const { x, at } of r.got) {
+      const k = Math.floor(at / 1000 / sec) * sec, p = plot(x.m1), v = toS(x.amt), b = out[out.length - 1]
+      if (b && b.time === k) { b.high = Math.max(b.high, p); b.low = Math.min(b.low, p); b.close = p; b.volume += v }
+      else out.push({ time: k, open: last, high: Math.max(last, p), low: Math.min(last, p), close: p, volume: v })
+      last = p
     }
-    playRaf = requestAnimationFrame(step); playUi()
+    const n0 = TT.bars().length
+    TT.setBars(out, { reset: !!reset || !n0 }); TT.status('')
+    if ((reset || !n0) && out.length) { const w = $('zsBox')?.clientWidth || 600; window.DzzCoin.span(TT, w); requestAnimationFrame(() => TT && window.DzzCoin.span(TT, w)) }
+    marks1()
   }
-  function playToggle() { if (playT == null) return playStart(0); if (playRaf) { playStop(); playUi() } else playStart() }
+  function marks1() {
+    if (!TT || !run1) return
+    const f = F(), u = DU()
+    TT.setBubbles(run1.got.map(({ x, at }) => { const nm = nameOf(x.key), dev = x.key === 'dev'; return { time: Math.floor(at / 1000), value: plot(x.m1), kind: dev ? 'dev' : 'tracked', side: x.side, letter: nm[0],
+      tip: { title: `${dev ? 'Dev' : nm} ${x.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitfS(x.amt)} ${u}${V.qUsd ? ' · ' + (f.fU ? f.fU(x.amt * V.qUsd) : dollars(x.amt * V.qUsd)) : ''}`, 'MC ' + mcU(x.m1), new Date(at).toLocaleTimeString([], { hour12: false }), ROLE[x.role]?.[0] || ''].filter(Boolean) } } }), { visible: cp.marks })
+  }
+  // each wallet as it stands now, from the trades that have landed
+  function held() {
+    const m = new Map()
+    for (const { x } of run1.got) { let w = m.get(x.key); if (!w) m.set(x.key, (w = { key: x.key, in: 0, out: 0, tok: 0n, got: 0n, buys: 0, sells: 0, roles: new Set() })); w.roles.add(x.role); if (x.side === 'sell') { w.out += x.amt; w.tok -= x.tokens; w.sells++ } else { w.in += x.amt; w.tok += x.tokens; w.got += x.tokens; w.buys++ } }
+    return [...m.values()].sort((a, b) => (b.tok > a.tok ? 1 : b.tok < a.tok ? -1 : 0))
+  }
   const avgMc = (spent, tokIn) => (spent / (Number(tokIn) / 1e6)) * (res.supply / 1e6)   // average price paid per token, as a market cap
-  function rows(r) {
-    const order = { dev: 0, bundle: 1, spread: 2, buyer: 3 }
-    const ws = [...r.wallets].sort((a, b) => (a.key === 'dev' ? -1 : b.key === 'dev' ? 1 : Math.min(...[...a.roles].map((x) => order[x])) - Math.min(...[...b.roles].map((x) => order[x])) || b.in - a.in))
-    return ws.map((w) => {
-      const held = w.tokIn - w.tokOut, avg = w.tokIn ? money(avgMc(w.in, w.tokIn)) : '–'
-      return `<tr><td><b>${esc(w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr))}</b>${w.addr ? `<code>${esc(short(w.addr))}</code>` : ''}</td>
-        <td>${[...w.roles].map((k) => `<span class="sm-role"><i style="background:${ROLE[k][2]}"></i>${ROLE[k][0]}</span>`).join('')}</td>
-        <td class="r">${unitfS(w.in)}</td><td class="r">${w.out ? unitfS(w.out) : '<span class="neg">–</span>'}</td><td class="r">${tokf(held)}</td><td class="r">${pct((Number(held) / r.supply) * 100)}</td><td class="r">${avg}</td></tr>`
-    }).join('')
+  function status() {
+    const r = run1, left = res.trades.length - r.i, el = (Date.now() - r.t0) / 1000
+    const T = res.trades.filter((x) => x.role === 'buyer').length, n = r.got.filter((g) => g.x.role === 'buyer').length
+    if (r.done || !left) return `<b>${T ? 'Buy task finished' : 'Every buy is in'}</b><button type="button" data-z="again">Run again</button>`
+    if (!r.got.length) return '<b>Launching…</b>'
+    const nx = res.trades[r.i], s = Math.ceil(nx.t - el), who = nx.side === 'sell' ? 'dev sell' : nx.role === 'buyer' ? 'next buy' : 'next wallet'
+    return `<b>${n || nx.role === 'buyer' ? `Buy task ${n} / ${T}` : `${r.got.length} / ${res.trades.length} buys in`}</b><small>${who} ${s > 0 ? 'in ' + (s >= 60 ? clock(s) : s + 's') : 'now'}</small>${s > 3 ? '<button type="button" data-z="skip">Skip the wait</button>' : ''}<button type="button" data-z="finish">Land the rest</button>`
   }
+  function paintLive(full) {
+    const r = run1; if (!r || !$('zsCx')) return
+    const f = F(), now = Date.now(); r.p = now
+    setH('zsSt', status()); setH('zsAge', r.got.length ? (f.fAge ? f.fAge(now - r.t0) : clock((now - r.t0) / 1000)) : '0s')
+    setH('zsTL', r.got.length ? r.got.slice(-200).reverse().map(({ x, at }) => `<div class="cx-tr${x.key === 'dev' ? '' : ' mine'}"><span class="${x.side === 'sell' ? 's' : 'b'}">${fs(x.amt)}</span><span>${mcU(x.m1)}</span><span class="w">${esc(nameOf(x.key))}${x.key === 'dev' ? '<em class="dev">DEV</em>' : '<em>YOU</em>'}</span><span class="ag">${f.fAge ? f.fAge(now - at) : ''}</span></div>`).join('') : '<div class="cx-empty">No trades yet</div>')
+    if (!full) return
+    const last = r.got[r.got.length - 1]?.x, ws = held(), B = r.got.filter((g) => g.x.side !== 'sell'), Q = r.got.filter((g) => g.x.side === 'sell'), sum = (a) => a.reduce((n, g) => n + g.x.amt, 0), usdv = (n) => (V.qUsd ? (f.fU ? f.fU(n * V.qUsd) : dollars(n * V.qUsd)) : nat(n))
+    const ath = Math.max(res.startMc, ...r.got.map((g) => g.x.m1)), raised = last ? last.q1 : 0, bv = sum(B), sv = sum(Q), sup = res.supply
+    setH('zsMc', mcU(r.mc))
+    const px = V.qUsd ? (r.mc * V.qUsd) / (sup / 1e6) : null
+    const bc = res.target > 0 ? Math.min(100, (raised / res.target) * 100) : null
+    setH('zsFigs', [['ATH', mcU(ath)], ['Price', px != null ? '$' + (window.DzzChart?.fmt ? DzzChart.fmt(px) : px.toPrecision(3)) : '—'], ['Holders', ws.filter((w) => w.tok > 0n).length], ['Yours', pct((ws.reduce((n, w) => n + Number(w.tok), 0) / sup) * 100)], ['B.Curve', bc != null ? bc.toFixed(1) + '%' : '—']].map(([k, v]) => `<div class="cx-f"><span>${k}</span><b>${v}</b></div>`).join(''))
+    setH('zsVol', `<div><span>5m Vol</span><b>${usdv(bv + sv)}</b></div><div><span>Buys</span><b class="g">${B.length} / ${usdv(bv)}</b></div><div><span>Sells</span><b class="r">${Q.length} / ${usdv(sv)}</b></div><div><span>Net Vol.</span><b class="${bv >= sv ? 'g' : 'r'}">${bv >= sv ? '+' : '-'}${usdv(Math.abs(bv - sv))}</b></div>`)
+    setH('zsTN', r.got.length ? r.got.length + ' trades' : '')
+    const val = (w) => (Number(w.tok) / sup) * r.mc, hold = ws.reduce((n, w) => n + val(w), 0), pnl = sv + hold - bv
+    setH('zsPnl', `<div><span>Bought</span><b class="g">${fs(bv)}</b></div><div><span>Sold</span><b class="r">${fs(sv)}</b></div><div><span>Holding</span><b>${fs(hold)}</b></div><div><span>PnL</span><b class="${pnl >= 0 ? 'g' : 'r'}">${pnl >= 0 ? '+' : '-'}${f.fS ? f.fS(Math.abs(toS(pnl))) : unitfS(Math.abs(pnl))}${bv > 0 ? ` (${pnl >= 0 ? '+' : '-'}${Math.round(Math.abs(pnl / bv) * 100)}%)` : ''}</b></div>`)
+    setH('zsHC', ws.length || '')
+    setH('zsTB', ws.length ? `<table class="cx-tbl"><thead><tr><th>#</th><th>Wallet</th><th>Bought</th><th>Sold</th><th>Remaining</th><th>% supply</th><th>Avg entry</th></tr></thead><tbody>${ws.map((w, i) => { const p = (Number(w.tok) / sup) * 100; return `<tr><td class="n">${i + 1}</td><td class="w">${esc(nameOf(w.key))}${w.key === 'dev' ? '<em class="dev">DEV</em>' : [...w.roles].map((k) => `<em>${ROLE[k][0]}</em>`).join('')}</td><td class="g">${fs(w.in)}<span class="sub">${w.buys} buy${w.buys === 1 ? '' : 's'}</span></td><td class="${w.out ? 'r' : 'm'}">${w.out ? fs(w.out) : '—'}</td><td>${tokf(w.tok)}<span class="sub">${usdv(val(w))}</span></td><td>${pct(p)}<span class="bar"><i style="width:${Math.min(100, p * 5).toFixed(0)}%"></i></span></td><td>${w.got ? mcU(avgMc(w.in, w.got)) : '—'}</td></tr>` }).join('')}</tbody></table>` : '<div class="cx-empty">Waiting for the launch block</div>')
+  }
+  function tools1() {
+    const b = $('zsTools'); if (!b) return
+    b.querySelector('select').value = cp.tf
+    b.querySelectorAll('[data-cur]').forEach((x) => x.classList.toggle('acc', x.dataset.cur === cp.cur)); b.querySelectorAll('[data-unit]').forEach((x) => x.classList.toggle('acc', x.dataset.unit === cp.unit))
+    const m = b.querySelector('[data-z="marks"]'); m.classList.toggle('acc', !cp.marks); m.innerHTML = ic(cp.marks ? 'eye' : 'eyeoff') + 'Hide All'
+    $('zsCx').classList.toggle('mono-off', !cp.mono)
+    if (!TT) return
+    const D = window.DzzChart.fmt, tf = (TFS.find((x) => x[0] === cp.tf) || TFS[0])[1], usd = cp.cur === 'usd' && V.qUsd
+    TT.setFormat(D, (v) => (usd ? '$' : '') + D(v)); TT.setTitle(`${S.name || S.sym || 'Untitled coin'}/${usd ? 'USD' : DU()} on ${VNAME[S.venue] || S.venue} · ${tf} · dzz`, '')
+    window.DzzCoin.look(TT, cp)
+  }
+  function paint() {
+    const r = res, cut = [...V.cut, r.over ? `A later buy of ${unitfS(r.over.amt)} ${DU()} would be more than the curve has left, so it is not played.` : ''].filter(Boolean), sym = S.sym || 'COIN'
+    dropChart(); window.DzzCoin.css(); window.DzzTrenches?.sprite?.()
+    cp = { ...window.DzzCoin.chartPref() }; if (!TFS.some((x) => x[0] === cp.tf)) cp.tf = '1S'; if (!V.qUsd) cp.cur = 'native'
+    const im = app('pic64') || ''
+    $('smBody').innerHTML = `<div class="cx zs-cx" id="zsCx">
+      <header class="cx-hd"><div class="cx-id" style="padding-left:6px"><div class="cx-pic"><div class="cx-av">${im ? `<img src="${esc(im)}" alt="">` : esc(sym.slice(0, 2).toUpperCase())}</div></div><div class="cx-nm"><div class="l1"><b>${esc(sym)}</b><span>${esc(S.name || 'Untitled coin')}</span></div><div class="l2"><span class="ag" id="zsAge">0s</span></div></div></div>
+        <div class="cx-mc" id="zsMc"></div><div id="zsFigs" style="display:flex;align-items:center;gap:22px;min-width:0;overflow:hidden"></div></header>
+      <div class="cx-vol" id="zsVol"></div>
+      <section class="cx-chart"><div class="cx-bar" id="zsTools"><select title="Timeframe">${TFS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><span class="sep"></span>
+          <button type="button" data-z="mono" title="Candle colours: Axiom mono or green / red">${ic('top')}</button><span class="sep"></span><button type="button" data-z="marks" title="Hide or show the trade marks"></button><span class="sep"></span>
+          ${V.qUsd ? `<button type="button" data-cur="usd">USD</button><span class="dim">/</span>` : ''}<button type="button" data-cur="native">${esc(DU())}</button><span class="sep"></span>
+          <button type="button" data-unit="mc">MarketCap</button><span class="dim">/</span><button type="button" data-unit="price">Price</button><span class="sp"></span><span class="zs-st" id="zsSt"></span></div>
+        <div class="cx-cbox" id="zsBox"><div class="cx-skel">Loading candles…</div></div></section>
+      <section class="cx-trades"><div class="cx-tt"><button type="button" class="on">Trades</button><span class="sp"></span><small id="zsTN"></small></div><div class="cx-th"><span>Amnt</span><span>MC</span><span>Trader</span><span>Age</span></div><div class="cx-tl" id="zsTL"></div></section>
+      <section class="cx-bot"><div class="cx-bt"><button type="button" class="on">Holders <b id="zsHC"></b></button><span class="sp"></span><small>${esc([V.label, ...cut].join(' · '))}</small></div><div class="cx-tb" id="zsTB"></div></section>
+      <aside class="cx-me"><div class="pn" id="zsPnl"></div></aside></div>`
+    $('zsTools').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return; const z = b.dataset.z
+      if (z === 'skip') return skip(); if (z === 'finish') return finish(); if (z === 'again') return startLive()
+      if (z === 'mono') { cp.mono = !cp.mono; return tools1() }
+      if (z === 'marks') { cp.marks = !cp.marks; tools1(); return marks1() }
+      if (b.dataset.cur) cp.cur = b.dataset.cur; else if (b.dataset.unit) cp.unit = b.dataset.unit; else return
+      tools1(); bars1(true)
+    }
+    $('zsTools').querySelector('select').onchange = (e) => { cp.tf = e.target.value; tools1(); bars1(true) }
+    tools1(); startLive()
+    const my = runId
+    window.DzzChart.load().then(() => {
+      const box = $('zsBox'); if (my !== runId || !box || back.hidden) return
+      const el = document.createElement('div'); box.replaceChildren(el); TT = window.DzzChart.create(el, {}); window.__zsChart = TT   // tests read it
+      const tz = el.querySelector('.dzc-tz'), base = tz?.textContent || ''; if (tz) { const c = () => { if (!tz.isConnected) return clearInterval(iv); tz.textContent = new Date().toLocaleTimeString([], { hour12: false }) + ' ' + base }, iv = setInterval(c, 1000); c() }
+      tools1(); if (run1?.got.length) bars1(true)
+    }).catch(() => { const box = $('zsBox'); if (box) box.innerHTML = '<div class="cx-empty">The chart did not load. Check the connection, then open Simulate again.</div>' })
+  }
+  function dropChart() { stopLive(); if (TT) { try { TT.destroy() } catch {} TT = null } }
   // Etchy: its curve lives on Etchy's server; its public dev-buy quote is the one exact figure dzz can show
   async function etchy(S, v, my) {
     V = null; res = null; dropChart()
@@ -555,197 +562,6 @@
       <div class="sm-empty in"><span class="o">${INFO}</span><b>No chart for Etchy.</b><small>Etchy does not publish its curve, so dzz cannot draw the market cap without guessing. The figures above are Etchy's own quote.</small></div>`)
   }
 
-  // ---------------------------------------------------------------- the chart. Time: candles of market cap per bucket, your trades marked.
-  // Curve: the market cap against what has been raised, from empty to graduation, with your buys on it.
-  function bars() {
-    const upTo = playT == null ? win : playT, n = Math.max(1, Math.ceil((upTo + 1e-6) / bk)), out = []; let last = res.startMc, j = 0
-    const tr = playT == null ? res.trades : res.trades.filter((x) => x.t <= playT)
-    for (let i = 0; i < n; i++) {
-      const t1 = (i + 1) * bk, b = { i, o: last, h: last, l: last, c: last, tr: [] }
-      while (j < tr.length && tr[j].t < t1) { const x = tr[j++]; b.tr.push(x); b.h = Math.max(b.h, x.m0, x.m1); b.l = Math.min(b.l, x.m0, x.m1); last = x.m1 }
-      b.c = last; out.push(b)
-    }
-    return out
-  }
-  function dropChart() { if (dzc) { try { dzc.destroy() } catch {} dzc = null } document.querySelector('#smCv .sm-dzc')?.remove(); const cv = $('smCanvas'); if (cv) cv.style.display = '' }
-  function draw() {
-    const cv = $('smCanvas'); if (!cv || !res) return
-    if (mode === 'curve') return drawCurve(cv)
-    return drawLine(cv)
-    const bs = bars(), marks = []
-    for (const b of bs) for (const t of b.tr) marks.push({ time: b.i * bk, kind: t.side === 'sell' ? (t.role === 'dev' ? 'devsell' : 'sell') : t.role === 'dev' ? 'devbuy' : 'buy', text: t.side === 'sell' ? 'S' : ROLE[t.role][1] })
-    drawChart($('smCv'), bs, marks)
-  }
-  // the time chart on one surface: the shared DzzChart (TradingView Lightweight Charts) when the page has it, else the canvas
-  function drawChart(el, bs, marks) {
-    const cv = el.querySelector('canvas'), D = window.DzzChart
-    if (D?.create && D.load && !drawChart.off) {
-      if (!drawChart.ready) { drawChart.loading ||= D.load().then(() => { drawChart.ready = true; if (back && !back.hidden && res && mode === 'time') draw() }).catch(() => { drawChart.off = true }) }
-      else try {
-        if (!dzc) { cv.style.display = 'none'; const host = document.createElement('div'); host.className = 'sm-dzc'; el.prepend(host); dzc = D.create(host, { format: (v) => pxf(v), title: (S?.sym ? '$' + S.sym : 'Simulated') + ' · Market cap' }) }
-        const T0 = (drawChart.T0 ||= Math.floor(Date.now() / 60000) * 60)               // as if the coin went live this minute
-        const live = playT != null && !playFresh
-        dzc.setBars(bs.filter((b, i) => b.tr.length || i === 0 || i === bs.length - 1).map((b) => ({ time: T0 + b.i * bk, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.tr.reduce((a, t) => a + (t.amt || 0), 0) })), { reset: !live })
-        playFresh = false
-        dzc.setMarkers([])
-        const L = window.LightweightCharts
-        if (L && dzc.chart) {
-          // exactly the Trenches coin page's chart, with your own chart settings there (candle colours, grid, volume)
-          let pf = { vol: false, grid: true, mono: true }; try { pf = { ...pf, ...JSON.parse(localStorage.getItem('dzz-coin-chart') || '{}') } } catch {}
-          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = pf.grid ? 'rgba(200,201,209,0.1)' : 'rgba(0,0,0,0)'
-          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 14, rightOffset: 8 } })
-          try { dzc.candles.applyOptions({ priceLineVisible: false, lastValueVisible: true }) } catch {}
-          const up = pf.mono ? '#ffffff' : '#2fe3ac', dn = pf.mono ? '#5a5a5f' : '#ec397a'
-          try { dzc.candles.applyOptions({ upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
-          try { dzc.volume.applyOptions({ visible: !!pf.vol }) } catch {}
-        }
-        if (false && dzc.setBubbles && res) {   // (2026-12-23: the trade bubbles on every candle read as noise; the table lists the trades)
-          const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = DU()
-          dzc.setBubbles(res.trades.filter((t) => playT == null || t.t <= playT).map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
-            tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitfS(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
-        }
-        const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 60 ? { from: n - 60, to: n + 4 } : { from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
-        if (playT != null && n > 2) { try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 30 ? { from: -3, to: Math.max(30, n + 10) } : { from: n - 34, to: n + 10 }) } catch {} }
-        else { fit(); requestAnimationFrame(fit); setTimeout(fit, 250) }
-        view = null; $('smTip').hidden = true; return
-      } catch { drawChart.off = true; dropChart(); el.querySelector('.sm-dzc')?.remove(); cv.style.display = '' }
-    }
-    canvasCandles(cv, bs)
-  }
-  function surface(cv) {
-    const box = cv.parentElement, W = box.clientWidth, H = box.clientHeight, dpr = Math.max(1, window.devicePixelRatio || 1)
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr)
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H)
-    const css = getComputedStyle(document.documentElement)
-    return { g, W, H, mono: css.getPropertyValue('--mono').trim() || 'ui-monospace, monospace', ACC: css.getPropertyValue('--acc').trim() || '#4ed8be', INK: css.getPropertyValue('--acc-ink').trim() || '#0a0a0a' }
-  }
-  const UP = '#4ed8be', DN = '#f26d7e'
-  // chart prices at full precision (USD market cap when the SOL price is known, else the pair unit)
-  function pxf(v) {
-    if (!V?.qUsd) return unitfS(v) + ' ' + DU()
-    v *= V.qUsd
-    const a = Math.abs(v), sig = (n, d) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-    return '$' + (a >= 1e9 ? sig(v / 1e9, 2) + 'B' : a >= 1e6 ? sig(v / 1e6, 2) + 'M' : a >= 1e4 ? sig(v / 1e3, 1) + 'K' : a >= 1e3 ? sig(v / 1e3, 3) + 'K' : a >= 1 ? sig(v, 2) : v.toPrecision(3))
-  }
-  function priceAxis(g, lo, hi, y, L, pw, mono, avoidY) {
-    const conv = V.qUsd || 1, step = nice(((hi - lo) * conv) / 5) / conv
-    g.font = `11px ${mono}`; g.textBaseline = 'middle'; g.textAlign = 'left'
-    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { const yy = Math.round(y(v)) + 0.5; g.strokeStyle = '#16171a'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke(); if (Math.abs(yy - avoidY) > 14) { g.fillStyle = '#676e70'; g.fillText(money(v), L + pw + 8, yy) } }
-  }
-  function tag(s, value, yy, L, pw) {
-    const { g, mono, ACC, INK } = s, ly = Math.round(yy)
-    g.font = `500 11px ${mono}`; const lt = money(value), tw = g.measureText(lt).width + 12
-    g.strokeStyle = ACC; g.globalAlpha = 0.35; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(L, ly + 0.5); g.lineTo(L + pw, ly + 0.5); g.stroke(); g.setLineDash([]); g.globalAlpha = 1
-    g.fillStyle = ACC; roundRect(g, L + pw + 3, ly - 9, tw, 18, 4); g.fill()
-    g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(lt, L + pw + 9, ly + 0.5)
-  }
-  function bubble(g, mono, cx, cy, fill, text, small) {
-    g.beginPath(); g.arc(cx, cy, 7, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0a0a0a'; g.stroke()
-    g.fillStyle = '#0a0a0a'; g.font = `600 ${small ? 8 : 9}px ${mono}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, cx, cy + 0.5)
-  }
-  function canvasCandles(cv, bs) {
-    const s = surface(cv), { g, W, H, mono } = s
-    const L = 10, Rr = 70, T = 16, B = 26, pw = W - L - Rr, ph = H - T - B
-    const n = bs.length, bw = pw / n
-    let lo = Math.min(...bs.map((b) => b.l)), hi = Math.max(...bs.map((b) => b.h)); if (hi - lo < hi * 0.02) { hi *= 1.02; lo *= 0.98 }
-    const pad = (hi - lo) * 0.14; hi += pad; lo = Math.max(0, lo - pad * 1.6)
-    const y = (v) => T + ph - ((v - lo) / (hi - lo)) * ph, x = (i) => L + i * bw
-    view = { kind: 'time', bs, bw, L, T, ph, pw }
-    priceAxis(g, lo, hi, y, L, pw, mono, y(bs[n - 1].c))
-    const tStep = { 60: 10, 300: 60, 900: 180, 1800: 300, 3600: 600 }[win] || 60
-    g.textAlign = 'center'; g.textBaseline = 'alphabetic'
-    for (let t = 0; t <= win; t += tStep) { const xx = Math.round(L + (t / win) * pw) + 0.5; g.strokeStyle = '#121316'; g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, T + ph); g.stroke(); g.fillStyle = '#676e70'; g.fillText(clock(t), Math.min(Math.max(xx, L + 14), L + pw - 14), H - 8) }
-    if (hov >= 0 && hov < n) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(x(hov), T, Math.max(1, bw), ph) }
-    g.strokeStyle = '#2a2d33'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(L, y(bs[0].o))
-    for (const b of bs) { g.lineTo(x(b.i), y(b.o)); g.lineTo(x(b.i + 1), y(b.c)) } g.stroke(); g.setLineDash([])
-    const cw = Math.max(1, Math.min(14, Math.floor(bw * 0.72)))
-    for (const b of bs) {
-      if (!b.tr.length) continue
-      const up = b.c >= b.o, col = up ? UP : DN, cx = Math.round(x(b.i) + bw / 2)
-      g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(cx + 0.5, Math.round(y(b.h))); g.lineTo(cx + 0.5, Math.round(y(b.l))); g.stroke()
-      const top = Math.round(y(Math.max(b.o, b.c))), bot = Math.round(y(Math.min(b.o, b.c)))
-      g.fillStyle = col; g.fillRect(cx - Math.floor(cw / 2), top, cw, Math.max(1, bot - top))
-    }
-    // markers: one bubble per role and side in each bucket, in lanes so they never sit on each other
-    const lanesB = [], lanesS = [], R6 = 7
-    for (const b of bs) {
-      if (!b.tr.length) continue
-      const groups = new Map(); for (const t of b.tr) { const k = t.side + ':' + t.role; groups.set(k, (groups.get(k) || 0) + 1) }
-      for (const [k, cnt] of groups) {
-        const [side, role] = k.split(':'), buy = side === 'buy', lanes = buy ? lanesB : lanesS, cx = x(b.i) + bw / 2
-        let ln = lanes.findIndex((lx) => cx - lx >= R6 * 2 + 2); if (ln < 0) ln = lanes.length; if (ln > 3) continue
-        lanes[ln] = cx
-        const cy = buy ? Math.min(T + ph - R6, y(b.l) + 12 + ln * (R6 * 2 + 2)) : Math.max(T + R6, y(b.h) - 12 - ln * (R6 * 2 + 2))
-        bubble(g, mono, cx, cy, buy ? ROLE[role][2] : DN, buy ? ROLE[role][1] + (cnt > 1 ? cnt : '') : 'S', cnt > 1)
-      }
-    }
-    tag(s, bs[n - 1].c, y(bs[n - 1].c), L, pw)
-  }
-  function drawCurve(cv) {
-    dropChart(); cv.style.display = ''
-    const s = surface(cv), { g, W, H, mono, ACC } = s, r = res, P = r.path
-    const L = 10, Rr = 70, T = 16, B = 26, pw = W - L - Rr, ph = H - T - B
-    const qmax = P[P.length - 1][0] || 1, hi0 = P[P.length - 1][1], lo0 = P[0][1], pad = (hi0 - lo0) * 0.08, hi = hi0 + pad, lo = Math.max(0, lo0 - pad)
-    const x = (q) => L + (q / qmax) * pw, y = (v) => T + ph - ((v - lo) / (hi - lo)) * ph
-    view = { kind: 'curve', L, T, ph, pw, x, y, qmax }
-    priceAxis(g, lo, hi, y, L, pw, mono, y(r.endMc))
-    // x axis: what has been raised, in the pair's unit
-    g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `11px ${mono}`
-    const qs = nice(qmax / 6)
-    for (let q = 0; q <= qmax * 1.0001; q += qs) { const xx = Math.round(x(q)) + 0.5; g.strokeStyle = '#121316'; g.lineWidth = 1; g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, T + ph); g.stroke(); g.fillStyle = '#676e70'; g.fillText((+q.toFixed(6)).toLocaleString('en-US', { maximumFractionDigits: 4 }), Math.min(Math.max(xx, L + 14), L + pw - 14), H - 8) }
-    // the whole curve, faint, then the part your trades cover
-    g.strokeStyle = '#2a2d33'; g.lineWidth = 1.5; g.beginPath(); P.forEach(([q, m], i) => (i ? g.lineTo(x(q), y(m)) : g.moveTo(x(q), y(m)))); g.stroke()
-    const reach = Math.max(r.raised, ...r.trades.map((t) => t.q1))
-    g.strokeStyle = ACC; g.lineWidth = 2; g.beginPath(); let started = false
-    for (const [q, m] of P) { if (q > reach) break; if (!started) { g.moveTo(x(q), y(m)); started = true } else g.lineTo(x(q), y(m)) }
-    if (started) { g.lineTo(x(r.raised), y(r.endMc)); g.stroke() }
-    if (hov >= 0) { const xx = Math.round(L + hov) + 0.5; g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, T + ph); g.stroke() }
-    // graduation at the top end
-    g.fillStyle = '#676e70'; g.font = `11px var(--ui)`; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText('graduates', L + pw - 4, T + 2)
-    // your trades on the curve: a dot where each one ends, and one bubble per role (sells apart) at its last trade
-    const last = new Map()
-    for (const t of r.trades) { g.beginPath(); g.arc(x(t.q1), y(t.m1), 2.5, 0, Math.PI * 2); g.fillStyle = t.side === 'buy' ? ROLE[t.role][2] : DN; g.fill(); last.set(t.side + ':' + t.role, t) }
-    const used = []
-    for (const [k, t] of last) {
-      const buy = k.startsWith('buy'), cnt = r.trades.filter((z) => z.side + ':' + z.role === k).length, cx = x(t.q1)
-      let cy = buy ? y(t.m1) + 16 : y(t.m1) - 16
-      while (used.some(([ux, uy]) => Math.abs(ux - cx) < 16 && Math.abs(uy - cy) < 16)) cy += buy ? 16 : -16
-      cy = Math.min(T + ph - 7, Math.max(T + 7, cy)); used.push([cx, cy])
-      bubble(g, mono, cx, cy, buy ? ROLE[t.role][2] : DN, buy ? ROLE[t.role][1] + (cnt > 1 ? cnt : '') : 'S', cnt > 1)
-    }
-    g.beginPath(); g.arc(x(r.raised), y(r.endMc), 3.5, 0, Math.PI * 2); g.fillStyle = ACC; g.fill()
-    tag(s, r.endMc, y(r.endMc), L, pw)
-  }
-  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath() }
-  function nice(v) { const p = 10 ** Math.floor(Math.log10(v || 1)), m = v / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p }
-  function place(tip, r, mx, my) {
-    tip.hidden = false
-    const tw = tip.offsetWidth, th = tip.offsetHeight
-    tip.style.left = Math.min(r.width - tw - 6, mx + 14) + 'px'; tip.style.top = Math.max(6, Math.min(r.height - th - 6, my - th / 2)) + 'px'
-    if (mx + 14 + tw > r.width - 6) tip.style.left = Math.max(6, mx - tw - 14) + 'px'
-  }
-  function hover(e) {
-    if (!view) return
-    const r = $('smCv').getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('smTip'), u = esc(DU())
-    if (mx < view.L || mx > view.L + view.pw || my < view.T || my > view.T + view.ph) { tip.hidden = true; if (hov !== -1) { hov = -1; draw() } return }
-    if (view.kind === 'curve') {
-      const px = Math.round(mx - view.L); if (px !== hov) { hov = px; draw() }
-      const q = (px / view.pw) * view.qmax, P = res.path, i = Math.min(P.length - 1, Math.max(0, Math.round((q / view.qmax) * (P.length - 1)))), near = res.trades.filter((t) => Math.abs(view.x(t.q1) - mx) < 9)
-      tip.innerHTML = `<div class="h">${unitfS(P[i][0])} ${u} raised</div><div class="r"><span>MC</span><b>${money(P[i][1])}</b></div>${V.qUsd ? `<div class="r"><span></span><b>${nat(P[i][1])}</b></div>` : ''}
-        ${near.map((t) => `<div class="r" style="margin-top:3px"><span>${t.side === 'sell' ? 'Sell · ' : ''}${ROLE[t.role][0]}</span><b>${unitfS(t.amt)} ${u}</b></div>`).join('')}`
-      return place(tip, r, mx, my)
-    }
-    const i = Math.floor((mx - view.L) / view.bw)
-    if (i < 0 || i >= view.bs.length) { tip.hidden = true; return }
-    if (i !== hov) { hov = i; draw() }
-    const b = view.bs[i], byRole = new Map()
-    for (const t of b.tr) { const k = (t.side === 'sell' ? 'Sell · ' : '') + ROLE[t.role][0], o = byRole.get(k) || { n: 0, amt: 0 }; o.n++; o.amt += t.amt; byRole.set(k, o) }
-    tip.innerHTML = `<div class="h">${clock(i * bk)}${bk > 1 ? '–' + clock((i + 1) * bk) : ''}</div>
-      <div class="r"><span>O</span><b>${money(b.o)}</b></div><div class="r"><span>H</span><b>${money(b.h)}</b></div><div class="r"><span>L</span><b>${money(b.l)}</b></div><div class="r"><span>C</span><b>${money(b.c)}</b></div>
-      ${[...byRole].map(([k, o]) => `<div class="r" style="margin-top:3px"><span>${esc(k)} ×${o.n}</span><b>${unitfS(o.amt)} ${u}</b></div>`).join('') || '<div class="h" style="margin:3px 0 0">no trades</div>'}`
-    place(tip, r, mx, my)
-  }
 
   // ---------------------------------------------------------------- the button: in the launch workspace's bar, by Edit launch card
   function mount() {
