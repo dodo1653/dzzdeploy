@@ -1530,7 +1530,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=sol2'
+const METEORA_JS = '/assets/meteora.js?v=pre1'
 let vampQ = null, vampApplying = false   // the vamped coin's pair, kept across venue switches (see applyVampPair)
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
@@ -2515,6 +2515,8 @@ async function launch() {
     }
     const coin = { owner: priv ? priv.publicKey : sol, ...(priv ? { signerSecret: priv.secretKey } : {}), image: pic64, name, symbol, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value }
     if (venue === 'meteora' && mStartSol() == null) throw new Error('Could not read the SOL price for the starting market cap. Try again in a moment.')
+    // a token-paired Meteora launch: the Buy task wallets swap into the pair token now, while the coin is created (tasks.js preswap)
+    if (venue === 'meteora' && mPair !== 'SOL' && mQuote()?.mint) { try { await meteora(); window.DzzTasks?.preswap?.(mQuote()) } catch {} }
     const r = venue === 'meteora'
       ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), shareQuote: true, buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0, ...(window.dzzCurveAdv?.() ? { adv: window.dzzCurveAdv() } : {}) }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
@@ -3759,7 +3761,7 @@ summary(); stats()
 <script src="/assets/launches.js?v=6"></script>
 <script src="/assets/launchtools.js?v=2"></script>
 <script src="/assets/tstlaunch.js?v=5"></script>
-<script src="/assets/tasks.js?v=16"></script>
+<script src="/assets/tasks.js?v=17"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
 <script src="/assets/simulate.js?v=11"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>

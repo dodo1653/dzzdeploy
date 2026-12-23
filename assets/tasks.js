@@ -401,7 +401,7 @@
     const allW = [...(wallets || [])]; for (const w of [...snW, ...buyWs.flat()]) if (!allW.some((x) => kpAddr(x) === w.pk)) allW.push(w.secret)
     const now = Date.now()
     R = { mint, sym, c, dev: devSecret || null, wallets: allW, base: manual ? null : 0, ownIn: (ownIn || 0) + (pendingIn[mint] || 0), ownOut: 0, outside: 0, lastOutside: 0, t0: now, done: {}, lock: {}, unit: '', state: null, ctrOn: false, launchSlot: launchSlot || null,
-      buys: buyTs.map((x, i) => buyWs[i].length ? { idx: x.idx, key: x.k, name: buyName(x.k), c: x.t, queue: buyQueue(x.t, buyWs[i]), i: 0, n: 0, spent: 0, nextAt: now + (+x.t.delay || 0) * 1000 + 400, waiting: x.t.start === 'key', paused: false, done: false, actBase: 0, mcOff: false } : null).filter(Boolean),
+      buys: buyTs.map((x, i) => buyWs[i].length ? { idx: x.idx, key: x.k, name: buyName(x.k), c: x.t, queue: takePreQ(x.k) || buyQueue(x.t, buyWs[i]), i: 0, n: 0, spent: 0, nextAt: now + (+x.t.delay || 0) * 1000 + 400, waiting: x.t.start === 'key', paused: false, done: false, actBase: 0, mcOff: false } : null).filter(Boolean),
       snipe: null }
     delete pendingIn[mint]
     if (snipe) { R.snipe = snipe; if (!snipe.slot && !snipe.sig && launchSlot) snipe.slot = launchSlot }
@@ -743,6 +743,26 @@
   // the launch page calls this right after every Meteora launch (2026-12-23: a launch that ran unwrapped, because the engine loaded
   // between two checks of the 1 s hook, started no tasks and the Buy task never bought). Starts once per coin: a no-op when the
   // wrapped launch already started them.
+  // pre-swap at Launch (token-paired Meteora launches): each Buy task's queue is drawn now, every wallet's first buy is swapped into the
+  // pair token while the coin is being created (MeteoraLaunch.preswap), and the runner uses these same queues, so each buy goes in at
+  // once with the pair token already in the wallet. Started tasks only (a task waiting for its key draws its queue when it starts).
+  const preQ = {}
+  const takePreQ = (k) => { const e = preQ[k]; delete preQ[k]; return e && e.draft === draftId() && Date.now() - e.at < 15 * 60e3 ? e.q : null }
+  function preswap(quote) {
+    const M = window.MeteoraLaunch; if (!M?.preswap || !quote?.mint) return
+    const c = cfg(), first = []
+    for (const k of buyKeys(c)) {
+      const t = taskAt(c, k); if (!t?.on || t.start === 'key') continue
+      const ws = groupWallets(t.group); if (!ws.length) continue
+      const q = buyQueue(t, ws); preQ[k] = { draft: draftId(), q, at: Date.now() }
+      for (const x of q) if (!first.some((f) => f.pk === x.w.pk)) first.push({ pk: x.w.pk, secret: x.w.secret, sol: x.sol })
+    }
+    if (!first.length) return
+    log(`Buy tasks: swapping ${first.length} wallet${first.length === 1 ? '' : 's'} into ${quote.symbol || 'the pair token'} while the coin is created`)
+    M.preswap({ quote, wallets: first.map(({ secret, sol }) => ({ secret, sol })) }).then((r) => {
+      const bad = r.filter((x) => x.error); if (bad.length) log(`Pre-swap: ${bad.length} wallet${bad.length === 1 ? '' : 's'} not swapped (${bad[0].error}); those buy with a swap when their turn comes`)
+    }).catch((e) => log('Pre-swap failed: ' + String(e?.message || e).slice(0, 110) + '; the buys swap when their turn comes'))
+  }
   function launched({ mint, sym, devSecret, ownIn }) {
     if (!mint || (R && R.mint === mint)) return
     const c = cfg(); if (!any(c)) return
@@ -753,7 +773,7 @@
     if (S) runSnipe(S)
   }
   window.DzzTasks = {
-    start, stop, launched,
+    start, stop, launched, preswap,
     running: () => (R ? { mint: R.mint, outside: R.outside, unit: R.unit || 'SOL', buy: R.buys[0] && { n: R.buys[0].n, spent: R.buys[0].spent, paused: R.buys[0].paused, done: R.buys[0].done }, buys: R.buys.map((B) => ({ name: B.name, n: B.n, of: B.queue.length, spent: B.spent, paused: B.paused, waiting: B.waiting, done: B.done })), snipe: R.snipe && { state: R.snipe.state, done: R.snipe.done } } : null),
     // keys: start / pause / resume and stop for Buy task i (0 = the first)
     pauseBuy: (i = 0) => toggleBuy(i), stopBuy: (i = 0) => stopBuy(i), startBuy: (i = 0) => { const B = buyAt(i); if (B?.waiting) toggleBuy(i) },
