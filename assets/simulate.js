@@ -124,9 +124,9 @@
       const qUsd = tok ? (tok.mint === USDC ? 1 : +tok.price || (await usdOf(tok.mint))) : usd()
       const cut = []
       if (tok && S.mode !== 'dev') cut.push('Launch modes work on the SOL pair only, so only the dev buy plays.')
-      if (tok && S.buys.length) cut.push('Buy tasks are sized in SOL here, so they are not played on a token pair.')
+      if (tok && S.buys.length) cut.push(`On the ${unit} pair the Buy task's amounts are in ${unit}, as the real task spends them: each wallet needs that much ${unit}.`)
       if (S.buys.some((b) => b.cfg.start === 'key')) cut.push('A Buy task that starts on its key is not played (it waits for you).')
-      return { eng, unit, dec, qUsd, label, note, plays: { modes: !tok, buyTask: !tok, devSell: true }, cut }
+      return { eng, unit, dec, qUsd, label, note, plays: { modes: !tok, buyTask: true, devSell: true }, cut }
     }
     if (S.venue === 'meteora') {
       const m = S.m, q = m.quote, unit = q ? q.symbol || 'the token' : 'SOL', dec = q ? +q.decimals : 9
@@ -146,11 +146,12 @@
         (m.snipe ? `Anti-snipe fee ${fee0}% at launch, ${feeEnd}% from ${clock(secs)}; your dev buy pays ${feeEnd}%.` : `Every trade pays ${feeEnd}%.`) + (m.adv?.dynamicFee ? ' Dynamic fee on (it starts at 0).' : '')
       const qUsd = q ? (q.mint === USDC ? 1 : usd() && m.rate ? usd() / m.rate : await usdOf(q.mint)) : usd()
       const cut = []
-      if (q && (S.mode !== 'dev' || S.buys.length)) cut.push(`Launch modes and Buy tasks play on the SOL pair only (on ${unit} their amounts are in ${unit}).`)
+      if (q && S.mode !== 'dev') cut.push('Launch modes play on the SOL pair only.')
+      if (q && S.buys.length) cut.push(`On the ${unit} pair the Buy task's amounts are in ${unit}, as the real task spends them: each wallet needs that much ${unit}.`)
       if (S.tasks.dev.on) cut.push('The dev sell is not played on Meteora yet.')
       if (S.buys.some((b) => b.cfg.start === 'key')) cut.push('A Buy task that starts on its key is not played (it waits for you).')
       if (q && S.dev > 0) cut.push(`Your SOL goes into ${unit} through Jupiter first; this uses today's rate (1 SOL = ${unitf(m.rate)} ${unit}).`)
-      return { eng, unit, dec, qUsd, label, note, plays: { modes: !q, buyTask: !q, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev }
+      return { eng, unit, dec, qUsd, label, note, plays: { modes: !q, buyTask: true, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev }
     }
     if (S.venue === 'etchy') return { etchy: true, label: `Etchy · ${({ METEORA: 'Meteora', PUMP: 'pump.fun', LAUNCHLAB: 'Raydium' })[S.x.venue]} · ${S.x.pairText}` }
     if (S.venue === 'float') return bl(`Float · ${S.f.pair}`, 'Float sets this curve inside its own program, so Simulate cannot play it exactly.', 'Float picks the curve when the coin launches, from its own settings and live prices, and it changes from coin to coin. dzz\'s code does not hold it. Every trade pays 2.5%.')
@@ -384,7 +385,7 @@
     const bOk = v.plays.buyTask && S.buys.some((x) => x.ok), picked = v.plays.modes && S.picked.length
     if (!(S.dev > 0) && !picked && !bOk) {
       const why = v.plays.buyTask && S.tasks.buy.on && !S.buyers.length ? (S.tasks.buy.group ? `The Buy task's group ${S.tasks.buy.group} has no wallets with keys in this browser.` : 'The Buy task is on but has no group of wallets picked.') : v.plays.modes && S.mode !== 'dev' ? 'The launch mode has no wallets picked with an amount yet.' : v.plays.modes ? '' : `On ${vn} the dev buy is your only buy at launch.`
-      return empty(v.plays.modes ? 'No buys to simulate: set a dev buy, a launch mode with wallets, or a Buy task with a group of wallets.' : 'No buys to simulate: set a dev buy.', why, v.label)
+      return empty(v.plays.modes ? 'No buys to simulate: set a dev buy, a launch mode with wallets, or a Buy task with a group of wallets.' : 'No buys to simulate: set a dev buy or a Buy task with a group of wallets.', why, v.label)
     }
     $('smRoll').disabled = !(S.mode === 'spread' && picked) && !bOk
     res = simulate(S, v, seed)

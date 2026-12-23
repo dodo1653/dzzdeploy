@@ -1507,7 +1507,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=fast1'
+const METEORA_JS = '/assets/meteora.js?v=fast2'
 let vampQ = null, vampApplying = false   // the vamped coin's pair, kept across venue switches (see applyVampPair)
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
@@ -1677,7 +1677,7 @@ const fNotes = () => {
   $('buyNote').textContent = fPair === 'SOL' ? '0 means no dev buy. On Float the buy is a second transaction right after the launch, in the same approval.' : 'A dev buy on Float needs the SOL pair. Leave this at 0.'
 }
 // the first launch with a set of settings creates the shared config; later ones skip its rent
-const mCheck = async () => { try { const M = await meteora(); mShared = mPair === 'SOL' && await M.sharedReady({ feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol() || 30 }); if (mQuote()) { mRate = await M.perSolOf(mQuote()); mNotes() } } catch { mShared = false } lowCheck(); summary() }
+const mCheck = async () => { try { const M = await meteora(); if (mQuote()) { mRate = await M.perSolOf(mQuote()); mNotes() } const so = { feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol() || 30 }; mShared = mPair === 'SOL' ? await M.sharedReady(so) : !!(mQuote() && mRate && M.sharedReadyQ && await M.sharedReadyQ({ ...so, quote: mQuote(), perSol: mRate })) } catch { mShared = false } lowCheck(); summary() }
 // starting market cap: picked in dollars, set on the curve in SOL at today's price (rounded to 5 SOL so launches share configs).
 // null = a dollar start was picked but the SOL price could not be read: the launch refuses rather than start at the wrong cap
 let mStart = 0
@@ -2485,7 +2485,7 @@ async function launch() {
     const coin = { owner: priv ? priv.publicKey : sol, ...(priv ? { signerSecret: priv.secretKey } : {}), image: pic64, name, symbol, description: $('desc').value.trim(), twitter: $('x').value, website: $('web').value, telegram: $('tg').value }
     if (venue === 'meteora' && mStartSol() == null) throw new Error('Could not read the SOL price for the starting market cap. Try again in a moment.')
     const r = venue === 'meteora'
-      ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0, ...(window.dzzCurveAdv?.() ? { adv: window.dzzCurveAdv() } : {}) }, prog)
+      ? await (await meteora()).launch({ ...coin, ...meteoraMint(), quote: mQuote(), shareQuote: true, buySol: +$('buy').value || 0, feeBps: mFee, antiSnipe: mSnipe, graduateAt: mGrad, startAt: mStartSol(), feeWallet: sp[0]?.address, feeShare: sp[0] ? sp[0].shareBps / 100 : 0, ...(window.dzzCurveAdv?.() ? { adv: window.dzzCurveAdv() } : {}) }, prog)
       : venue === 'float' ? await (await floatL()).launch({ ...coin, ...meteoraMint(), pair: fPair, buySol: +$('buy').value || 0, feeWallet: fWallet() || undefined }, prog)
       : await pumpLaunch({ ...coin, pair: pair === 'COIN' ? 'SOL' : pair === 'TOKEN' ? tokenPick.mint : pair, quoteCoin: pair === 'COIN' ? $('qc').value.trim() : undefined, feeBps, buy: +$('buy').value || 0, split: sp.length ? sp : undefined }, prog)
     ;['meta', 'sign', 'live'].forEach((k) => step(k, 'ok')); note('Launched in ' + lapReport()); clearDraft(); S.launched(); L.launched(r.mint, r.signature, { name, symbol, image: r.image, venue: r.venue, pool: r.pool }); extNotify({ ok: true, mint: r.mint, symbol, name, venue: r.venue })
@@ -3719,7 +3719,7 @@ summary(); stats()
 <script src="/assets/tstlaunch.js?v=4"></script>
 <script src="/assets/tasks.js?v=14"></script>
 <script src="/assets/dzzchart.js?v=3"></script>
-<script src="/assets/simulate.js?v=7"></script>
+<script src="/assets/simulate.js?v=8"></script>
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
