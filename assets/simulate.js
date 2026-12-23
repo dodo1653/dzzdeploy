@@ -327,7 +327,10 @@
 .sm-seg button { padding: 4px 7px; border-radius: 3px; font: 500 11.5px/16px var(--mono); color: #5d6366; }
 .sm-seg button.on { background: transparent; color: #f0f5f5; } .sm-seg button:hover { color: #c8ccce; background: #141417; }
 .sm-tb .mc { font-size: 11.5px; }
-.sm-cv { height: 430px; background: #0b0b0d; }
+.sm-cv { height: 430px; background: #101014; }
+.sm-chart { background: #101014 !important; } .sm-tb { background: #101014 !important; }
+.sm-clk { font: 500 11.5px/16px var(--mono); color: #c8ccce; font-variant-numeric: tabular-nums; } .sm-clk em { font-style: normal; color: #5d6366; }
+.sm-seg .sm-pp { color: #f0f5f5; min-width: 44px; text-align: center; }
 .sm-tbl { border: 0; border-radius: 0; background: transparent; max-height: 220px; }
 .sm-tbl th { background: #0b0b0d; font: 500 10.5px/14px var(--ui); letter-spacing: .07em; color: #5d6366; padding: 9px 16px; border-color: #1c1c20; }
 .sm-tbl td { background: transparent; padding: 7px 16px; border-color: #151518; font-size: 12px; }
@@ -341,6 +344,10 @@
   // ---------------------------------------------------------------- the panel
   const INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'
   let back = null, S = null, seed = 1, res = null, win = 300, bk = 1, view = null, hov = -1, mode = 'time', runId = 0, dzc = null
+  // live playback (2026-12-23, owner: "i should be able to see the chart move ... as the buy tasks proceed live"): the launch plays
+  // on its own clock, trade by trade, at 1x / 4x / 16x; playT = the second shown (null = everything)
+  let playT = null, playSpeed = 4, playRaf = 0, playLast = 0, playDrawn = 0, playFresh = false
+  const playEnd = () => Math.min(win, (res?.lastT || 0) + 2)
   function build() {
     if (back) return
     back = document.createElement('div'); back.className = 'sm-back'; back.id = 'smBack'; back.hidden = true
@@ -395,7 +402,9 @@
     if (res.over && !res.trades.length) return empty(`This dev buy is more than the whole curve takes: ${vn} would refuse it.`, `About ${unitfS(res.over.fits)} ${v.unit} fills the curve. Lower the dev buy.`, v.label)
     mode = 'time'   // the time chart only (the curve view is gone)
     if (first || win < res.lastT) { win = (WINDOWS.find(([w]) => w >= res.lastT * 1.08 + 5) || WINDOWS[WINDOWS.length - 1])[0]; bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win] }
+    playStop(); playT = res.trades.length > 1 ? 0 : null; playFresh = true
     paint()
+    if (playT != null) playStart()
   }
   function paint() {
     hov = -1
@@ -415,6 +424,8 @@
       <div class="sm-chart"><div class="sm-tb">
           ${mode === 'time' ? `<div class="sm-seg" id="smWin">${WINDOWS.map(([w, l]) => `<button type="button" data-w="${w}"${w === win ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
           <div class="sm-seg" id="smBk">${BUCKETS.map(([b, l]) => `<button type="button" data-b="${b}"${b === bk ? ' class="on"' : ''}${win / b > MAX_BARS || win / b < 10 ? ' disabled' : ''}>${l}</button>`).join('')}</div>` : `<span class="lbl">${esc(u)} raised → market cap</span>`}
+          <div class="sm-seg" id="smPlay"><button type="button" data-p="go" class="sm-pp">${playT == null ? 'Replay' : playRaf ? 'Pause' : 'Play'}</button>${[1, 4, 16].map((x) => `<button type="button" data-s="${x}"${x === playSpeed ? ' class="on"' : ''}>${x}×</button>`).join('')}</div>
+          <span class="sm-clk" id="smClk">${clk(playT == null ? playEnd() : playT)} <em>/ ${clk(playEnd())}</em></span>
           <span class="sp"></span>
           <span class="mc">${mode === 'curve' ? `<em>raised</em> ${unitfS(r.raised)} <em>of</em> ${unitfS(r.target)} ${esc(u)} <em>· MC</em> ${money(r.path[0][1])} <em>→</em> ${money(r.path[r.path.length - 1][1])} <em>at the top</em>` : `<em>MC</em> ${money(r.startMc)} <em>→</em> ${money(r.endMc)}${r.peakMc > r.endMc * 1.001 ? ` <em>· peak</em> ${money(r.peakMc)}` : ''}${r.complete ? ' <em>· curve complete</em>' : ''}${after ? ` <em>· ${after} trade${after === 1 ? '' : 's'} after ${WINDOWS.find(([w]) => w === win)[1]}</em>` : ''}`}</span>
         </div><div class="sm-cv" id="smCv"><canvas id="smCanvas"></canvas><div class="sm-tip" id="smTip" hidden></div></div></div>
@@ -426,9 +437,27 @@
       $('smWin').onclick = (e) => { const b = e.target.closest('button[data-w]'); if (!b) return; win = +b.dataset.w; if (win / bk > MAX_BARS || win / bk < 10) bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win]; paint() }
       $('smBk').onclick = (e) => { const b = e.target.closest('button[data-b]'); if (!b || b.disabled) return; bk = +b.dataset.b; paint() }
     }
+    $('smPlay').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { playSpeed = +b.dataset.s; $('smPlay').querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); return } playToggle() }
     const cv = $('smCv'); cv.onmousemove = hover; cv.onmouseleave = () => { $('smTip').hidden = true; if (hov !== -1) { hov = -1; draw() } }
     draw()
   }
+  const clk = (t) => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') }
+  function playUi() { const b = document.querySelector('#smPlay .sm-pp'); if (b) b.textContent = playT == null ? 'Replay' : playRaf ? 'Pause' : 'Play'; const c = $('smClk'); if (c) c.innerHTML = `${clk(playT == null ? playEnd() : playT)} <em>/ ${clk(playEnd())}</em>` }
+  function playStop() { cancelAnimationFrame(playRaf); playRaf = 0 }
+  function playStart(from) {
+    playStop(); if (!res || mode !== 'time') return
+    if (from != null) { playT = from; playFresh = true }
+    playLast = performance.now(); playDrawn = 0
+    const step = (now) => {
+      if (!res || !back || back.hidden) return playStop()
+      playT += ((now - playLast) / 1000) * playSpeed; playLast = now
+      if (playT >= playEnd()) { playT = null; playStop(); draw(); playUi(); return }
+      if (now - playDrawn > 90) { playDrawn = now; draw(); playUi() }   // ~11 frames a second: smooth, light
+      playRaf = requestAnimationFrame(step)
+    }
+    playRaf = requestAnimationFrame(step); playUi()
+  }
+  function playToggle() { if (playT == null) return playStart(0); if (playRaf) { playStop(); playUi() } else playStart() }
   const avgMc = (spent, tokIn) => (spent / (Number(tokIn) / 1e6)) * (res.supply / 1e6)   // average price paid per token, as a market cap
   function rows(r) {
     const order = { dev: 0, bundle: 1, spread: 2, buyer: 3 }
@@ -463,8 +492,8 @@
   // ---------------------------------------------------------------- the chart. Time: candles of market cap per bucket, your trades marked.
   // Curve: the market cap against what has been raised, from empty to graduation, with your buys on it.
   function bars() {
-    const n = Math.ceil(win / bk), out = []; let last = res.startMc, j = 0
-    const tr = res.trades
+    const upTo = playT == null ? win : playT, n = Math.max(1, Math.ceil((upTo + 1e-6) / bk)), out = []; let last = res.startMc, j = 0
+    const tr = playT == null ? res.trades : res.trades.filter((x) => x.t <= playT)
     for (let i = 0; i < n; i++) {
       const t1 = (i + 1) * bk, b = { i, o: last, h: last, l: last, c: last, tr: [] }
       while (j < tr.length && tr[j].t < t1) { const x = tr[j++]; b.tr.push(x); b.h = Math.max(b.h, x.m0, x.m1); b.l = Math.min(b.l, x.m0, x.m1); last = x.m1 }
@@ -487,24 +516,31 @@
       if (!drawChart.ready) { drawChart.loading ||= D.load().then(() => { drawChart.ready = true; if (back && !back.hidden && res && mode === 'time') draw() }).catch(() => { drawChart.off = true }) }
       else try {
         if (!dzc) { cv.style.display = 'none'; const host = document.createElement('div'); host.className = 'sm-dzc'; el.prepend(host); dzc = D.create(host, { format: (v) => pxf(v), title: (S?.sym ? '$' + S.sym : 'Simulated') + ' · Market cap' }) }
-        const T0 = Math.floor(Date.now() / 60000) * 60                                 // as if the coin went live this minute
-        dzc.setBars(bs.filter((b, i) => b.tr.length || i === 0 || i === bs.length - 1).map((b) => ({ time: T0 + b.i * bk, open: b.o, high: b.h, low: b.l, close: b.c })), { reset: true })
+        const T0 = (drawChart.T0 ||= Math.floor(Date.now() / 60000) * 60)               // as if the coin went live this minute
+        const live = playT != null && !playFresh
+        dzc.setBars(bs.filter((b, i) => b.tr.length || i === 0 || i === bs.length - 1).map((b) => ({ time: T0 + b.i * bk, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.tr.reduce((a, t) => a + (t.amt || 0), 0) })), { reset: !live })
+        playFresh = false
         dzc.setMarkers([])
         const L = window.LightweightCharts
         if (L && dzc.chart) {
-          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = 'rgba(200,201,209,0.055)'
-          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#0b0b0d' }, textColor: '#8b9094', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#1c1c20', scaleMargins: { top: 0.12, bottom: 0.1 } }, timeScale: { borderColor: '#1c1c20', barSpacing: 10.5, rightOffset: 6 } })
-          try { dzc.candles.applyOptions({ upColor: '#ffffff', downColor: '#5a5a5f', wickUpColor: '#ffffff', wickDownColor: '#5a5a5f', borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
-          try { dzc.volume.applyOptions({ visible: false }) } catch {}
+          // exactly the Trenches coin page's chart, with your own chart settings there (candle colours, grid, volume)
+          let pf = { vol: false, grid: true, mono: true }; try { pf = { ...pf, ...JSON.parse(localStorage.getItem('dzz-coin-chart') || '{}') } } catch {}
+          const cross = { color: '#C8C9D1', width: 1, style: L.LineStyle.Dashed, labelBackgroundColor: '#2a2b31' }, grid = pf.grid ? 'rgba(200,201,209,0.1)' : 'rgba(0,0,0,0)'
+          dzc.chart.applyOptions({ layout: { background: { type: 'solid', color: '#101014' }, textColor: '#b2b5be', fontSize: 11 }, grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+            crosshair: { vertLine: cross, horzLine: cross }, rightPriceScale: { borderColor: '#28282c', scaleMargins: { top: 0.1, bottom: 0.08 } }, timeScale: { borderColor: '#28282c', barSpacing: 10.5, rightOffset: 6 } })
+          const up = pf.mono ? '#ffffff' : '#2fe3ac', dn = pf.mono ? '#5a5a5f' : '#ec397a'
+          try { dzc.candles.applyOptions({ upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceLineColor: '#c8c9d1' }) } catch {}
+          try { dzc.volume.applyOptions({ visible: !!pf.vol }) } catch {}
         }
         if (dzc.setBubbles && res) {
           const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = DU()
-          dzc.setBubbles(res.trades.map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
+          dzc.setBubbles(res.trades.filter((t) => playT == null || t.t <= playT).map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
             tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitfS(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
         }
         const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 60 ? { from: n - 60, to: n + 4 } : { from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
-        fit(); requestAnimationFrame(fit); setTimeout(fit, 250); view = null; $('smTip').hidden = true; return
+        if (playT != null && n > 2) { try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 40 ? { from: Math.min(-1, n - 32), to: n + 7 } : { from: Math.max(-1, n - 120), to: n + 6 }) } catch {} }
+        else { fit(); requestAnimationFrame(fit); setTimeout(fit, 250) }
+        view = null; $('smTip').hidden = true; return
       } catch { drawChart.off = true; dropChart(); el.querySelector('.sm-dzc')?.remove(); cv.style.display = '' }
     }
     canvasCandles(cv, bs)
