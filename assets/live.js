@@ -1127,12 +1127,11 @@
   function buy(addr, solAmt) {
     const o = S.own.get(addr); if (!o?.secret) return
     const have = S.bal[addr]
-    // a Meteora coin paired with a token: the button's SOL becomes that much of the pair's token (the wallet pays in it)
+    // a Meteora coin paired with a token: the engine swaps the button's SOL into the pair token through Jupiter, then buys with
+    // it, so the amount handed over is SOL (2026-12-23: handing over the ZEC figure made each wallet swap ~0.0008 SOL)
     if (met() && S.qsol === false) {
-      if (!S.perSol) return toast(`No SOL to ${QSYM()} rate yet: try again in a moment`, { kind: 'err' })
-      if (have != null && have < 0.004) return toast(`Not enough SOL in ${o.name} for the network fee: ${fSol(have)} SOL`, { kind: 'err' })
-      const qa = +(solAmt * S.perSol).toPrecision(6)
-      return run('buy', [{ secret: o.secret, sol: qa }], `Buy ${fA(qa, 6)} ${QSYM()} (≈${solAmt} SOL) from ${o.name}`, [addr])
+      if (have != null && have < solAmt + 0.004) return toast(`Not enough SOL in ${o.name}: ${fSol(have)} SOL (a buy of ${solAmt} needs about ${fSol(solAmt + 0.004)} with the swap, the token account and fees)`, { kind: 'err' })
+      return run('buy', [{ secret: o.secret, sol: solAmt }], `Buy ${solAmt} SOL of ${QSYM()} from ${o.name}`, [addr])
     }
     if (have != null && have < solAmt + 0.005) return toast(`Not enough SOL in ${o.name}: ${fSol(have)} SOL (a buy of ${solAmt} needs about ${fSol(solAmt + 0.005)})`, { kind: 'err' })
     run('buy', [{ secret: o.secret, sol: solAmt }], `Buy ${solAmt} SOL from ${o.name}`, [addr])
