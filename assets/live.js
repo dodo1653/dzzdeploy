@@ -926,7 +926,10 @@
     try {
       const r = await (window.DzzLive?.source || source).history(s, (tr) => { if (S === s) addTrades(tr, true) })
       if (S !== s || !r?.from) return
-      if (s.venue !== 'met' || s.ch.feed?.state.jup === 'none') s.ch.feed?.setCover({ from: r.from, complete: r.complete })
+      // Meteora: once every trade since the coin was created is read from the chain (a fresh launch), the candles come from those
+      // exact trades, live every poll, not from Jupiter's candles (late and coarse on a minutes-old coin: 2026-12-23 "the chart is so
+      // delayed when i launch ... not accurate"). A long history still takes Jupiter's candles for what is older.
+      if (s.venue !== 'met' || r.complete || s.ch.feed?.state.jup === 'none') s.ch.feed?.setCover({ from: r.from, complete: r.complete })
       if (r.firstSlot != null && s.launchSlot == null) { s.launchSlot = r.firstSlot; persist() }
       paintRows(true)
     } catch {} finally { if (S === s) s.bf = 'done' }
