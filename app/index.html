@@ -724,7 +724,9 @@ body.pc-on { overflow: hidden; }
 @media (min-width: 1100px) {
   .view[data-view="dashboard"]:not([hidden]) { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr) !important; }
   .view[data-view="dashboard"] > .phero { display: flex; align-items: center; min-height: 0; border-radius: 12px; }
-  .view[data-view="dashboard"] .phero .pbanner { position: absolute !important; inset: 0; height: auto !important; aspect-ratio: auto !important; opacity: .28; -webkit-mask-image: linear-gradient(90deg, #000, transparent 88%); mask-image: linear-gradient(90deg, #000, transparent 88%); }
+  .view[data-view="dashboard"] .phero .pbanner { position: absolute !important; inset: 0; height: auto !important; aspect-ratio: auto !important; background-size: cover !important; background-position: center !important; opacity: .5; -webkit-mask-image: linear-gradient(90deg, #000 30%, rgba(0,0,0,.55) 70%, transparent 100%); mask-image: linear-gradient(90deg, #000 30%, rgba(0,0,0,.55) 70%, transparent 100%); }
+  .view[data-view="dashboard"] > .phero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.45), rgba(0,0,0,.15) 55%, transparent); }
+  .view[data-view="dashboard"] > .phero .pbody { position: relative; z-index: 2; }
   .view[data-view="dashboard"] .phero .pbanner::after { display: none; }
   .view[data-view="dashboard"] .phero .pbody { flex-direction: row !important; align-items: center !important; flex-wrap: nowrap !important; gap: 14px !important; padding: 16px 16px !important; width: 100%; box-sizing: border-box; }
   .view[data-view="dashboard"] .phero .pav { width: 50px !important; height: 50px !important; margin-top: 0 !important; flex: none; }
@@ -742,21 +744,11 @@ body.pc-on { overflow: hidden; }
   .view[data-view="dashboard"] > .figs > div:nth-child(-n+3) .v { font-size: 18px !important; margin: 4px 0 2px; }
   .view[data-view="dashboard"] > .figs > div .s { font-size: 11.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-/* dashboard profile banner (2026-12-23, owner: "make it so the banner can be seen properly"): the banner is shown whole and
-   bright as the card's top strip at every width, framed by a hairline; only its bottom edge darkens a little so the avatar reads.
-   Wide screens keep the compact card: banner strip, then one row (avatar on the banner's edge, name, two small icon buttons). */
-.view[data-view="dashboard"] .phero .pbanner { opacity: 1 !important; -webkit-mask-image: none !important; mask-image: none !important; background-size: cover !important; background-position: center !important; border-bottom: 1px solid rgba(255,255,255,.06); }
-.view[data-view="dashboard"] .phero .pbanner::after { display: block !important; background: linear-gradient(to bottom, transparent 62%, rgba(0,0,0,.28)) !important; }
-@media (min-width: 1100px) {
-  .view[data-view="dashboard"] > .phero { display: flex !important; flex-direction: column; align-items: stretch !important; }
-  .view[data-view="dashboard"] .phero .pbanner { position: relative !important; inset: auto !important; flex: 1 1 auto; min-height: 66px; height: auto !important; aspect-ratio: auto !important; }
-  .view[data-view="dashboard"] .phero .pbody { padding: 0 12px 12px 14px !important; gap: 12px !important; align-items: flex-end !important; }
-  .view[data-view="dashboard"] .phero .pav { width: 52px !important; height: 52px !important; margin-top: -22px !important; border-radius: 14px !important; border: 3px solid var(--card) !important; font-size: 19px !important; }
-  .view[data-view="dashboard"] .phero .pname { padding-bottom: 2px; }
-  .view[data-view="dashboard"] .phero .pname p { -webkit-line-clamp: 1 !important; }
-  .view[data-view="dashboard"] > .phero .pbody > .pend { width: auto !important; display: flex !important; gap: 6px !important; padding-bottom: 1px; }
-  .view[data-view="dashboard"] .phero .pend .btn { width: 32px; height: 32px !important; padding: 0 !important; justify-content: center !important; font-size: 0 !important; gap: 0 !important; }
-  .view[data-view="dashboard"] .phero .pend .btn .ic { margin: 0 !important; width: 15px; height: 15px; }
+/* dashboard profile banner (2026-12-23): narrow screens show it whole and bright as the card's top strip; wide screens keep the
+   compact card with the banner as a wash behind it (owner: "before looked better ... slightly more visible"), see the 1100 px rules */
+@media (max-width: 1099px) {
+  .view[data-view="dashboard"] .phero .pbanner { background-size: cover !important; background-position: center !important; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .view[data-view="dashboard"] .phero .pbanner::after { background: linear-gradient(to bottom, transparent 62%, rgba(0,0,0,.28)) !important; }
 }
 /* Account (2026-12-21 remake): your profile card on the left, settings sections on the right */
 #accIn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
