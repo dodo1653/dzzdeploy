@@ -416,6 +416,10 @@ body.wp-fl #toast { bottom: 100px !important; }
         $('fwInfo').innerHTML = q.send > 0
           ? `<b>${f(q.sendTotal)} SOL</b> leaves ${from} in one ${from === 'your wallet' ? 'approval' : 'transfer'}: ${f(q.toWallets)} to ${n} wallet${n > 1 ? 's' : ''} · ${f(q.fees)} network fees for ${q.payouts + 1} private payouts${q.reserve > 0 ? ` · ${f(q.reserve)} kept on your vault (once, stays yours)` : ''} · ${f(q.networkFee)} deposit fee${q.held > 0 ? ` · ${f(q.held)} already in Privacy Rings used first` : ''}`
           : `Nothing leaves ${from}: ${f(q.held)} SOL already in Privacy Rings covers ${f(q.toWallets)} to ${n} wallet${n > 1 ? 's' : ''} + ${f(q.fees)} network fees`
+        // SOL left in Privacy Rings from an earlier funding: one click spends exactly that on the ticked wallets, nothing new is sent
+        const room = Math.floor((q.held - q.fees) * 1e5) / 1e5 - 0.00001   // a hair under, so rounding the split never asks the wallet for more
+        if (room > 0.0001) $('fwInfo').insertAdjacentHTML('beforeend', ` <button type="button" class="btn sm" id="fwUseHeld" style="margin-left:6px">Use the ${f(room)} SOL already in Privacy Rings</button>`)
+        $('fwUseHeld')?.addEventListener('click', () => { $('fwMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'total')); $('fwMode').dataset.v = 'total'; $('wpEach').value = String(room); edited.clear(); maxed.clear(); plan() })
       } catch (e) { if (seq === qSeq) $('fwInfo').textContent = `one deposit, then ${n} private payout${n > 1 ? 's' : ''} (10-30 s each); the cost shows once Privacy Rings answers` }
     }
     roll(); plan()
