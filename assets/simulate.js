@@ -147,11 +147,11 @@
       const qUsd = q ? (q.mint === USDC ? 1 : usd() && m.rate ? usd() / m.rate : await usdOf(q.mint)) : usd()
       const cut = []
       if (q && S.mode !== 'dev') cut.push('Launch modes play on the SOL pair only.')
-      if (q && S.buys.length) cut.push(`On the ${unit} pair the Buy task's amounts are in ${unit}, as the real task spends them: each wallet needs that much ${unit}.`)
+      if (q && S.buys.length) cut.push(`On the ${unit} pair each Buy task buy spends SOL, swapped into ${unit} through Jupiter first at today's rate (1 SOL = ${unitf(m.rate)} ${unit}); the swap lands a moment before the buy.`)
       if (S.tasks.dev.on) cut.push('The dev sell is not played on Meteora yet.')
       if (S.buys.some((b) => b.cfg.start === 'key')) cut.push('A Buy task that starts on its key is not played (it waits for you).')
       if (q && S.dev > 0) cut.push(`Your SOL goes into ${unit} through Jupiter first; this uses today's rate (1 SOL = ${unitf(m.rate)} ${unit}).`)
-      return { eng, unit, dec, qUsd, label, note, plays: { modes: !q, buyTask: true, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev }
+      return { eng, unit, dec, qUsd, label, note, plays: { modes: !q, buyTask: true, devSell: false }, cut, devIn: q ? S.dev * m.rate : S.dev, buyRate: q ? m.rate : 1 }
     }
     if (S.venue === 'etchy') return { etchy: true, label: `Etchy · ${({ METEORA: 'Meteora', PUMP: 'pump.fun', LAUNCHLAB: 'Raydium' })[S.x.venue]} · ${S.x.pairText}` }
     if (S.venue === 'float') return bl(`Float · ${S.f.pair}`, 'Float sets this curve inside its own program, so Simulate cannot play it exactly.', 'Float picks the curve when the coin launches, from its own settings and live prices, and it changes from coin to coin. dzz\'s code does not hold it. Every trade pays 2.5%.')
@@ -206,7 +206,7 @@
         const amt = Math.round(Math.min(want, b.budget - B.spent) * 1e4) / 1e4
         if (amt < 0.001) { B.done = true; B.why = 'budget reached'; continue }
         B.i++; B.n++
-        doBuy(tick, x.addr, x.name, x.addr, 'buyer', amt, {}); B.spent += amt
+        doBuy(tick, x.addr, x.name, x.addr, 'buyer', amt * (V.buyRate || 1), {}); B.spent += amt
         const g0 = Math.max(0, +b.gapMin || 0), g1 = Math.max(g0, +b.gapMax || g0); B.nextAt = tick + g0 + R() * (g1 - g0)
       }
       if (D && !D.done) {
