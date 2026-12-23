@@ -15,16 +15,16 @@
 </style>
 </head>
 <body>
-<div class="box"><h1 id="t">Moving your dzz…</h1><p id="m">Bringing over your wallets, sign-in and settings from dzzdeploy.vercel.app.</p></div>
+<div class="box"><h1 id="t">Moving your dzz…</h1><p id="m">Bringing over your wallets, sign-in and settings from the old dzz address.</p></div>
 <script>
 // receives what the old address hands over (assets/moved.js there): only from that exact origin and only from the window that opened
 // this one. Existing values here are kept unless the old address has one too.
 (() => {
-  const OLD = 'https://dzzdeploy.vercel.app', next = new URLSearchParams(location.search).get('next') || '/app/'
+  const OLD = ['https://dzzdeploy.pages.dev', 'https://dzzdeploy.vercel.app'], next = new URLSearchParams(location.search).get('next') || '/app/'
   const safeNext = /^\/(?!\/)/.test(next) ? next : '/app/'
   const done = (n) => { document.getElementById('t').textContent = 'You are all set'; document.getElementById('m').textContent = n ? `Moved ${n} saved item${n > 1 ? 's' : ''}. Opening dzz…` : 'Opening dzz…'; setTimeout(() => location.replace(safeNext), 700) }
   addEventListener('message', (e) => {
-    if (e.origin !== OLD || e.source !== window.opener || e.data?.type !== 'dzz-move') return
+    if (!OLD.includes(e.origin) || e.source !== window.opener || e.data?.type !== 'dzz-move') return
     let n = 0
     // wallet lists are merged by address, so wallets already made here are never overwritten
     const merge = (a, b) => {
@@ -46,9 +46,12 @@
         localStorage.setItem(k, here && here !== v && /private|keys|wallets/.test(k) ? merge(here, v) : v); n++
       }
     } catch {}
-    done(n)
+    // tell the old tab it is safe to follow (it goes to the same page here), then this window closes
+    try { window.opener.postMessage('dzz-move-done', e.origin) } catch {}
+    if (n) { document.getElementById('t').textContent = 'You are all set'; document.getElementById('m').textContent = `Moved ${n} saved item${n > 1 ? 's' : ''}.` }
+    setTimeout(() => { try { window.close() } catch {} done(n) }, 600)
   })
-  if (window.opener) { try { window.opener.postMessage('dzz-move-ready', OLD) } catch {} setTimeout(() => done(0), 15000) }
+  if (window.opener) { for (const o of OLD) try { window.opener.postMessage('dzz-move-ready', o) } catch {} setTimeout(() => done(0), 15000) }
   else done(0)
 })()
 </script>

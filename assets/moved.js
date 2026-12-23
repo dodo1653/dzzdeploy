@@ -1,28 +1,38 @@
-// dzz lives at dzzdeploy.pages.dev now. On the old address (dzzdeploy.vercel.app) a bar offers the move: it opens the new address
-// and hands over everything this browser keeps for dzz (access pass, sign-in, saved launch wallets and keys, settings), through a
-// postMessage channel locked to the two exact addresses. Nothing leaves the browser. On the new address, /move receives it.
+// dzz lives at dzzx.pages.dev now (2026-12-23; before that dzzdeploy.pages.dev, and dzzdeploy.vercel.app first). On an old address:
+//  - a browser holding nothing for dzz goes straight to the same page on the new address;
+//  - a browser holding dzz data (access pass, sign-in, saved wallets and their keys, settings) gets one full-screen card: its button
+//    opens the new address's /move page and hands everything over through a postMessage channel locked to the two exact addresses
+//    (nothing leaves the browser, nothing goes in a URL), then this tab goes to the new address too.
+// A server-side redirect would strand those keys: they live in this browser under the old address, only its own page can read them.
 ;(() => {
-  const OLD = 'https://dzzdeploy.vercel.app', NEW = 'https://dzzdeploy.pages.dev'
-  if (location.origin !== OLD) return
+  const OLD = ['https://dzzdeploy.pages.dev', 'https://dzzdeploy.vercel.app'], NEW = 'https://dzzx.pages.dev'
+  if (!OLD.includes(location.origin)) return
+  const path = location.pathname + location.search + location.hash
   const items = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^dzz/.test(k)) o[k] = localStorage.getItem(k) } } catch {} return o }
-  function move() {
-    const path = location.pathname + location.search + location.hash
+  let moved = false; try { moved = localStorage.getItem('dzz-moved-to') === NEW } catch {}
+  const have = Object.keys(items()).filter((k) => k !== 'dzz-moved-to').length
+  if (!have || moved) { location.replace(NEW + path); return }
+  function move(btn) {
     const w = window.open(NEW + '/move?next=' + encodeURIComponent(path), '_blank')
-    if (!w) { location.href = NEW + path; return }
-    const send = (e) => {
-      if (e.origin !== NEW || e.source !== w || e.data !== 'dzz-move-ready') return
-      w.postMessage({ type: 'dzz-move', items: items() }, NEW)
+    if (!w) { btn.textContent = 'Allow pop-ups for this site, then press again'; return }
+    btn.disabled = true; btn.textContent = 'Moving…'
+    const on = (e) => {
+      if (e.origin !== NEW || e.source !== w) return
+      if (e.data === 'dzz-move-ready') w.postMessage({ type: 'dzz-move', items: items() }, NEW)
+      else if (e.data === 'dzz-move-done') { try { localStorage.setItem('dzz-moved-to', NEW) } catch {} removeEventListener('message', on); location.replace(NEW + path) }
     }
-    addEventListener('message', send)
-    setTimeout(() => removeEventListener('message', send), 60000)
+    addEventListener('message', on)
   }
-  function bar() {
+  function card() {
     if (document.getElementById('dzzMoved')) return
     const b = document.createElement('div'); b.id = 'dzzMoved'
-    b.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:12px;background:#0d0e12;color:#eceef2;border:1px solid rgba(255,255,255,.14);font:500 13.5px/1.3 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:calc(100vw - 24px)'
-    b.innerHTML = '<span>dzz moved to <b style="font-weight:600">dzzdeploy.pages.dev</b>. Your wallets, sign-in and settings come with you.</span><button type="button" style="flex:none;border:0;border-radius:9px;padding:8px 12px;background:#eceef2;color:#0d0e12;font:600 13px Inter,system-ui,sans-serif;cursor:pointer">Move now</button>'
-    b.querySelector('button').onclick = move
+    b.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:16px;background:rgba(6,7,9,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font:400 14px/1.5 Inter,system-ui,sans-serif;color:#eceef2'
+    b.innerHTML = '<div style="width:min(420px,100%);padding:28px 26px 24px;border-radius:14px;background:#0d0e12;border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 60px rgba(0,0,0,.5)">'
+      + '<div style="font:600 19px/1.25 Inter,system-ui,sans-serif;margin-bottom:8px">dzz moved to dzzx.pages.dev</div>'
+      + '<p style="margin:0 0 18px;color:#a9adb5">Your wallets, keys, sign-in and settings are saved in this browser under the old address. One click brings them over; nothing leaves your browser.</p>'
+      + '<button type="button" style="width:100%;border:0;border-radius:10px;padding:12px 14px;background:#eceef2;color:#0d0e12;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Move to dzzx.pages.dev</button></div>'
+    const btn = b.querySelector('button'); btn.onclick = () => move(btn)
     document.body.appendChild(b)
   }
-  if (document.body) bar(); else addEventListener('DOMContentLoaded', bar)
+  if (document.body) card(); else addEventListener('DOMContentLoaded', card)
 })()

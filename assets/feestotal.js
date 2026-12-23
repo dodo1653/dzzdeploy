@@ -5,7 +5,7 @@
 ;(() => {
   const SITE = 'https://dzzdeploy.vercel.app', STORE = 'https://dzz-store.trenchcounty.workers.dev', WSOL = 'So11111111111111111111111111111111111111112'
   const root = document.getElementById('feesTotal'); if (!root) return
-  const local = location.origin !== SITE && !/dzzdeploy/.test(location.hostname)
+  const local = location.origin !== SITE && !/dzzdeploy|dzzx/.test(location.hostname)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   // a SOL figure: the Solana mark, the whole part in full, the decimals a step quieter (same look as assets/figures.js, kept here so the desktop app needs nothing else)
   const MARK = `<img class="m" src="${local ? SITE : ''}/assets/venues/sol.svg" alt="" aria-hidden="true">`

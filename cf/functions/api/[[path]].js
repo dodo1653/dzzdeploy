@@ -1,4 +1,4 @@
-// dzzdeploy.pages.dev: every /api/* call is answered by the same dzz API as dzzdeploy.vercel.app (one backend, one set of data).
+// dzzx.pages.dev (and the old dzzdeploy.pages.dev): every /api/* call is answered by the same dzz API as dzzdeploy.vercel.app (one backend, one set of data).
 // The request goes through unchanged (method, headers, body, query); the answer comes back unchanged.
 const API = 'https://dzzdeploy.vercel.app'
 

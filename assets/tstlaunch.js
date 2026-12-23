@@ -1,12 +1,12 @@
 // dzz "Deploy TST first" (user 2026-12-22): before a real launch, put a bare test coin on pump.fun from the SAME wallet the
 // launch will use (a dzz wallet picked in "Launch from", the private launch wallet, or the connected Phantom), so the dev
 // wallet shows a TST test before the real coin. Name and ticker TST, no picture, no dev buy, a plain random address; the
-// details are a fixed blank file (https://dzzdeploy.pages.dev/tst.json), so nothing is uploaded. It does not count as the
+// details are a fixed blank file (https://dzzx.pages.dev/tst.json), so nothing is uploaded. It does not count as the
 // wallet's launch: the private launch wallet stays unused for the real coin, and nothing goes to the leaderboard.
 // Costs only pump.fun's create rent + the network fee (about 0.02 SOL).
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const URI = 'https://dzzdeploy.pages.dev/tst.json', LK = 'dzz-tst-last'
+  const URI = 'https://dzzx.pages.dev/tst.json', LK = 'dzz-tst-last'
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const short = (a) => (a ? a.slice(0, 4) + '…' + a.slice(-4) : '')
   const g = (name) => { try { return (0, eval)(name) } catch { return undefined } }   // the app page's script-level let / const
