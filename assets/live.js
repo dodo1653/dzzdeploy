@@ -1141,6 +1141,7 @@
     try {
       const note = (k, sig) => { if (k === 'sent' && sig) t.set(`${Kind} sent`, { sig }) }
       const r = await E[kind + 'Bundle']({ mint: s.mint, wallets: list, ...speed(kind), ...(s.venue === 'met' && s.pool ? { pool: s.pool } : {}) }, note)
+      if (kind === 'sell' && r?.toSol?.some?.((x) => x.error)) toast(`Sold, but swapping the ${QSYM()} back to SOL failed for ${r.toSol.filter((x) => x.error).length} wallet(s): press Back to SOL`, { kind: 'err', ttl: 15000 })
       // per-wallet results: [{ ok, sig, error, sol }] (the kit throws only when nothing landed)
       const res = Array.isArray(r?.results) ? r.results : null, ok = res ? res.filter((x) => x?.ok) : null, bad = res ? res.filter((x) => x && !x.ok) : []
       const sig = ok?.[0]?.sig || r?.sigs?.[0]

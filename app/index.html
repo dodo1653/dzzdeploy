@@ -1221,7 +1221,7 @@ html body #accIn > .phero .pav { margin-top: 0 !important; background-color: #16
           <ul><li>Keep dzz open and signed in (this site, or the dzz app on your PC)</li><li>Open Axiom, GMGN or Padre in another tab</li><li>Press Vamp or a deploy button on any coin card</li><li>Deploys launch from your "Launch from" wallet: Phantom asks to approve, a dzz wallet launches straight away</li><li>No extension login, no keys: dzz does the launching</li><li>Callout: be signed in to pump.fun in the same browser and hold the coin in a wallet linked to it; Shift+click writes a one-off line</li></ul>
           <h5>Chrome</h5>
           <ol><li>Download and unzip the Chrome build</li><li>Open <code>chrome://extensions</code> and turn on Developer mode</li><li>Load unpacked and pick the unzipped <code>dzz-extension</code> folder</li><li>Edge: the same at <code>edge://extensions</code>. If the buttons don't show on Axiom, open the extension's Details and turn on site access for it</li><li>Updating: unzip over the old folder, press Reload on the extension, then refresh Axiom</li></ol>
-          <div class="meta"><span>Version</span><b>v1.2.4</b><span>Released</span><b>Dec 23, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
+          <div class="meta"><span>Version</span><b>v1.2.5</b><span>Released</span><b>Dec 23, 2026</b><span>Works with</span><b>Chrome · Edge · Brave</b></div>
           <a class="btn primary dl" href="/ext/dzz-extension.zip" download><svg class="ic"><use href="/assets/icons.svg#arrow"/></svg>Download for Chrome</a>
         </div>
       </div>
@@ -1530,7 +1530,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=sol1'
+const METEORA_JS = '/assets/meteora.js?v=sol2'
 let vampQ = null, vampApplying = false   // the vamped coin's pair, kept across venue switches (see applyVampPair)
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
@@ -3765,7 +3765,7 @@ summary(); stats()
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
-<script src="/assets/live.js?v=16"></script>
+<script src="/assets/live.js?v=17"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=10"></script>
 <script src="/assets/coinpage.js?v=11"></script>
