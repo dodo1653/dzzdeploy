@@ -60,10 +60,16 @@
   const qUsd = () => (met() ? (S.qsol !== false ? usd() : S.qUsd || (S.perSol && usd() ? usd() / S.perSol : 0)) : usd())   // a token pair: Jupiter's price, else SOL/USD over the pool's own rate
   // the pair's mark next to a figure: the Solana logo (as figures.js draws it), a token pair's own Jupiter icon, else its ticker after the number
   const SOLM = '<img class="solm" src="/assets/venues/sol.svg" alt="" aria-hidden="true">'
-  const MK = () => (QSYM() === 'SOL' ? SOLM : S?.qicon ? `<img class="solm lvc-qi" src="${esc(S.qicon)}" alt="" aria-hidden="true">` : '')
-  const fA = (v, d) => (QSYM() !== 'SOL' && v != null && isFinite(v) && v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v, d))   // WBTC-size figures keep 3 significant digits
-  const amt = (v, d) => (MK() ? MK() + fA(v, d) : fA(v, d) + ' ' + esc(QSYM()))   // HTML
-  const amtT = (v, d) => fA(v, d) + ' ' + QSYM()                                     // plain text (toasts, titles)
+  // a Meteora coin paired with a token (ZEC, HYPE ...): every figure is SHOWN in SOL at the pool's own rate, with $ beside it
+  // (2026-12-23, owner: "everything priced in zcash is hard to comprehend, everything should be dealt with in sol"). The pair's
+  // units stay underneath (trades, totals); only the display converts. USDC / USDT pairs keep their own units.
+  const PX = () => met() && S.qsol === false && S.perSol > 0 && !/^(USDC|USDT)$/i.test(S.qsym || '')
+  const inS = (v) => (PX() && v != null && isFinite(v) ? v / S.perSol : v)
+  const DSYM = () => (PX() ? 'SOL' : QSYM())
+  const MK = () => (DSYM() === 'SOL' ? SOLM : S?.qicon ? `<img class="solm lvc-qi" src="${esc(S.qicon)}" alt="" aria-hidden="true">` : '')
+  const fA = (v, d) => { v = inS(v); return DSYM() !== 'SOL' && v != null && isFinite(v) && v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v, d) }   // WBTC-size figures keep 3 significant digits
+  const amt = (v, d) => (MK() ? MK() + fA(v, d) : fA(v, d) + ' ' + esc(DSYM()))   // HTML
+  const amtT = (v, d) => fA(v, d) + ' ' + DSYM() + (qUsd() && v ? ' (' + fUsd(Math.abs(v) * qUsd()) + ')' : '')   // plain text (toasts, titles), $ beside
   const toSolQ = (v) => (v == null ? null : met() && S.qsol === false ? (S.perSol ? v / S.perSol : null) : v)
 
   // ---------------------------------------------------------------- base58
@@ -319,13 +325,13 @@
 .lv-a { min-width: 0; display: flex; flex-direction: column; }
 .lv-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: #0a0a0a; border: 1px solid #1f2024; }
 .lv-seg button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; font: 500 11.5px var(--ui); color: #676e70; } .lv-seg button.lvc-on { background: #1f2024; color: #f0f5f5; }
-.lv-ah { display: grid; grid-template-columns: 62px 40px minmax(76px, 1fr) 62px minmax(96px, 1.3fr) 22px; gap: 6px; padding: 6px 14px; border-bottom: 1px solid #1f2024; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; }
+.lv-ah { display: grid; grid-template-columns: 62px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; padding: 6px 14px; border-bottom: 1px solid #1f2024; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; }
 .lv-rows { flex: 1; max-height: 470px; min-height: 200px; overflow: auto; scrollbar-width: thin; }
-.lv-r { display: grid; grid-template-columns: 62px 40px minmax(76px, 1fr) 62px minmax(96px, 1.3fr) 22px; gap: 6px; align-items: center; padding: 4px 14px; border-bottom: 1px solid #141518; font: 400 12px var(--mono); color: #8a9093; }
+.lv-r { display: grid; grid-template-columns: 62px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; align-items: center; padding: 4px 14px; border-bottom: 1px solid #141518; font: 400 12px var(--mono); color: #8a9093; }
 .lv-r.lvc-nw { animation: lvfade .5s ease-out; }
 .lv-r .lvc-sd { font: 600 10.5px var(--ui); letter-spacing: .4px; }
 .lv-r .lvc-am { position: relative; padding: 2px 6px; border-radius: 4px; color: #f0f5f5; overflow: hidden; } .lv-r .lvc-am i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; opacity: .16; }
-.lv-r .lvc-am span { position: relative; }
+.lv-r .lvc-am span { position: relative; } .lv-r .lvc-am .lvc-usd { font-style: normal; margin-left: 5px; color: #7b8285; font-size: .9em; }
 .lv-r.lvc-buy .lvc-am i { background: var(--u); } .lv-r.lvc-sell .lvc-am i { background: var(--d); }
 .lv-r .lvc-mc { color: #8a9093; }
 .lv-r .lvc-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -673,9 +679,9 @@
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(S.name || sym)}</strong>${S.sym ? "<span>" + esc(sym) + "</span>" : ""}</div>
           <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button><button type="button" data-act="check" title="Mint / freeze authority, top holders, dev, bundled at launch">Check</button>${met() ? `<span class="lv-badge">Meteora${c?.migrated ? '' : ' DBC'}${QSYM() !== 'SOL' ? ' · ' + esc(QSYM()) : ''}</span><a href="https://jup.ag/tokens/${esc(S.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
       <div class="lv-st">
-        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${QSYM() === 'SOL' ? fSol(c.mcSol, 1) : fA(c.mcSol)} ${esc(QSYM())}</small>` : '<small>&nbsp;</small>'}</div>
+        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${DSYM() === 'SOL' ? fSol(inS(c.mcSol), 1) : fA(c.mcSol)} ${esc(DSYM())}</small>` : '<small>&nbsp;</small>'}</div>
         <div><span class="lvc-lb">${met() && c?.migrated ? 'Graduated' : 'Curve'}</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
-        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(QSYM())} outside wallets put in: their buys minus their sells"><span class="lvc-lb">Others ${MK() || esc(QSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b></div>
+        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(DSYM())} outside wallets put in: their buys minus their sells${u ? ' (' + fUsd(Math.abs(t.others) * u) + ')' : ''}"><span class="lvc-lb">Others ${MK() || esc(DSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b></div>
         ${S.fees ? `<div class="lv-fees" title="${esc(S.fees.who)} can claim these now, with the key already in this browser"><span class="lvc-lb">Creator fees</span><b>${S.fees.amt > 0 ? (S.fees.unit === 'SOL' ? SOLM + fSol(S.fees.amt, 4) : fA(S.fees.amt) + ' ' + esc(S.fees.unit)) : '0'}</b><button type="button" class="lv-claim" data-act="claim"${S.fees.amt > 0 && !S.fees.busy ? '' : ' disabled'}>${S.fees.busy ? 'Claiming…' : 'Claim'}</button></div>` : ''}
         <span class="lv-sep"></span>
         <div><span class="lvc-lb">Bought</span><b>${amt(t.bought)}</b>${usdl(t.bought)}</div>
@@ -693,8 +699,8 @@
     const fee = met() && c?.feeBps != null && !c.complete ? `fee ${(c.feeBps / 100).toFixed(c.feeBps % 100 ? 2 : 0)}%${c.feeBps >= 1000 ? ' (anti-snipe)' : ''}` : ''
     P.querySelector('#lvSpeed').textContent = [d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : '', fee].filter(Boolean).join(' · ')
     const setH = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h } }
-    setH(P.querySelector('#lvTotH'), 'Total ' + (MK() || esc(QSYM())))
-    setH(P.querySelector('#lvBuyH'), met() && S.qsol === false ? `Buy ${SOLM}<span style="text-transform:none">as ${esc(QSYM())}</span>` : 'Buy ' + SOLM)
+    setH(P.querySelector('#lvTotH'), 'Total ' + (MK() || esc(DSYM())))
+    setH(P.querySelector('#lvBuyH'), 'Buy ' + SOLM)
     const tk = P.querySelector('#lvTasks'), tkn = P.querySelector('#lvTkNone'); if (tk && tkn) { const none = !tk.textContent.trim(); if (tkn.hidden !== !none) { tkn.hidden = !none; tk.hidden = none } }
     const tn = P.querySelector('#lvTkN'); if (tn) tn.textContent = window.DzzTasks?.running?.()?.mint === S.mint ? 'running' : ''
     P.querySelectorAll('[data-act="dev100"], [data-act="devpct"]').forEach((b) => (b.disabled = !d || (!d.secret && !tasksOn())))
@@ -706,7 +712,7 @@
     const blk = S.launchSlot != null && tr.slot - S.launchSlot <= 1 && tr.slot >= S.launchSlot ? tr.slot - S.launchSlot : null
     const snipe = !o && tr.buy && blk != null
     const who = o ? `<span class="lvc-chip" title="${esc(o.addr)}">${esc(o.name)}</span>` : `<span title="${esc(tr.user)}">${esc(tr.user.slice(0, 4))}</span>${snipe ? `<span class="lvc-fl">B${blk}</span>` : ''}`
-    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}"><span>${clock(tr.t)}</span><span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${fSol(tr.sol)}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
+    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}"><span>${clock(tr.t)}</span><span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${fA(tr.sol)}${qUsd() ? `<em class="lvc-usd">${fUsd(tr.sol * qUsd())}</em>` : ''}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
   }
   const passes = (tr) => S.filter === 'all' || (S.filter === 'own' ? !!tr.own : !tr.own)
   function paintRows(full, added) {
@@ -819,7 +825,7 @@
     if (!P || !S) return; const c = S.ch, st = c.feed?.state
     P.querySelectorAll('#lvTf [data-tf]').forEach((b) => b.classList.toggle('lvc-on', +b.dataset.tf === c.tf))
     P.querySelectorAll('#lvUnit [data-unit]').forEach((b) => b.classList.toggle('lvc-on', b.dataset.unit === c.unit))
-    const nb = P.querySelector('#lvCur [data-cur=native]'); if (nb) { nb.textContent = st?.qsym || 'SOL'; nb.style.display = st?.stable ? 'none' : '' }
+    const nb = P.querySelector('#lvCur [data-cur=native]'); if (nb) { nb.textContent = met() ? 'SOL' : st?.qsym || 'SOL'; nb.style.display = st?.stable ? 'none' : '' }
     P.querySelectorAll('#lvCur [data-cur]').forEach((b) => b.classList.toggle('lvc-on', b.dataset.cur === c.cur))
   }
   // a toolbar click: timeframe, MCap / Price, USD / quote coin (remembered in dzz-chart)
@@ -842,7 +848,7 @@
     S.dirty.chart = false
     const st = c.feed?.state || {}
     const kt = [S.sym, c.unit, c.tf, c.cur, st.qsym].join('|')
-    if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : st.qsym || 'SOL'}`) }
+    if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : met() ? 'SOL' : st.qsym || 'SOL'}`) }
     c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : st.jup === 'ok' ? 'Jupiter' + (!S.view && streamUp() ? ' + dzz stream' : '') : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
     if (S.view) return
     const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9', qu = c.feed?.usd() || usd()
@@ -854,7 +860,7 @@
     for (const tr of S.trades.values()) if (tr.own) {
       const dev = !!S.dev?.addr && tr.own.addr === S.dev.addr, d = new Date(tr.t), F = DzzChart.fmt
       bubs.push({ time: Math.floor(tr.t / 1000), value: cv(tr.mc) ?? undefined, kind: dev ? 'dev' : 'mine', side: tr.buy ? 'buy' : 'sell', letter: 'M',
-        tip: { title: `${dev ? 'Dev' : tr.own.name || 'You'} ${tr.buy ? 'bought' : 'sold'}`, lines: [`${F(tr.sol)} ${S.venue === 'met' ? QSYM() : 'SOL'}${tr.fee ? ' · fees ' + F(tr.fee) : ''}`, tr.mc ? 'MC ' + (qu && !met() ? '$' + F(tr.mc * qu) : F(tr.mc) + ' SOL') : '', `${d.toLocaleTimeString([], { hour12: false })} · ${short(tr.own.addr)}`].filter(Boolean) } })
+        tip: { title: `${dev ? 'Dev' : tr.own.name || 'You'} ${tr.buy ? 'bought' : 'sold'}`, lines: [`${amtT(tr.sol)}${tr.fee ? ' · fees ' + amtT(tr.fee) : ''}`, tr.mc ? 'MC ' + (qu && !met() ? '$' + F(tr.mc * qu) : F(tr.mc) + ' SOL') : '', `${d.toLocaleTimeString([], { hour12: false })} · ${short(tr.own.addr)}`].filter(Boolean) } })
     }
     const km = bubs.map((m) => m.time + m.kind + m.side + (m.value || 0).toPrecision(5)).join(',')
     if (km !== c.keyM) { c.keyM = km; c.api.setMarkers([]); if (c.api.setBubbles) c.api.setBubbles(bubs); else c.api.setMarkers(bubs.map((b) => ({ time: b.time, kind: (b.kind === 'dev' ? 'dev' : '') + b.side }))); ownSave(S) }

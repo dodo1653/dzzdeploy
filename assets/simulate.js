@@ -142,7 +142,8 @@
       try { eng = C.dbc({ config: M.rules({ feeBps: m.fee, antiSnipe: m.snipe, graduateAt: m.grad, startAt: m.start, quoteDecimals: dec, perSol: q ? m.rate : 1, adv: m.adv }), quoteDecimals: dec }) }
       catch (e) { return bl(label, 'These Meteora settings do not make a valid curve.', String(e.message || e).slice(0, 160)) }
       const fee0 = eng.feeBpsAt(0) / 100, feeEnd = m.fee / 100, secs = Math.max(10, Math.round(+m.adv?.snipeSecs || 120))
-      const note = `Dynamic Bonding Curve: starts at a ${unitf(eng.mc())} ${unit} market cap; the curve fills after ${unitf(eng.target())} ${unit} of buying, at ${unitf(m.grad * (q ? m.rate : 1))} ${unit}. ` +
+      const sv = (n) => (q && m.rate > 0 ? unitf(n / m.rate) + ' SOL' : unitf(n) + ' ' + unit)   // a token pair reads in SOL at today's rate
+      const note = `Dynamic Bonding Curve${q ? ` priced in ${unit}` : ''}: starts at a ${sv(eng.mc())} market cap; the curve fills after ${sv(eng.target())} of buying, at ${sv(m.grad * (q ? m.rate : 1))}. ` +
         (m.snipe ? `Anti-snipe fee ${fee0}% at launch, ${feeEnd}% from ${clock(secs)}; your dev buy pays ${feeEnd}%.` : `Every trade pays ${feeEnd}%.`) + (m.adv?.dynamicFee ? ' Dynamic fee on (it starts at 0).' : '')
       const qUsd = q ? (q.mint === USDC ? 1 : usd() && m.rate ? usd() / m.rate : await usdOf(q.mint)) : usd()
       const cut = []
@@ -234,9 +235,11 @@
   // ---------------------------------------------------------------- formatting (V: the venue of the run on screen)
   let V = null
   const unitf = (n) => { const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : a >= 1e4 ? Math.round(n).toLocaleString('en-US') : a >= 100 ? n.toFixed(1) : a >= 10 ? n.toFixed(2) : a >= 1 ? n.toFixed(3) : a === 0 ? '0' : a >= 0.001 ? n.toFixed(4) : n.toPrecision(2) }
+  // a Meteora coin paired with a token: the play runs in the pair's units, the page SHOWS SOL at today's rate ($ stays beside)
+  const toS = (n) => (V?.buyRate > 0 && V.buyRate !== 1 && n != null ? n / V.buyRate : n), DU = () => (V?.buyRate > 0 && V.buyRate !== 1 ? 'SOL' : V?.unit || 'SOL'), unitfS = (n) => unitf(toS(n))
   const big = (n) => (n >= 1e9 ? +(n / 1e9).toFixed(3) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(1) + 'K' : String(Math.round(n)))
   const dollars = (v) => '$' + (v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? (v / 1e3).toFixed(1) + 'K' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : v >= 10 ? v.toFixed(0) : v.toFixed(2))
-  const nat = (n) => unitf(n) + ' ' + (V?.unit || 'SOL')
+  const nat = (n) => unitfS(n) + ' ' + DU()
   const money = (n) => (V?.qUsd ? dollars(n * V.qUsd) : nat(n))     // a market cap (in the pair's unit) in dollars when its price is known
   const tokf = (raw) => { const n = Number(raw) / 1e6; return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toFixed(0) }
   const pct = (n) => (n >= 10 ? n.toFixed(1) : n.toFixed(2)) + '%'
@@ -389,34 +392,34 @@
     }
     $('smRoll').disabled = !(S.mode === 'spread' && picked) && !bOk
     res = simulate(S, v, seed)
-    if (res.over && !res.trades.length) return empty(`This dev buy is more than the whole curve takes: ${vn} would refuse it.`, `About ${unitf(res.over.fits)} ${v.unit} fills the curve. Lower the dev buy.`, v.label)
+    if (res.over && !res.trades.length) return empty(`This dev buy is more than the whole curve takes: ${vn} would refuse it.`, `About ${unitfS(res.over.fits)} ${v.unit} fills the curve. Lower the dev buy.`, v.label)
     mode = 'time'   // the time chart only (the curve view is gone)
     if (first || win < res.lastT) { win = (WINDOWS.find(([w]) => w >= res.lastT * 1.08 + 5) || WINDOWS[WINDOWS.length - 1])[0]; bk = { 60: 1, 300: 1, 900: 5, 1800: 15, 3600: 30 }[win] }
     paint()
   }
   function paint() {
     hov = -1
-    const r = res, bt = r.buyTask, nIn = r.trades.length, u = V.unit
+    const r = res, bt = r.buyTask, nIn = r.trades.length, u = DU()
     const stat = (k, v, s, bar) => `<div class="sm-st"><span>${k}</span><b>${v}</b>${bar != null ? `<div class="bar"><i style="width:${Math.min(100, bar).toFixed(1)}%"></i></div>` : `<small>${s}</small>`}</div>`
     const after = r.trades.filter((x) => x.t > win).length
-    const cut = [...V.cut, r.over ? `A later buy of ${unitf(r.over.amt)} ${u} would be more than the curve has left, so it is not played.` : ''].filter(Boolean)
+    const cut = [...V.cut, r.over ? `A later buy of ${unitfS(r.over.amt)} ${u} would be more than the curve has left, so it is not played.` : ''].filter(Boolean)
     dropChart()
     $('smBody').innerHTML = `${venLine(V.label, V.note)}${cut.length ? `<div class="sm-cut">${cut.map(esc).join(' ')}</div>` : ''}<div class="sm-stats">
         ${stat('Opening MC', money(r.openMc), V.qUsd ? `${nat(r.openMc)} · from ${money(r.startMc)}` : `from ${money(r.startMc)} before launch`)}
         ${stat('Curve filled', pct(r.curvePct), '', r.curvePct)}
         ${stat('First block', pct(r.firstPct), 'of supply, in the launch block')}
         ${stat('Held at end', pct(r.heldPct), `of supply, ${r.wallets.length} wallet${r.wallets.length === 1 ? '' : 's'}`)}
-        ${stat(esc(u) + ' spent', unitf(r.spent), `${V.qUsd ? dollars(r.spent * V.qUsd) + ' · ' : ''}${unitf(r.fees)} fees`)}
-        ${stat('Trades', String(nIn), span(r.lastT) + (r.back ? ` · ${unitf(r.back)} ${esc(u)} back` : ''))}
+        ${stat(esc(u) + ' spent', unitfS(r.spent), `${V.qUsd ? dollars(r.spent * V.qUsd) + ' · ' : ''}${unitfS(r.fees)} fees`)}
+        ${stat('Trades', String(nIn), span(r.lastT) + (r.back ? ` · ${unitfS(r.back)} ${esc(u)} back` : ''))}
       </div>
       <div class="sm-chart"><div class="sm-tb">
           ${mode === 'time' ? `<div class="sm-seg" id="smWin">${WINDOWS.map(([w, l]) => `<button type="button" data-w="${w}"${w === win ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
           <div class="sm-seg" id="smBk">${BUCKETS.map(([b, l]) => `<button type="button" data-b="${b}"${b === bk ? ' class="on"' : ''}${win / b > MAX_BARS || win / b < 10 ? ' disabled' : ''}>${l}</button>`).join('')}</div>` : `<span class="lbl">${esc(u)} raised → market cap</span>`}
           <span class="sp"></span>
-          <span class="mc">${mode === 'curve' ? `<em>raised</em> ${unitf(r.raised)} <em>of</em> ${unitf(r.target)} ${esc(u)} <em>· MC</em> ${money(r.path[0][1])} <em>→</em> ${money(r.path[r.path.length - 1][1])} <em>at the top</em>` : `<em>MC</em> ${money(r.startMc)} <em>→</em> ${money(r.endMc)}${r.peakMc > r.endMc * 1.001 ? ` <em>· peak</em> ${money(r.peakMc)}` : ''}${r.complete ? ' <em>· curve complete</em>' : ''}${after ? ` <em>· ${after} trade${after === 1 ? '' : 's'} after ${WINDOWS.find(([w]) => w === win)[1]}</em>` : ''}`}</span>
+          <span class="mc">${mode === 'curve' ? `<em>raised</em> ${unitfS(r.raised)} <em>of</em> ${unitfS(r.target)} ${esc(u)} <em>· MC</em> ${money(r.path[0][1])} <em>→</em> ${money(r.path[r.path.length - 1][1])} <em>at the top</em>` : `<em>MC</em> ${money(r.startMc)} <em>→</em> ${money(r.endMc)}${r.peakMc > r.endMc * 1.001 ? ` <em>· peak</em> ${money(r.peakMc)}` : ''}${r.complete ? ' <em>· curve complete</em>' : ''}${after ? ` <em>· ${after} trade${after === 1 ? '' : 's'} after ${WINDOWS.find(([w]) => w === win)[1]}</em>` : ''}`}</span>
         </div><div class="sm-cv" id="smCv"><canvas id="smCanvas"></canvas><div class="sm-tip" id="smTip" hidden></div></div></div>
       <div class="sm-tbl"><table><thead><tr><th>Wallet</th><th>Role</th><th class="r">${esc(u)} in</th><th class="r">${esc(u)} out</th><th class="r">Tokens</th><th class="r">Supply</th><th class="r">Avg entry MC</th></tr></thead><tbody>${rows(r)}</tbody>
-        <tfoot><tr><td><b>Total</b></td><td>${nIn} trade${nIn === 1 ? '' : 's'}</td><td class="r">${unitf(r.spent)}</td><td class="r">${r.back ? unitf(r.back) : '<span class="neg">–</span>'}</td><td class="r">${tokf(r.wallets.reduce((a, w) => a + w.tokIn - w.tokOut, 0n))}</td><td class="r">${pct(r.heldPct)}</td><td class="r">${(() => { const t = r.wallets.reduce((a, w) => a + w.tokIn, 0n); return t ? money(avgMc(r.spent, t)) : '–' })()}</td></tr></tfoot></table></div>
+        <tfoot><tr><td><b>Total</b></td><td>${nIn} trade${nIn === 1 ? '' : 's'}</td><td class="r">${unitfS(r.spent)}</td><td class="r">${r.back ? unitfS(r.back) : '<span class="neg">–</span>'}</td><td class="r">${tokf(r.wallets.reduce((a, w) => a + w.tokIn - w.tokOut, 0n))}</td><td class="r">${pct(r.heldPct)}</td><td class="r">${(() => { const t = r.wallets.reduce((a, w) => a + w.tokIn, 0n); return t ? money(avgMc(r.spent, t)) : '–' })()}</td></tr></tfoot></table></div>
       ${bt ? `<div class="sm-foot">Buy task: ${bt.n} of ${bt.total} buys, ${unitf(bt.spent)} of ${S.tasks.buy.budget} ${esc(u)} budget${bt.why ? ', stopped: ' + esc(bt.why) : bt.done ? '' : ', still going at 1 h'}.${!V.qUsd && +S.tasks.buy.stopK ? ' The stop at market cap needs the SOL price, which is not loaded yet.' : ''}</div>` : ''}`
     mode = 'time'
     if (mode === 'time') {
@@ -434,7 +437,7 @@
       const held = w.tokIn - w.tokOut, avg = w.tokIn ? money(avgMc(w.in, w.tokIn)) : '–'
       return `<tr><td><b>${esc(w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr))}</b>${w.addr ? `<code>${esc(short(w.addr))}</code>` : ''}</td>
         <td>${[...w.roles].map((k) => `<span class="sm-role"><i style="background:${ROLE[k][2]}"></i>${ROLE[k][0]}</span>`).join('')}</td>
-        <td class="r">${unitf(w.in)}</td><td class="r">${w.out ? unitf(w.out) : '<span class="neg">–</span>'}</td><td class="r">${tokf(held)}</td><td class="r">${pct((Number(held) / r.supply) * 100)}</td><td class="r">${avg}</td></tr>`
+        <td class="r">${unitfS(w.in)}</td><td class="r">${w.out ? unitfS(w.out) : '<span class="neg">–</span>'}</td><td class="r">${tokf(held)}</td><td class="r">${pct((Number(held) / r.supply) * 100)}</td><td class="r">${avg}</td></tr>`
     }).join('')
   }
   // Etchy: its curve lives on Etchy's server; its public dev-buy quote is the one exact figure dzz can show
@@ -496,9 +499,9 @@
           try { dzc.volume.applyOptions({ visible: false }) } catch {}
         }
         if (dzc.setBubbles && res) {
-          const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = V?.unit || 'SOL'
+          const names = new Map(res.wallets.map((w) => [w.key, w.key === 'dev' ? 'Dev wallet' : w.name || short(w.addr)])), u = DU()
           dzc.setBubbles(res.trades.map((t) => ({ time: T0 + Math.floor(t.t / bk) * bk, value: t.m1, kind: t.role === 'dev' ? 'dev' : 'mine', side: t.side, letter: t.role === 'dev' ? 'D' : (ROLE[t.role]?.[1] || 'M'),
-            tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitf(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
+            tip: { title: `${names.get(t.key) || 'Your wallet'} ${t.side === 'sell' ? 'sold' : 'bought'}`, lines: [`${unitfS(t.amt)} ${u}${V?.qUsd ? ' · ' + dollars(t.amt * V.qUsd) : ''}`, 'MC ' + money(t.m1), t.t === 0 ? 'in the launch block' : `${t.t < 60 ? t.t.toFixed(1) + ' s' : Math.round(t.t / 60) + ' min'} after launch`] } })), { visible: true })
         }
         const c = dzc, n = c.bars().length, fit = () => { if (dzc !== c) return; try { const ts = c.chart?.timeScale?.(); if (ts) ts.setVisibleLogicalRange(n < 60 ? { from: n - 60, to: n + 4 } : { from: -1, to: n }); else c.fit() } catch {} }   // every bar in view (fitContent kept the first one out)
         fit(); requestAnimationFrame(fit); setTimeout(fit, 250); view = null; $('smTip').hidden = true; return
@@ -516,7 +519,7 @@
   const UP = '#4ed8be', DN = '#f26d7e'
   // chart prices at full precision (USD market cap when the SOL price is known, else the pair unit)
   function pxf(v) {
-    if (!V?.qUsd) return unitf(v) + ' ' + (V?.unit || 'SOL')
+    if (!V?.qUsd) return unitfS(v) + ' ' + DU()
     v *= V.qUsd
     const a = Math.abs(v), sig = (n, d) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
     return '$' + (a >= 1e9 ? sig(v / 1e9, 3) + 'B' : a >= 1e6 ? sig(v / 1e6, 3) + 'M' : a >= 1e5 ? sig(v / 1e3, 2) + 'K' : a >= 100 ? sig(v, 2) : a >= 1 ? sig(v, 4) : v.toPrecision(4))
@@ -620,13 +623,13 @@
   }
   function hover(e) {
     if (!view) return
-    const r = $('smCv').getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('smTip'), u = esc(V.unit)
+    const r = $('smCv').getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('smTip'), u = esc(DU())
     if (mx < view.L || mx > view.L + view.pw || my < view.T || my > view.T + view.ph) { tip.hidden = true; if (hov !== -1) { hov = -1; draw() } return }
     if (view.kind === 'curve') {
       const px = Math.round(mx - view.L); if (px !== hov) { hov = px; draw() }
       const q = (px / view.pw) * view.qmax, P = res.path, i = Math.min(P.length - 1, Math.max(0, Math.round((q / view.qmax) * (P.length - 1)))), near = res.trades.filter((t) => Math.abs(view.x(t.q1) - mx) < 9)
-      tip.innerHTML = `<div class="h">${unitf(P[i][0])} ${u} raised</div><div class="r"><span>MC</span><b>${money(P[i][1])}</b></div>${V.qUsd ? `<div class="r"><span></span><b>${nat(P[i][1])}</b></div>` : ''}
-        ${near.map((t) => `<div class="r" style="margin-top:3px"><span>${t.side === 'sell' ? 'Sell · ' : ''}${ROLE[t.role][0]}</span><b>${unitf(t.amt)} ${u}</b></div>`).join('')}`
+      tip.innerHTML = `<div class="h">${unitfS(P[i][0])} ${u} raised</div><div class="r"><span>MC</span><b>${money(P[i][1])}</b></div>${V.qUsd ? `<div class="r"><span></span><b>${nat(P[i][1])}</b></div>` : ''}
+        ${near.map((t) => `<div class="r" style="margin-top:3px"><span>${t.side === 'sell' ? 'Sell · ' : ''}${ROLE[t.role][0]}</span><b>${unitfS(t.amt)} ${u}</b></div>`).join('')}`
       return place(tip, r, mx, my)
     }
     const i = Math.floor((mx - view.L) / view.bw)
@@ -636,7 +639,7 @@
     for (const t of b.tr) { const k = (t.side === 'sell' ? 'Sell · ' : '') + ROLE[t.role][0], o = byRole.get(k) || { n: 0, amt: 0 }; o.n++; o.amt += t.amt; byRole.set(k, o) }
     tip.innerHTML = `<div class="h">${clock(i * bk)}${bk > 1 ? '–' + clock((i + 1) * bk) : ''}</div>
       <div class="r"><span>O</span><b>${money(b.o)}</b></div><div class="r"><span>H</span><b>${money(b.h)}</b></div><div class="r"><span>L</span><b>${money(b.l)}</b></div><div class="r"><span>C</span><b>${money(b.c)}</b></div>
-      ${[...byRole].map(([k, o]) => `<div class="r" style="margin-top:3px"><span>${esc(k)} ×${o.n}</span><b>${unitf(o.amt)} ${u}</b></div>`).join('') || '<div class="h" style="margin:3px 0 0">no trades</div>'}`
+      ${[...byRole].map(([k, o]) => `<div class="r" style="margin-top:3px"><span>${esc(k)} ×${o.n}</span><b>${unitfS(o.amt)} ${u}</b></div>`).join('') || '<div class="h" style="margin:3px 0 0">no trades</div>'}`
     place(tip, r, mx, my)
   }
 
