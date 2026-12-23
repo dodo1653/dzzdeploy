@@ -70,6 +70,11 @@
   const fA = (v, d) => { v = inS(v); return DSYM() !== 'SOL' && v != null && isFinite(v) && v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v, d) }   // WBTC-size figures keep 3 significant digits
   const amt = (v, d) => (MK() ? MK() + fA(v, d) : fA(v, d) + ' ' + esc(DSYM()))   // HTML
   const amtT = (v, d) => fA(v, d) + ' ' + DSYM() + (qUsd() && v ? ' (' + fUsd(Math.abs(v) * qUsd()) + ')' : '')   // plain text (toasts, titles), $ beside
+  const fA0 = (v) => (v == null || !isFinite(v) ? '–' : v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v))   // the pair's units, no ticker (the column header names it)
+  const fQ = (v) => (v == null || !isFinite(v) ? '–' : (v !== 0 && Math.abs(v) < 1 ? String(+Math.abs(v).toPrecision(3) * Math.sign(v)) : fSol(v)) + ' ' + QSYM())   // in the pair's own units
+  const alt = (v, u) => [u ? fUsd(v * u) : '', PX() ? fQ(v) : ''].filter(Boolean).join(' · ')          // the alternatives under a SOL figure: $ and the pair token
+  const altH = (v, u, sg = '') => (u ? `<small>${sg}${fUsd(v * u)}</small>` : '') + (PX() ? `<small class="lvc-q">${sg}${esc(fQ(v))}</small>` : '')   // the same, stacked (one short line each)
+  const TOTK = 'dzz-live-totu', totU = () => { let x = 'sol'; try { x = localStorage.getItem(TOTK) || 'sol' } catch {} return x === 'pair' && !PX() ? 'sol' : x }
   const toSolQ = (v) => (v == null ? null : met() && S.qsol === false ? (S.perSol ? v / S.perSol : null) : v)
 
   // ---------------------------------------------------------------- base58
@@ -331,7 +336,7 @@
 .lv-r.lvc-nw { animation: lvfade .5s ease-out; }
 .lv-r .lvc-sd { font: 600 10.5px var(--ui); letter-spacing: .4px; }
 .lv-r .lvc-am { position: relative; padding: 2px 6px; border-radius: 4px; color: #f0f5f5; overflow: hidden; } .lv-r .lvc-am i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; opacity: .16; }
-.lv-r .lvc-am span { position: relative; } .lv-r .lvc-am .lvc-usd { font-style: normal; margin-left: 5px; color: #7b8285; font-size: .9em; }
+.lv-r .lvc-am span { position: relative; } .lv-r .lvc-am .lvc-usd { font-style: normal; margin-left: 5px; color: #7b8285; font-size: .9em; } #lvTotH { cursor: pointer; user-select: none; } #lvTotH:hover { color: #f0f5f5; } #lvTotH .lvc-sw { margin-left: 4px; opacity: .55; vertical-align: -1px; } .lv-st small.lvc-q { display: block; margin-top: 1px; opacity: .8; }
 .lv-r.lvc-buy .lvc-am i { background: var(--u); } .lv-r.lvc-sell .lvc-am i { background: var(--d); }
 .lv-r .lvc-mc { color: #8a9093; }
 .lv-r .lvc-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -565,7 +570,7 @@
             <div class="lv-more" id="lvMore"></div></div>
           <div class="lv-tk"><div class="lv-h"><span class="lvc-lb">Tasks</span><span class="lvc-mut" id="lvTkN"></span><span class="lvc-sp"></span><button type="button" class="lv-btn lvc-ghost" data-act="setup">Set up tasks</button></div><div class="lv-tkb" id="lvTasks"></div><div class="lv-tkb lvc-none" id="lvTkNone" hidden>No task is running on this coin. Set up tasks opens the Tasks card; running tasks show here with Pause / Stop / Edit.</div></div>
         <div class="lv-a"><div class="lv-h"><span class="lvc-lb">Activity</span><span class="lv-seg" id="lvFilt"><button type="button" data-f="all" class="lvc-on">All</button><button type="button" data-f="own">Yours</button><button type="button" data-f="out">Outside</button></span><span class="lvc-sp"></span><span class="lvc-mut" id="lvAct"></span></div>
-          <div class="lv-ah"><span>Time</span><span>Side</span><span id="lvTotH">${S.view ? 'Total $' : 'Total ' + SOLM}</span><span>MC</span><span>Trader</span><span></span></div>
+          <div class="lv-ah"><span>Time</span><span>Side</span><span id="lvTotH" data-act="totu" title="Show amounts in SOL, $ or the pair token">${S.view ? 'Total $' : 'Total ' + SOLM}</span><span>MC</span><span>Trader</span><span></span></div>
           <div class="lv-rows" id="lvRows"></div></div>
       </div>`
     P.addEventListener('click', onClick)
@@ -671,7 +676,7 @@
     if (!S || !P || (!force && !S.dirty.head)) return; S.dirty.head = false
     if (S.view) return headView()
     const t = totals(), c = S.curve, u = qUsd(), prog = met() ? (c?.progress ?? null) : c?.tokensLeft != null ? Math.max(0, Math.min(100, (1 - c.tokensLeft / CURVE_TOKENS) * 100)) : null
-    const usdl = (v) => (u ? `<small>${fUsd(v * u)}</small>` : '<small>&nbsp;</small>')
+    const usdl = (v) => altH(v, u) || '<small>&nbsp;</small>'
     const pc = t.pnl == null ? '' : t.pnl > 1e-9 ? 'lvc-up' : t.pnl < -1e-9 ? 'lvc-dn' : ''
     const ago = S.lastTrade ? Math.max(0, Math.round((Date.now() - S.lastTrade) / 1000)) : null
     const sym = S.sym ? '$' + S.sym : short(S.mint)
@@ -679,15 +684,15 @@
         <div class="lv-nm"><div class="lvc-t"><strong>${esc(S.name || sym)}</strong>${S.sym ? "<span>" + esc(sym) + "</span>" : ""}</div>
           <div class="lv-ca">${esc(short(S.mint))}<button type="button" data-act="copy">Copy</button><button type="button" data-act="check" title="Mint / freeze authority, top holders, dev, bundled at launch">Check</button>${met() ? `<span class="lv-badge">Meteora${c?.migrated ? '' : ' DBC'}${QSYM() !== 'SOL' ? ' · ' + esc(QSYM()) : ''}</span><a href="https://jup.ag/tokens/${esc(S.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(S.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://solscan.io/token/${esc(S.mint)}" target="_blank" rel="noopener">Solscan ↗</a></div></div></div>
       <div class="lv-st">
-        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${DSYM() === 'SOL' ? fSol(inS(c.mcSol), 1) : fA(c.mcSol)} ${esc(DSYM())}</small>` : '<small>&nbsp;</small>'}</div>
+        <div><span class="lvc-lb">Market cap</span><b>${fMc(c?.mcSol)}</b>${u && c?.mcSol ? `<small>${DSYM() === 'SOL' ? fSol(inS(c.mcSol), 1) : fA(c.mcSol)} ${esc(DSYM())}</small>${PX() ? `<small class="lvc-q">${esc(fQ(c.mcSol))}</small>` : ''}` : '<small>&nbsp;</small>'}</div>
         <div><span class="lvc-lb">${met() && c?.migrated ? 'Graduated' : 'Curve'}</span><b>${prog == null ? '–' : prog.toFixed(1) + '%'}</b><span class="lv-bar"><i style="width:${prog || 0}%"></i></span></div>
-        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(DSYM())} outside wallets put in: their buys minus their sells${u ? ' (' + fUsd(Math.abs(t.others) * u) + ')' : ''}"><span class="lvc-lb">Others ${MK() || esc(DSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b></div>
+        <div class="lv-oth ${t.others > 1e-9 ? 'lvc-pos' : t.others < -1e-9 ? 'lvc-neg' : ''}" title="${esc(DSYM())} outside wallets put in: their buys minus their sells${u ? ' (' + fUsd(Math.abs(t.others) * u) + ')' : ''}"><span class="lvc-lb">Others ${MK() || esc(DSYM())}</span><b class="${t.others > 1e-9 ? 'lvc-up' : t.others < -1e-9 ? 'lvc-dn' : ''}">${sign(t.others)}${fA(Math.abs(t.others))}</b>${altH(Math.abs(t.others), u, sign(t.others))}</div>
         ${S.fees ? `<div class="lv-fees" title="${esc(S.fees.who)} can claim these now, with the key already in this browser"><span class="lvc-lb">Creator fees</span><b>${S.fees.amt > 0 ? (S.fees.unit === 'SOL' ? SOLM + fSol(S.fees.amt, 4) : fA(S.fees.amt) + ' ' + esc(S.fees.unit)) : '0'}</b><button type="button" class="lv-claim" data-act="claim"${S.fees.amt > 0 && !S.fees.busy ? '' : ' disabled'}>${S.fees.busy ? 'Claiming…' : 'Claim'}</button></div>` : ''}
         <span class="lv-sep"></span>
         <div><span class="lvc-lb">Bought</span><b>${amt(t.bought)}</b>${usdl(t.bought)}</div>
         <div><span class="lvc-lb">Sold</span><b>${amt(t.sold)}</b>${usdl(t.sold)}</div>
-        <div><span class="lvc-lb">Holding</span><b>${amt(t.value)}</b><small>${((t.held / sup()) * 100).toFixed(2)}% of supply</small></div>
-        ${t.pnl == null ? `<div title="Your wallets hold tokens bought before this view: their cost is not known here"><span class="lvc-lb">PnL</span><b>–</b><small>bought earlier</small></div>` : `<div><span class="lvc-lb">PnL</span><b class="${pc}">${sign(t.pnl)}${amt(Math.abs(t.pnl))}</b><small class="${pc}">${t.bought ? sign(t.pct) + Math.abs(t.pct).toFixed(2) + '%' : ''}${u ? (t.bought ? ' · ' : '') + sign(t.pnl) + fUsd(Math.abs(t.pnl * u)) : ''}</small></div>`}
+        <div><span class="lvc-lb">Holding</span><b>${amt(t.value)}</b><small>${u ? fUsd(t.value * u) + ' · ' : ''}${((t.held / sup()) * 100).toFixed(2)}%</small>${PX() ? `<small class="lvc-q">${esc(fQ(t.value))}</small>` : ''}</div>
+        ${t.pnl == null ? `<div title="Your wallets hold tokens bought before this view: their cost is not known here"><span class="lvc-lb">PnL</span><b>–</b><small>bought earlier</small></div>` : `<div><span class="lvc-lb">PnL</span><b class="${pc}">${sign(t.pnl)}${amt(Math.abs(t.pnl))}</b><small class="${pc}">${t.bought ? sign(t.pct) + Math.abs(t.pct).toFixed(2) + '%' : ''}${u ? (t.bought ? ' · ' : '') + sign(t.pnl) + fUsd(Math.abs(t.pnl * u)) : ''}</small>${PX() ? `<small class="lvc-q ${pc}">${sign(t.pnl)}${esc(fQ(Math.abs(t.pnl)))}</small>` : ''}</div>`}
       </div>
       <button type="button" class="lv-x" data-act="close" title="Close the live view">×</button>`
     if (top._h !== html) { top.innerHTML = html; top._h = html }   // only when a figure changed: a click on Copy is never lost to a redraw
@@ -699,7 +704,7 @@
     const fee = met() && c?.feeBps != null && !c.complete ? `fee ${(c.feeBps / 100).toFixed(c.feeBps % 100 ? 2 : 0)}%${c.feeBps >= 1000 ? ' (anti-snipe)' : ''}` : ''
     P.querySelector('#lvSpeed').textContent = [d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : '', fee].filter(Boolean).join(' · ')
     const setH = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h } }
-    setH(P.querySelector('#lvTotH'), 'Total ' + (MK() || esc(DSYM())))
+    { const tu = totU(); setH(P.querySelector('#lvTotH'), 'Total ' + (tu === 'usd' ? '$' : tu === 'pair' ? esc(QSYM()) : MK() || esc(DSYM())) + '<svg class="lvc-sw" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h8M7.5 1.5 10 4 7.5 6.5M10 8H2M4.5 5.5 2 8l2.5 2.5"/></svg>') }
     setH(P.querySelector('#lvBuyH'), 'Buy ' + SOLM)
     const tk = P.querySelector('#lvTasks'), tkn = P.querySelector('#lvTkNone'); if (tk && tkn) { const none = !tk.textContent.trim(); if (tkn.hidden !== !none) { tkn.hidden = !none; tk.hidden = none } }
     const tn = P.querySelector('#lvTkN'); if (tn) tn.textContent = window.DzzTasks?.running?.()?.mint === S.mint ? 'running' : ''
@@ -712,7 +717,7 @@
     const blk = S.launchSlot != null && tr.slot - S.launchSlot <= 1 && tr.slot >= S.launchSlot ? tr.slot - S.launchSlot : null
     const snipe = !o && tr.buy && blk != null
     const who = o ? `<span class="lvc-chip" title="${esc(o.addr)}">${esc(o.name)}</span>` : `<span title="${esc(tr.user)}">${esc(tr.user.slice(0, 4))}</span>${snipe ? `<span class="lvc-fl">B${blk}</span>` : ''}`
-    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}"><span>${clock(tr.t)}</span><span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${fA(tr.sol)}${qUsd() ? `<em class="lvc-usd">${fUsd(tr.sol * qUsd())}</em>` : ''}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
+    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}"><span>${clock(tr.t)}</span><span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${(() => { const tu = totU(), qu = qUsd(); return tu === 'usd' && qu ? fUsd(tr.sol * qu) + `<em class="lvc-usd">${fA(tr.sol)} ${esc(DSYM())}</em>` : tu === 'pair' ? fA0(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') : fA(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') })()}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
   }
   const passes = (tr) => S.filter === 'all' || (S.filter === 'own' ? !!tr.own : !tr.own)
   function paintRows(full, added) {
@@ -1198,6 +1203,7 @@
     if (e.target.id === 'lvCfgB') { const c = cfg(), box = q('lvCfg'); box.hidden = !box.hidden; q('lvCfgBuy').value = c.buys.join(' '); q('lvCfgSell').value = c.sells.join(' '); return }
     if (!b) return
     const a = b.closest('tr[data-a]')?.dataset.a, act = b.dataset.act
+    if (act === 'totu') { const o = ['sol', 'usd', ...(PX() ? ['pair'] : [])], n = o[(o.indexOf(totU()) + 1) % o.length]; try { localStorage.setItem(TOTK, n) } catch {} s.dirty.head = true; paintHead(true); paintRows(true); return }
     if (act === 'buy' && a) buy(a, +b.dataset.v)
     else if (act === 'sell' && a) sell([a], +b.dataset.v)
     else if (act === 'sellsec') { const sec = b.dataset.sec; sellAll(walletRows().rows.filter((r) => r.sec === sec).map((r) => r.o.addr)) }
