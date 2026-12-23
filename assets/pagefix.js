@@ -50,6 +50,19 @@ body:has(.sbar) .shell { min-height: calc(100vh - 30px) !important; }
   .shell > .side > .mewrap .me-top #meSub .mb img { width: 13px !important; height: 13px !important; align-self: center; }
   .shell > .side > .mewrap .me-top #meSub .mu { display: block; grid-area: u; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1 var(--mono); color: #6f7479; font-variant-numeric: tabular-nums; }
   .shell > .side > .mewrap .me-top.low #meSub .mb { color: var(--bad) !important; }
+  /* compact sidebar (icons only, 68 px; owner 2026-12-23: the card "looks odd, improper and uncanny"): the wallet card becomes one
+     40 px avatar button centred like the nav icons, no text and no empty frame; a small dot says whether a wallet is connected
+     (green) or not (dim); the name and balance show on hover; its menu opens upward at full width, not squeezed to the button */
+  html[data-sidecompact="1"] .shell > .side > .mewrap { display: flex; justify-content: center; padding-top: 10px; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top { position: relative; width: 40px !important; height: 40px !important; min-height: 0 !important; padding: 0 !important; justify-content: center !important; gap: 0 !important; border-radius: 12px !important; border: 1px solid rgba(255,255,255,.08) !important; background: rgba(255,255,255,.025) !important; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top:hover { border-color: rgba(255,255,255,.16) !important; background: rgba(255,255,255,.05) !important; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top > div { display: none !important; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top .av { width: 28px !important; height: 28px !important; margin: 0 !important; border-radius: 9px !important; font-size: 12px !important; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top::after { content: ''; position: absolute; right: 4px; bottom: 4px; top: auto; width: 7px; height: 7px; margin: 0; border: 2px solid #0c0c0e; border-radius: 50%; background: #3ecf8e; transform: none; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top:has(#meSub.mm-con)::after { background: #5b5f66; }
+  html[data-sidecompact="1"] .shell > .side > .mewrap .me-top.low::after { background: var(--bad); }
+  html[data-sidecompact="1"] .shell > .side:has(.memenu:not([hidden])) { z-index: 70; }   /* the menu runs over the page: lift the sidebar's layer while it is open */
+  html:not([data-navmode="top"])[data-sidecompact="1"] .shell > .side > .mewrap .memenu { left: 0 !important; right: auto !important; width: 248px !important; bottom: calc(100% + 8px); z-index: 80; background: #111113 !important; border: 1px solid rgba(255,255,255,.1) !important; box-shadow: 0 18px 48px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.4) !important; backdrop-filter: none !important; }
   .lx-side { top: 0 !important; height: calc(100vh - 30px) !important; }
   .view[data-view="launch"] .lx { min-height: calc(100vh - 30px) !important; }
   .lx-empty { min-height: calc(100vh - 30px - 80px) !important; }

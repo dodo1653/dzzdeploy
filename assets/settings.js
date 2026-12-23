@@ -15,6 +15,7 @@
   // ---------------------------------------------------------------- applying
   const fst = document.createElement('style'); fst.id = 'dzzSetCss'; document.head.appendChild(fst)
   function apply() {
+    try { document.documentElement.dataset.sidecompact = S.sideCompact && S.nav !== 'top' ? '1' : '' } catch {}   // the wallet card's compact form (pagefix.js)
     const f = FONTS[S.font] || FONTS.geist
     if (f[2] && !document.querySelector(`link[data-font="${S.font}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.font = S.font; l.href = `https://fonts.googleapis.com/css2?family=${f[2]}&display=swap`; document.head.appendChild(l) }
     const tp = { tl: 'top:16px;bottom:auto;left:16px;right:auto;transform:none', tc: 'top:16px;bottom:auto;left:50%;right:auto;transform:translateX(-50%)', tr: 'top:16px;bottom:auto;left:auto;right:16px;transform:none', bl: 'top:auto;bottom:44px;left:16px;right:auto;transform:none', bc: '', br: 'top:auto;bottom:44px;left:auto;right:16px;transform:none' }[S.toastPos] || ''
