@@ -23,7 +23,16 @@ const rpc = async (method, params) => {
   throw last
 }
 
+// sister sites on the same backend (Nullset, 2026-12-23): only these origins may call it from a browser
+const SISTERS = /^https:\/\/([a-z0-9-]+\.)?nullset\.pages\.dev$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+function cors(req, res) {
+  const o = String(req.headers.origin || '')
+  if (SISTERS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS'); res.setHeader('access-control-allow-headers', 'content-type,x-dzz-gate'); res.setHeader('access-control-max-age', '86400') }
+  if (req.method === 'OPTIONS') { res.status(204).end(); return true }
+  return false
+}
 export default async function handler(req, res) {
+  if (cors(req, res)) return
   res.setHeader('cache-control', 'no-store')
   try {
     const { kp, me } = await relayer()
