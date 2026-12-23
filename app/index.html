@@ -1521,11 +1521,11 @@ const mQuote = () => (mPair === 'ANY' ? anyQ : M_QUOTES[mPair])
 const mUnit = () => (mPair === 'ANY' ? anyQ?.symbol || 'the token' : mPair)
 const mLabel = () => (mPair === 'ANY' ? (anyQ ? anyQ.symbol : 'a token') : M_LABEL[mPair])
 function anyResolve() {
-  clearTimeout(anyT); anyQ = null; anyErr = ''; const v = $('manyMint').value.trim(); mNotes(); summary(); tokPicked(v); if (!v) return tokFind('')
+  clearTimeout(anyT); anyQ = null; anyErr = ''; if (mPair === 'ANY') mShared = false; const v = $('manyMint').value.trim(); mNotes(); summary(); tokPicked(v); if (!v) return tokFind('')
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)) return tokFind(v)
   tokClose()
   anyErr = 'checking that token…'; mNotes()
-  anyT = setTimeout(async () => { try { const q = await (await meteora()).resolveQuote(v); if ($('manyMint').value.trim() !== v) return; anyQ = q; anyErr = ''; $('manyUsd').hidden = !q.noRoute; if (q.noRoute) anyManual(); else mRate = q.rate } catch (e) { anyQ = null; anyErr = e.message; $('manyUsd').hidden = true } mNotes(); summary(); lowCheck() }, 450)
+  anyT = setTimeout(async () => { try { const q = await (await meteora()).resolveQuote(v); if ($('manyMint').value.trim() !== v) return; anyQ = q; anyErr = ''; $('manyUsd').hidden = !q.noRoute; if (q.noRoute) anyManual(); else mRate = q.rate } catch (e) { anyQ = null; anyErr = e.message; $('manyUsd').hidden = true } mShared = false; mNotes(); summary(); lowCheck(); if (anyQ && !anyQ.noRoute) mCheck() }, 450)
 }
 // a token with no market (no Jupiter route): its price is set by hand in USD and turned into units per SOL at the live SOL price
 // "Any token" search: Jupiter's token list (name, ticker or CA), trending tokens when the box is empty; a pick fills the mint
@@ -1780,7 +1780,7 @@ if (METEORA_JS) {
   document.addEventListener('mousedown', (e) => { if (!$('mcPop').hidden && !e.target.closest('#mcPop, #mcEdit')) $('mcPop').hidden = true })
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('mcPop').hidden) { e.stopPropagation(); $('mcPop').hidden = true } }, true)
   setTimeout(mcPaint, 0)
-  seg('mpair', (v) => { if (!vampApplying) vampQ = null; mPair = v; if (v === 'ANY') { mRate = anyQ?.rate || 0; setTimeout(() => $('manyMint').focus(), 50) } mNotes(); summary(); if (v !== 'ANY') mCheck() })
+  seg('mpair', (v) => { if (!vampApplying) vampQ = null; mPair = v; if (v === 'ANY') { mShared = false; mRate = anyQ?.rate || 0; setTimeout(() => $('manyMint').focus(), 50); if (anyQ) mCheck() } mNotes(); summary(); if (v !== 'ANY') mCheck() })
   $('manyMint').addEventListener('input', anyResolve); tokWire()
   $('manyUsd').addEventListener('input', () => { if (solUsd) return anyManual(); fetch('https://lite-api.jup.ag/tokens/v2/search?query=So11111111111111111111111111111111111111112').then((r) => r.json()).then((j) => { solUsd = j[0]?.usdPrice || 0; anyManual() }).catch(() => {}) })
   seg('fpair', (v) => { fPair = v; fNotes(); lowCheck(); summary() })
@@ -2473,6 +2473,7 @@ async function launch() {
       note('Sign once to put this wallet on your account…')
       try { await DzzAuth.linkWallet() } catch (e) { throw new Error(/another|already/i.test(e.message || '') ? 'This wallet is on another dzz account. Sign in with that account to launch from it.' : 'Launching needs this wallet on your account: ' + (e.message || 'the signature was refused')) }
     }
+    if (venue === 'meteora') { try { await mCheck() } catch {} }   // the shared config at today's price, so the cost checked is the cost paid
     let have = await balance(), need = needSol()
     if (priv) { try { const r = await (await fetch(st.settings.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [priv.publicKey] }) })).json(); have = r.result.value / 1e9 } catch {} }
     if (have != null && have < need) { const e = new Error('short'); e.short = { need, have }; throw e }
