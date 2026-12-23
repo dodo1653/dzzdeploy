@@ -747,15 +747,24 @@ body.pc-on { overflow: hidden; }
 /* dashboard profile banner (2026-12-23, owner: "make it so the banner fills the whole box"): at every width the banner is the
    whole card's background (cover, centred), with a soft shade from the left and the bottom so the name and buttons read on any image */
 .view[data-view="dashboard"] > .phero { position: relative; }
-.view[data-view="dashboard"] .phero .pbanner { position: absolute !important; inset: 0 !important; height: auto !important; aspect-ratio: auto !important; opacity: .66 !important; -webkit-mask-image: none !important; mask-image: none !important; background-size: cover !important; background-position: center !important; border: 0 !important; }
+.view[data-view="dashboard"] .phero .pbanner { position: absolute !important; inset: 0 !important; height: auto !important; aspect-ratio: auto !important; opacity: 1 !important; -webkit-mask-image: none !important; mask-image: none !important; background-size: cover !important; background-position: center !important; border: 0 !important; }
 .view[data-view="dashboard"] .phero .pbanner::after { display: none !important; }
-.view[data-view="dashboard"] > .phero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.68), rgba(0,0,0,.34) 55%, rgba(0,0,0,.14)), linear-gradient(to top, rgba(0,0,0,.4), transparent 65%); }
+.view[data-view="dashboard"] > .phero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.18) 55%, transparent), linear-gradient(to top, rgba(0,0,0,.3), transparent 60%); }
 .view[data-view="dashboard"] > .phero .pbody { position: relative; z-index: 2; }
 .view[data-view="dashboard"] .phero .pav { background-color: #16171a !important; }
 @media (max-width: 1099px) {
   .view[data-view="dashboard"] > .phero .pbody { padding-top: 22px !important; }
   .view[data-view="dashboard"] .phero .pav { margin-top: 0 !important; }
 }
+/* the profile card on the Account page: the banner fills the whole card too (owner 2026-12-23: "there's still a full black void
+   at the bottom half ... the banner image should be fully fit for the box"); a shade rises from the bottom so the name reads */
+#accIn > .phero { position: relative; }
+html body #accIn > .phero > .pbanner { position: absolute !important; inset: 0 !important; height: auto !important; aspect-ratio: auto !important; background-size: cover !important; background-position: center !important; }
+#accIn > .phero > .pbanner::after { display: none !important; }
+#accIn > .phero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to top, rgba(8,8,9,.88), rgba(8,8,9,.45) 45%, rgba(8,8,9,.05) 80%); }
+html body #accIn > .phero > .pbody { position: relative; z-index: 2; padding-top: 96px !important; }
+html body #accIn > .phero .pav { margin-top: 0 !important; background-color: #16171a !important; }
+#accIn > .phero #editBanner { position: absolute; top: 12px; right: 12px; z-index: 3; }
 /* Account (2026-12-21 remake): your profile card on the left, settings sections on the right */
 #accIn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 1100px) { #accIn { grid-template-columns: 360px minmax(0, 1fr); } #accIn > .phero { position: sticky; top: 16px; } #accIn > .amsg { grid-column: 1 / -1; } }
