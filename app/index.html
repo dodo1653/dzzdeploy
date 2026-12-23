@@ -2030,7 +2030,9 @@ document.addEventListener('click', async (e) => {
     privSteps(at, true); const m = darkLib ? darkLib.explain(err) : String(err.message || err); pnote(m, true)
     // the reason, right under the red step (the note sits in another column on wide screens), and the full error in the console
     let el = $('privErr'); if (!el) { el = document.createElement('div'); el.id = 'privErr'; el.style.cssText = 'margin-top:6px;color:#ff6b5a;font:500 12.5px/1.45 var(--ui);word-break:break-word'; $('privSteps').after(el) }
-    el.textContent = m; console.error('[dzz private funding]', err)
+    // the raw error behind the plain line (code, message, cause, details), so a failure can be diagnosed from one screenshot
+    const raw = []; for (let x = err, i = 0; x && i < 5; x = x.cause, i++) raw.push([x.code, x.name !== 'Error' ? x.name : '', x.message, x.details ? JSON.stringify(x.details) : ''].filter(Boolean).join(' '))
+    el.textContent = m + '  [' + raw.join(' | ').replace(/\s+/g, ' ').slice(0, 400) + '] at step ' + at; console.error('[dzz private funding]', err)
   }
   $('privFund').disabled = false
 })
