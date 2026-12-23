@@ -571,7 +571,7 @@
     const bar2 = S.view ? `<div class="lv-bar2"><span id="lvStat"></span><span class="lvc-sp"></span><span class="lv-note">View only: dzz trades Solana coins</span>${lay}</div><div id="lvAlert"></div>` : null
     P.innerHTML = `<div class="lv-top" id="lvTop"></div>
       ${bar2 || `<div class="lv-bar2"><span id="lvStat"></span><span class="lv-sep2"></span><span class="lvc-lb">Dev</span><button type="button" class="lv-btn lvc-red" data-act="dev100">Dev sell 100%</button><span class="lv-dp"><button type="button" class="lv-btn" data-act="devpct">Dev sell</button><input id="lvDevPct" type="number" min="1" max="100" step="1" value="${cfg().devPct}"><i>%</i></span>
-        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button><button type="button" class="lv-btn lvc-red" data-act="sellall">Sell all</button>${lay}</div><div id="lvAlert"></div>`}
+        <span class="lvc-sp"></span><span class="lvc-mut" id="lvSpeed"></span><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button><button type="button" class="lv-btn lvc-red" data-act="sellall">Sell all</button><button type="button" class="lv-btn lvc-ghost" data-act="tosol" id="lvToSol" hidden title="Swap the pair token your wallets hold back to SOL and close the emptied accounts (their rent comes back)">Back to SOL</button>${lay}</div><div id="lvAlert"></div>`}
       <div class="lv-g">
           <div class="lv-cbox" id="lvCbox"><div class="lv-h lv-chh"><span class="lv-seg" id="lvTf">${TFS.map((t) => `<button type="button" data-tf="${t}">${tfLabel(t)}</button>`).join('')}</span>
             <span class="lv-seg" id="lvUnit"><button type="button" data-unit="mc">MCap</button><button type="button" data-unit="price">Price</button></span>
@@ -723,7 +723,7 @@
     P.querySelector('#lvSpeed').textContent = [d ? `dev holds ${dh != null ? fTok(dh) : '–'}` : '', fee].filter(Boolean).join(' · ')
     const setH = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h } }
     { const tu = totU(); setH(P.querySelector('#lvTotH'), 'Total ' + (tu === 'usd' ? '$' : tu === 'pair' ? esc(QSYM()) : MK() || esc(DSYM())) + '<svg class="lvc-sw" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h8M7.5 1.5 10 4 7.5 6.5M10 8H2M4.5 5.5 2 8l2.5 2.5"/></svg>') }
-    setH(P.querySelector('#lvBuyH'), 'Buy ' + SOLM)
+    setH(P.querySelector('#lvBuyH'), 'Buy ' + SOLM); { const tb = P.querySelector('#lvToSol'); if (tb) tb.hidden = !(met() && S.qsol === false) }
     const tk = P.querySelector('#lvTasks'), tkn = P.querySelector('#lvTkNone'); if (tk && tkn) { const none = !tk.textContent.trim(); if (tkn.hidden !== !none) { tkn.hidden = !none; tk.hidden = none } }
     const tn = P.querySelector('#lvTkN'); if (tn) tn.textContent = window.DzzTasks?.running?.()?.mint === S.mint ? 'running' : ''
     P.querySelectorAll('[data-act="dev100"], [data-act="devpct"]').forEach((b) => (b.disabled = !d || (!d.secret && !tasksOn())))
@@ -1168,6 +1168,20 @@
     if (have != null && have < solAmt + 0.005) return toast(`Not enough SOL in ${o.name}: ${fSol(have)} SOL (a buy of ${solAmt} needs about ${fSol(solAmt + 0.005)})`, { kind: 'err' })
     run('buy', [{ secret: o.secret, sol: solAmt }], `Buy ${solAmt} SOL from ${o.name}`, [addr])
   }
+  // a token-paired coin: the pair token (WBTC, ZEC ...) left in your wallets goes back to SOL, and the emptied accounts are closed
+  async function toSol() {
+    const s = S, qm = s?.src?.coin?.qmint; if (!s || !qm || s.qsol !== false) return
+    const list = [...s.own.values()].filter((o) => o.secret)
+    if (!list.length) return toast('No wallets with keys in this browser on this coin', { kind: 'err' })
+    if (!(await ask('Back to SOL?', `Every ${QSYM()} your ${list.length} wallet${list.length === 1 ? '' : 's'} hold goes back to SOL through Jupiter, and the emptied ${QSYM()} accounts are closed so their rent comes back.`, 'Back to SOL'))) return
+    const t = toast(`Swapping ${QSYM()} back to SOL…`, { kind: 'pend' })
+    try {
+      const M = await metLib(), r = await M.quoteToSol({ quote: { mint: qm }, wallets: list.map((o) => ({ secret: o.secret })) }, (m) => t.set?.(m, { kind: 'pend' }))
+      const sw = r.filter((x) => x.sig).length, cl = r.filter((x) => x.closed).length, bad = r.filter((x) => x.error)
+      t.set(sw || cl ? `Back to SOL: ${sw} wallet${sw === 1 ? '' : 's'} swapped, ${cl} account${cl === 1 ? '' : 's'} closed${bad.length ? `, ${bad.length} failed (${bad[0].error})` : ''}` : bad.length ? `Back to SOL failed: ${bad[0].error}` : `None of your wallets hold ${QSYM()}`, { kind: bad.length && !sw ? 'err' : 'ok' })
+      s.due.bal = 0; s.dirty.wal = true
+    } catch (e) { t.set('Back to SOL failed: ' + String(e?.message || e).slice(0, 140), { kind: 'err' }) }
+  }
   function sell(addrs, pct, label) {
     const list = addrs.map((a) => S.own.get(a)).filter((o) => o?.secret && (S.hold[o.addr] == null || S.hold[o.addr] > 0n))
     if (!list.length) return toast('Nothing to sell: no wallet here holds this coin', { kind: 'err' })
@@ -1221,6 +1235,7 @@
     if (e.target.id === 'lvCfgB') { const c = cfg(), box = q('lvCfg'); box.hidden = !box.hidden; q('lvCfgBuy').value = c.buys.join(' '); q('lvCfgSell').value = c.sells.join(' '); return }
     if (!b) return
     const a = b.closest('tr[data-a]')?.dataset.a, act = b.dataset.act
+    if (act === 'tosol') return toSol()
     if (act === 'totu') { const o = ['sol', 'usd', ...(PX() ? ['pair'] : [])], n = o[(o.indexOf(totU()) + 1) % o.length]; try { localStorage.setItem(TOTK, n) } catch {} s.dirty.head = true; paintHead(true); paintRows(true); return }
     if (act === 'buy' && a) buy(a, +b.dataset.v)
     else if (act === 'sell' && a) sell([a], +b.dataset.v)

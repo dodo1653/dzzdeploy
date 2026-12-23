@@ -1530,7 +1530,7 @@ undoSeg('tk', 'All'); undoSeg('pair', 'SOL')
 pairUi()
 seg('fee', (v) => { feeBps = +v; summary() })
 // ---------------------------------------------------------------- Meteora: the other place a coin can launch (hosted dzz only)
-const METEORA_JS = '/assets/meteora.js?v=zec2'
+const METEORA_JS = '/assets/meteora.js?v=sol1'
 let vampQ = null, vampApplying = false   // the vamped coin's pair, kept across venue switches (see applyVampPair)
 let venue = 'pump', mFee = 100, mGrad = 400, mSnipe = true, mShared = false, meteoraLib = null, mPair = 'SOL', mRate = 0
 // pairs other than SOL: tokenized Take-Two (a Token-2022 stock token Meteora takes through its token badge), HYPE, or any token
@@ -2657,13 +2657,21 @@ async function extFill(c, o = {}) {
   // the row's own text first (instant), then the coin's metadata from the chain (the real name, links and description)
   set('name', c.name || ''); set('sym', c.symbol || ''); set('x', c.twitter || ''); set('web', c.website || ''); set('tg', c.telegram || ''); set('desc', '')
   note(`Copying ${c.symbol ? '$' + c.symbol : 'the coin'}…`)
+  // details, picture and the pair all at once (2026-12-23 speed pass): the card's own picture first (the extension sends it), then
+  // Jupiter's icon, then the site's CA picture path; the same prefetch the Trenches Launch button uses
+  const P = ca && window.DzzLaunchTools?.prefetch ? window.DzzLaunchTools.prefetch(ca, { name: c.name, sym: c.symbol, icon: /^https:/.test(c.image || '') ? c.image : '' }) : null
+  const pairP = o.pair && ca ? vampPair(ca).catch(() => '') : Promise.resolve('')
   const [meta] = await Promise.all([
-    ca ? fetch('/api/caimg?meta=1&ca=' + ca).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
-    (async () => { if (!ca) return; $('caImg').value = ca; await useCaPicture() })(),
+    P ? P.meta : ca ? fetch('/api/caimg?meta=1&ca=' + ca).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null,
+    (async () => {
+      if (!ca) return
+      const b = P && (await P.img); if (b && typeof pick === 'function') { try { await pick(new File([b], 'coin', { type: b.type })); return } catch {} }
+      $('caImg').value = ca; await useCaPicture()
+    })(),
   ])
   if (meta) { if (meta.name) set('name', meta.name); if (meta.symbol) set('sym', meta.symbol); set('desc', ownStamp(meta.description || '')); set('x', meta.twitter || c.twitter || ''); set('web', meta.website || c.website || ''); set('tg', meta.telegram || c.telegram || '') }
   $('caImg').value = ''
-  let paired = ''; if (o.pair && ca) try { paired = await vampPair(ca) } catch {}
+  const paired = await pairP
   return { name: $('name').value, symbol: $('sym').value, picture: !!pic64, paired }
 }
 // ---- dzz on your PC: its "Launch on dzzdeploy" button opens #launch&fill=<one-time code>&port=<port>. The coin comes straight from dzz
@@ -2713,6 +2721,8 @@ addEventListener('message', async (e) => {
   if (m.type !== 'vamp' && m.type !== 'deploy') return
   if (busy || extJob) return extOut({ type: 'result', job: m.job, ok: false, error: 'dzz is busy with another launch' })
   try {
+    // a Vamp gets its own fresh draft, so the card that was open is kept (the extension now reuses this tab instead of opening a new one)
+    if (m.type === 'vamp' && window.DzzLaunches?.new) { try { if (location.hash.split('&')[0] !== '#launch') location.hash = '#launch'; window.DzzLaunches.new(); await new Promise((r) => setTimeout(r, 60)) } catch {} }
     const got = await extFill(m.coin || {}, { pair: m.type === 'vamp' })
     if (m.type === 'vamp') { note(`Copied ${got.symbol ? '$' + got.symbol : 'the coin'}${got.picture ? ' with its picture' : ''}${got.paired ? ', on ' + got.paired : ''}. Change anything, then hold to launch.`); return extOut({ type: 'result', job: m.job, ok: true, vamped: true, ...got }) }
     const p = m.preset || {}
@@ -3755,7 +3765,7 @@ summary(); stats()
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
-<script src="/assets/live.js?v=15"></script>
+<script src="/assets/live.js?v=16"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=10"></script>
 <script src="/assets/coinpage.js?v=11"></script>
