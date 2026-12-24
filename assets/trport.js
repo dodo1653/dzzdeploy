@@ -30,6 +30,8 @@
 
   // ---------------------------------------------------------------- the trading wallet
   const TW = 'dzz-tr-wallet'
+  // the engines read these when a wallet has no SOL left for its own sell's network fee (PumpLaunch.feeSponsors); keys stay in this page
+  window.dzzWalletSecrets = () => dzzWallets().map((w) => w.secretKey)
   const dzzWallets = () => { try { return ((g('privGet')?.() || {}).wallets || []).filter((w) => w?.publicKey && Array.isArray(w.secretKey) && !w.bridge && !w.archived) } catch { return [] } }
   const phantomAddr = () => { const s = g('sol'); return (typeof s === 'string' && s) || window.dzzSolAddr?.() || '' }
   function tw() {

@@ -1,13 +1,16 @@
-// dzz "Deploy TST first" (user 2026-12-22): before a real launch, put a bare test coin on pump.fun from the SAME wallet the
+// dzz "Deploy TST first" (user 2026-12-22): before a real launch, put a bare test coin from the SAME wallet the
 // launch will use (a dzz wallet picked in "Launch from", the private launch wallet, or the connected Phantom), so the dev
 // wallet shows a TST test before the real coin. Name and ticker TST, no picture, no dev buy, a plain random address; the
 // details are a fixed blank file (https://dzzx.pages.dev/tst.json), so nothing is uploaded. It does not count as the
 // wallet's launch: the private launch wallet stays unused for the real coin, and nothing goes to the leaderboard.
 // Costs only pump.fun's create rent + the network fee: 0.0029 SOL measured on 2026-12-24 (its own transaction, simulated), and Solana
 // wants 0.0003 left in the wallet. NEED is the floor; the launcher checks the transaction itself before anything is sent.
+// It goes to the platform picked under Launch on (2026-12-24, user): pump.fun, or a plain SOL curve on Meteora (dzz's shared 1 % config
+// without the anti-snipe fee, so test buys and sells aren't taxed; 0.0042 SOL measured by simulation). Float, Elysium, Etchy: no TST.
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const NEED = 0.0033
+  const COST = { pump: { need: 0.0033, says: '0.003', name: 'pump.fun' }, meteora: { need: 0.0049, says: '0.0043', name: 'Meteora' } }
+  const plat = () => COST[g('venue') || 'pump'] || null
   const URI = 'https://dzzx.pages.dev/tst.json', LK = 'dzz-tst-last'
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const short = (a) => (a ? a.slice(0, 4) + '…' + a.slice(-4) : '')
@@ -34,7 +37,8 @@
   let busy = false
   async function deploy() {
     if (busy) return
-    const P = window.PumpLaunch; if (!P?.launch) return window.dzzToast?.('The launcher is still loading, try again in a second', true)
+    const pl = plat(), met = g('venue') === 'meteora'; if (!pl) return window.dzzToast?.('TST works on pump.fun and Meteora', true)
+    const NEED = pl.need, P = window.PumpLaunch; if (!P?.launch) return window.dzzToast?.('The launcher is still loading, try again in a second', true)
     let w = launchWallet()
     if (!w && typeof g('connect') === 'function') { try { await g('connect')() } catch {} w = launchWallet() }
     if (!w) return window.dzzToast?.('Pick the launch wallet first (Launch from), or connect Phantom', true)
@@ -44,11 +48,12 @@
       const v = await balanceOf(w.address); if (v != null) bal[w.address] = v
       if (v != null && v < NEED) return window.dzzToast?.(`The ${w.kind} ${short(w.address)} has ${v.toFixed(4)} SOL. TST needs ${NEED} SOL`, true)
     }
-    busy = true; paint('Sending TST…')
+    busy = true; paint(`Sending TST to ${pl.name}…`)
     try {
-      const r = await P.launch({ owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI, freshMint: true, buy: 0, pair: 'SOL', feeBps: 0, priority: 0,
-        onSent: (sig, mint) => { write({ mint, wallet: w.address, kind: w.kind, at: Date.now(), sig }); window.dzzToast?.(`TST sent from ${short(w.address)}. Launch your coin from the same wallet.`); busy = false; paint() } }, (t) => { if (busy) paint(t) })
-      write({ mint: r.mint, wallet: w.address, kind: w.kind, at: Date.now(), sig: r.signature })
+      const E = met ? await g('meteora')() : P, coin = { owner: w.address, ...(w.secret ? { signerSecret: w.secret } : {}), name: 'TST', symbol: 'TST', description: 'test', uri: URI }
+      const r = await E.launch({ ...coin, ...(met ? { buySol: 0, feeBps: 100, antiSnipe: false, graduateAt: 400, startAt: 30 } : { freshMint: true, buy: 0, pair: 'SOL', feeBps: 0, priority: 0 }),
+        onSent: (sig, mint) => { write({ mint, wallet: w.address, kind: w.kind, at: Date.now(), sig, on: met ? 'meteora' : 'pump' }); window.dzzToast?.(`TST sent to ${pl.name} from ${short(w.address)}. Launch your coin from the same wallet.`); busy = false; paint() } }, (t) => { if (busy) paint(t) })
+      write({ mint: r.mint, wallet: w.address, kind: w.kind, at: Date.now(), sig: r.signature, on: met ? 'meteora' : 'pump' })
     } catch (e) {
       let m = String(e?.message || e); if (/User rejected|rejected the request/i.test(m)) m = 'cancelled in the wallet; nothing was sent'
       else if (/AccountNotFound|InsufficientFunds|insufficient (funds|lamports)|"Custom":1}/i.test(m)) m = `not enough SOL in ${short(w.address)}: it needs ${NEED} SOL. Nothing was sent`
@@ -60,10 +65,10 @@
   const bal = {}
   function paint(status) {
     const box = $('tstBox'); if (!box) return
-    const last = read(), w = launchWallet(), same = last.mint && w && last.wallet === w.address
+    const pl = plat(), last = read(), w = launchWallet(), same = last.mint && w && last.wallet === w.address
     if (w && !(w.address in bal)) { bal[w.address] = null; balanceOf(w.address).then((v) => { bal[w.address] = v }) }
-    box.innerHTML = `<button type="button" class="btn sm ghost tst-go" id="tstGo"${busy ? ' disabled' : ''}>${busy ? esc(status || 'Deploying TST…') : 'Deploy TST first'}</button>
-      <span class="tst-n">${same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · <a href="https://pump.fun/coin/${esc(last.mint)}" target="_blank" rel="noopener">view</a>` : w ? `a bare test coin from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))} · about 0.003 SOL` : 'a bare test coin from your launch wallet'}</span>`
+    box.innerHTML = `<button type="button" class="btn sm ghost tst-go" id="tstGo"${busy || !pl ? ' disabled' : ''}>${busy ? esc(status || 'Deploying TST…') : 'Deploy TST first'}</button>
+      <span class="tst-n">${!pl ? 'TST works on pump.fun and Meteora' : same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · ${last.on === 'meteora' ? 'Meteora' : 'pump.fun'} · <a href="#coin/${esc(last.mint)}">view</a>` : w ? `a bare test coin on ${pl.name} from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))} · about ${pl.says} SOL` : 'a bare test coin from your launch wallet'}</span>`
     $('tstGo').onclick = deploy
   }
   function mount() {
