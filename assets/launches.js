@@ -157,7 +157,7 @@
     const drafts = [...list].sort((a, b) => (b.liveAt || b.at) - (a.liveAt || a.at))
     $('lxNd').textContent = drafts.length || ''
     const rows = drafts.filter((d) => !q || `${d.name} ${d.sym} ${d.mint || ''}`.toLowerCase().includes(q))
-    $('lxList').innerHTML = rows.length ? rows.map((d) => `<button type="button" class="lx-it${d.id === active ? ' on' : ''}" data-id="${esc(d.id)}"><span class="pic">${pic(d)}</span><span style="min-width:0"><b>${esc(d.name || 'Untitled coin')}${d.sym ? ` <span style="color:var(--t3);font-weight:500">$${esc(d.sym)}</span>` : ''}</b><small>${esc(VENUES[d.venue] || d.venue || '')} · ${d.mint ? '<em class="lx-live">live</em> ' + esc(d.mint.slice(0, 4) + '…' + d.mint.slice(-4)) : 'draft'} · ${ago(d.liveAt || d.at || Date.now())}</small></span><span style="display:flex;gap:2px">${d.mint ? `<span class="re" data-re="${esc(d.id)}" title="Relaunch: a new draft with the same details and settings">↻</span>` : ''}<span class="x" data-del="${esc(d.id)}" title="${d.mint ? 'Remove from this list (the coin stays in My coins and History)' : 'Delete draft'}">×</span></span></button>`).join('')
+    $('lxList').innerHTML = rows.length ? rows.map((d) => `<button type="button" class="lx-it${d.id === active ? ' on' : ''}" data-id="${esc(d.id)}"><span class="pic">${pic(d)}</span><span style="min-width:0"><b>${esc(d.name || 'Untitled coin')}${d.sym ? ` <span style="color:var(--t3);font-weight:500">$${esc(d.sym)}</span>` : ''}</b><small>${esc(VENUES[d.venue] || d.venue || '')} · ${d.mint ? '<em class="lx-live">live</em> ' + esc(d.mint.slice(0, 4) + '…' + d.mint.slice(-4)) : 'draft'} · ${ago(d.liveAt || d.at || Date.now())}</small></span><span style="display:flex;gap:2px">${d.mint ? `<span class="re ch" data-chart="${esc(d.mint)}" title="Open its chart"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-7"/></svg></span><span class="re" data-re="${esc(d.id)}" title="Relaunch: a new draft with the same details and settings">↻</span>` : ''}<span class="x" data-del="${esc(d.id)}" title="${d.mint ? 'Remove from this list (the coin stays in My coins and History)' : 'Delete draft'}">×</span></span></button>`).join('')
       : `<div class="lx-e">No launches yet.<br>Press New launch.</div>`
   }
   function paintHead() {
@@ -168,7 +168,8 @@
     $('lxName').innerHTML = `${esc(d.name || 'Untitled coin')}${d.sym ? `<span>$${esc(d.sym)}</span>` : ''}`
     $('lxSub').innerHTML = `${d.mint ? '<i style="background:#6fdc9c"></i>Live' : '<i></i>Not deployed'}<span class="tg">${esc(VENUES[d.venue] || 'pump.fun')}</span>${d.segs?.pair ? `<span class="tg">${esc(d.segs.pair)} pair</span>` : ''}`
     const buy = +(d.vals?.buy || 0), mode = d.segs?.fbMode && d.segs.fbMode !== 'dev' ? { first: 'First block', blocks: 'Blocks', spread: 'Spread' }[d.segs.fbMode] : 'Dev only'
-    $('lxRe').hidden = $('lxChk2').hidden = !d.mint
+    $('lxRe').hidden = $('lxChk2').hidden = $('lxCh').hidden = !d.mint
+    $('lxStats').style.display = d.mint ? 'none' : ''   // setup numbers: only while it is a draft
     $('lxStats').innerHTML = `<div><span>Dev buy</span><b>${buy ? buy + ' SOL' : '–'}</b></div><div><span>Mode</span><b>${esc(mode)}</b></div><div><span>Saved</span><b>${ago(d.at)}</b></div>`
   }
   function select(id, { open = false } = {}) {
@@ -177,6 +178,12 @@
     active = id; try { id ? localStorage.setItem(ACT, id) : localStorage.removeItem(ACT) } catch {}
     const d = cur(); if (d) apply(d); else blank()
     paintList(); paintHead(); if (open) openCard()
+  }
+  // the live chart of a launched coin, any time: closing it is never final
+  function chart(d) {
+    const L = window.DzzLive; if (!L || !d?.mint) return
+    if (d.venue && !/^(pump|meteora)$/.test(d.venue)) return L.view(d.mint)
+    L.open(d.mint, { ...(d.venue ? { venue: d.venue === 'meteora' ? 'met' : 'pump' } : {}), sym: d.sym || '', name: d.name || '', image: typeof d.image === 'string' && d.image.length < 2000 ? d.image : '' }); scrollTo({ top: 0, behavior: 'smooth' })
   }
   function newLaunch() {
     if (active && cur()) { Object.assign(cur(), capture()); store(list) }
@@ -208,7 +215,7 @@
         <div class="lx-tabs" id="lxTabs"><button type="button" data-t="draft" class="on">Launches<i id="lxNd"></i></button></div>
         <div class="lx-list" id="lxList"></div></aside>
       <div class="lx-main"><div class="lx-empty" id="lxEmpty"><button type="button" class="lx-plus" id="lxPlus"><span class="o">+</span><b>Create a new launch</b><small>Or pick one from your list on the left</small></button></div>
-        <div id="lxWork" hidden><div class="lx-head"><span class="pic" id="lxPic"></span><div class="t"><b id="lxName"></b><small id="lxSub"></small></div><div class="lx-stats" id="lxStats"></div><button type="button" class="btn sm ghost" id="lxChk2" hidden title="Authorities, holders, the dev wallet, the pool">Check</button><button type="button" class="btn sm ghost" id="lxRe" hidden title="A new draft with the same details and settings, at a new address">Relaunch</button><button type="button" class="btn sm" id="lxEdit"><svg class="ic sm"><use href="/assets/icons.svg#sliders"/></svg>Edit launch card</button></div></div></div>`
+        <div id="lxWork" hidden><div class="lx-head"><span class="pic" id="lxPic"></span><div class="t"><b id="lxName"></b><small id="lxSub"></small></div><div class="lx-stats" id="lxStats"></div><button type="button" class="btn sm acc" id="lxCh" hidden title="The live chart, your wallets and the creator fees">Open chart</button><button type="button" class="btn sm ghost" id="lxChk2" hidden title="Authorities, holders, the dev wallet, the pool">Check</button><button type="button" class="btn sm ghost" id="lxRe" hidden title="A new draft with the same details and settings, at a new address">Relaunch</button><button type="button" class="btn sm" id="lxEdit"><svg class="ic sm"><use href="/assets/icons.svg#sliders"/></svg>Edit launch card</button></div></div></div>`
     const back = document.createElement('div'); back.className = 'lc-back'; back.id = 'lcBack'; back.hidden = true
     back.innerHTML = `<div class="lc" role="dialog" aria-label="Launch card"><div class="lc-h"><h3>Launch token</h3><div class="acts"><button type="button" class="btn sm ghost" id="lcDup">Duplicate</button><button type="button" class="iconbtn" id="lcX" aria-label="Close" style="width:30px;height:30px"><svg class="ic sm"><use href="/assets/icons.svg#close"/></svg></button></div></div>
       <div class="lc-b" id="lcBody"></div><div class="lc-f"><span class="m">Saved as you type · Esc closes</span><button type="button" class="btn acc" id="lcDone">Save</button></div></div>`
@@ -218,6 +225,7 @@
     // wiring
     $('lxNew').onclick = newLaunch; $('lxPlus').onclick = newLaunch; $('lxEdit').onclick = openCard
     $('lxRe').onclick = () => { const d = cur(); if (d?.mint) relaunch(d.id) }
+    $('lxCh').onclick = () => { const d = cur(); if (d?.mint) chart(d) }
     $('lxChk2').onclick = () => { const d = cur(); if (d?.mint) window.DzzTokenCheck?.open(d.mint) }
     $('lcX').onclick = closeCard; $('lcDone').onclick = closeCard
     back.addEventListener('mousedown', (e) => { if (e.target === back) closeCard() })
@@ -229,7 +237,7 @@
       const re = e.target.closest('[data-re]'); if (re) { e.stopPropagation(); relaunch(re.dataset.re); return }
       const x = e.target.closest('[data-del]')
       if (x) { e.stopPropagation(); const d = list.find((y) => y.id === x.dataset.del); if (d && (d.name || d.sym || d.pic) && !(await (window.dzzAsk?.(d.mint ? 'Remove from this list?' : 'Delete this draft?', d.mint ? `${d.name || 'This coin'} stays in My coins and History.` : `${d.name || 'Untitled coin'} goes from your list.`, d.mint ? 'Remove' : 'Delete') ?? Promise.resolve(confirm('Delete this draft?'))))) return; list = list.filter((y) => y.id !== x.dataset.del); store(list); if (active === x.dataset.del) select(null); else paintList(); return }
-      const b = e.target.closest('[data-id]'); if (b) select(b.dataset.id)
+      const b = e.target.closest('[data-id]'); if (b) { select(b.dataset.id); const d = cur(); if (d?.mint) chart(d) }   // a live coin opens on its chart, also after it was closed
     }
     // every edit in the card saves into the draft
     $('lcBody').addEventListener('input', autosave); $('lcBody').addEventListener('click', () => setTimeout(autosave, 0)); $('lcBody').addEventListener('change', autosave)
@@ -251,5 +259,5 @@
   }
   addEventListener('DOMContentLoaded', () => setTimeout(build, 0))
   addEventListener('hashchange', () => { if (location.hash.startsWith('#launch')) { paintList(); paintHead() } })
-  window.DzzLaunches = { list: () => list, open: openCard, new: newLaunch, select, relaunch }
+  window.DzzLaunches = { list: () => list, open: openCard, new: newLaunch, select, relaunch, chart }
 })()

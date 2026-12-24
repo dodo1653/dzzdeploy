@@ -2758,7 +2758,8 @@ addEventListener('message', async (e) => {
 // my coins: launched from this browser, plus every coin from the wallets on your account
 var histRow = (h) => h.venue === 'elysium'
   ? `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div><a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://dexscreener.com/elysium/${esc(h.mint)}" target="_blank" rel="noopener">DexScreener ↗</a></div></div>`
-  : `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div>${h.venue === 'meteora' || h.venue === 'float' ? `<a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://jup.ag/tokens/${esc(h.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(h.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="https://axiom.trade/meme/${esc(h.pool || h.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://solscan.io/tx/${esc(h.signature)}" target="_blank" rel="noopener">tx ↗</a></div></div>`
+  : `<div class="hrow">${h.image ? `<img src="${esc(h.image)}" alt="">` : '<img alt="">'}<div><b>${esc(h.name || '')}<span>$${esc(h.symbol || '')}</span></b><code>${esc(h.mint)}</code></div><div>${h.venue === 'meteora' || h.venue === 'float' ? `<a href="#fees" style="color:var(--acc)">Claim fees</a><a href="https://jup.ag/tokens/${esc(h.mint)}" target="_blank" rel="noopener">Jupiter ↗</a>` : `<a href="https://pump.fun/coin/${esc(h.mint)}" target="_blank" rel="noopener">pump.fun ↗</a>`}<a href="#launch" data-chart="${esc(h.mint)}" data-v="${esc(h.venue || 'pump')}" data-s="${esc(h.symbol || '')}" data-n="${esc(h.name || '')}" style="color:var(--acc)">Chart</a><a href="https://axiom.trade/meme/${esc(h.pool || h.mint)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://solscan.io/tx/${esc(h.signature)}" target="_blank" rel="noopener">tx ↗</a></div></div>`
+$('hist').addEventListener('click', (e) => { const c = e.target.closest('[data-chart]'); if (c) { e.preventDefault(); location.hash = 'launch'; setTimeout(() => window.DzzLaunches?.chart({ mint: c.dataset.chart, venue: c.dataset.v, sym: c.dataset.s, name: c.dataset.n }), 60) } })
 function drawHist() {
   if (!histRow) return                       // called by the first render before this part of the script has run: the next render draws it
   const seen = new Set(), list = []
@@ -3467,11 +3468,14 @@ summary(); stats()
   }
   let list = []
   const claimedAt = new Map()   // pool or mint -> when it was claimed here; the fee index can lag behind the chain for a while
+  // a read that fails keeps the last good answer, so one bad request never empties the list
+  const good = {}, got = async (k, f, ok) => { let v = null; try { v = await f() } catch {} if (ok(v)) good[k] = v; return ok(v) ? v : good[k] || (k === 'p' ? v : { coins: [] }) }
   async function load() {
-    $('claimRows').innerHTML = '<div class="lempty">reading…</div>'
+    // a refresh keeps the rows (and their Claim buttons) on screen until the new numbers are in
+    const prev = list; if (!prev.length) $('claimRows').innerHTML = '<div class="lempty">reading…</div>'; else say('Refreshing…')
     await keySync()
     let mine = []; try { mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {}
-    const [l, f, p] = await Promise.all([dzzAuthed('/api/launched').then((r) => r.json()).catch(() => ({ coins: [] })), dzzAuthed('/api/fees').then((r) => r.json()).catch(() => ({ coins: [] })), window.DzzAuth?.me().catch(() => null)])
+    const [l, f, p] = await Promise.all([got('l', () => dzzAuthed('/api/launched').then((r) => r.json()), (x) => x?.coins?.length), got('f', () => dzzAuthed('/api/fees').then((r) => r.json()), (x) => x?.coins?.length), got('p', () => window.DzzAuth?.me(), (x) => x?.wallets)])
     const wallets = new Set(p?.wallets || []), pub = l.coins || [], fees = new Map((f.coins || []).map((x) => [x.mint, x])), seen = new Set()
     list = []
     for (const c of [...mine.map((h) => ({ ...h, dev: pub.find((x) => x.mint === h.mint)?.dev })), ...pub.filter((c) => wallets.has(c.dev) || c.private)]) {
@@ -3485,6 +3489,7 @@ summary(); stats()
     if (mine.some((h) => h.venue === 'elysium' && !h.pool)) { try { await window.dzzElyRepair?.(); mine = JSON.parse(localStorage.getItem('dzz-history') || '[]') } catch {} }
     const elys = mine.filter((h) => h.venue === 'elysium' && h.pool && !seen.has(h.mint))
     if (elys.length) { elys.forEach((h) => seen.add(h.mint)); try { const E = await elyL(); const rows = await Promise.all(elys.map(async (h) => ({ ...h, venue: 'ely', waiting: h.splitter ? null : await E.feesOf({ poolId: h.pool, creator: h.creator }) }))); list.push(...rows) } catch {} }
+    const old = prev.filter((x) => /^(pumpsol|pumpq)$/.test(x.venue)), fresh = list; list = [...list, ...old].sort((a, b) => (b.fee?.born || b.at || 0) - (a.fee?.born || a.at || 0))
     draw(); if (pumps.length) say('Checking your pump.fun coins for fees paired in a token…')
     const qs = await Promise.all(pumps.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12).map((c) => PumpLaunch.quoteFeesOf(c.mint).then((q) => ({ c, q })).catch(() => null)))
     const found = qs.filter((x) => x && !x.q.sol).map((x) => ({ ...x.c, venue: 'pumpq', q: x.q })).sort((a, b) => b.q.waiting - a.q.waiting)
@@ -3496,7 +3501,7 @@ summary(); stats()
       ...splits.map((c) => PumpLaunch.solFeesOf(c.dev, c.mint).then((v) => ({ ...c, venue: 'pumpsol', coins: [c], v, split: true })).catch(() => null))])).filter(Boolean)
     found.push(...solRows)
     // every coin, paired or not, in one list ordered by when it launched (newest first)
-    list.push(...found); list.sort((a, b) => (b.fee?.born || b.at || 0) - (a.fee?.born || a.at || 0))
+    const has = new Set(found.flatMap((x) => [x.mint, ...(x.coins || []).map((k) => k.mint)])); list = [...fresh, ...found, ...old.filter((x) => !has.has(x.mint) && !(x.coins || []).some((k) => has.has(k.mint)))]; list.sort((a, b) => (b.fee?.born || b.at || 0) - (a.fee?.born || a.at || 0))
     draw(); if (pumps.length) say(found.length ? 'Connect the wallet that launched the coin and press Claim. On pump.fun one claim collects every coin that wallet launched.' : 'Connect the wallet that launched the coin to claim.')
   }
   // sorting + "hide empty": the rows keep their index into `list` (the claim buttons use it), only the order changes
@@ -3775,7 +3780,7 @@ summary(); stats()
 <script src="/assets/wallets-pro.js?v=priv5"></script>
 <script src="/assets/motion.js?v=2"></script>
 <script src="/assets/pagefix.js?v=28"></script>
-<script src="/assets/launches.js?v=6"></script>
+<script src="/assets/launches.js?v=1224a"></script>
 <script src="/assets/launchtools.js?v=3"></script>
 <script src="/assets/tstlaunch.js?v=8"></script>
 <script src="/assets/tasks.js?v=18"></script>
@@ -3784,7 +3789,7 @@ summary(); stats()
 <script src="/assets/quicklaunch.js?v=4"></script>
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=1"></script>
-<script src="/assets/live.js?v=18"></script>
+<script src="/assets/live.js?v=1224a"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=10"></script>
 <script src="/assets/coinpage.js?v=12"></script>

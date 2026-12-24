@@ -663,22 +663,43 @@
   // surplus and locked-position fees (MeteoraLaunch.feesOf / claim).
   function feeOwner(s) {
     const m = ownMap(), dev = s.dev?.addr || s.curve?.creator || s.devAddr || ''
-    const w = dev && m.get(dev); if (!w) return null
+    const w = dev && (m.get(dev) || privGetSafe().find((x) => x.publicKey === dev && x.secretKey)); if (w && !w.secret && w.secretKey) w.secret = w.secretKey   // an archived launch wallet still claims
+    // launched from Phantom, and the page was refreshed (or Phantom is on another account): the coin is still yours, so its fees
+    // stay on screen and Claim asks for that wallet
+    if (dev && !w?.secret && !(s.dev?.addr === dev && s.dev.secret) && !(typeof sol === 'string' && sol === dev)) return mineHere(s) ? { addr: dev, secret: null, phantom: true, ask: true, name: 'Your launch wallet' } : null
+    if (!w) return null
     return { addr: dev, secret: w.secret || (s.dev?.addr === dev ? s.dev.secret : null) || null, phantom: !w.secret && typeof sol === 'string' && sol === dev, name: w.name || 'Dev' }
   }
+  const mineHere = (s) => { if (s.launch) return true; try { if (JSON.parse(localStorage.getItem('dzz-history') || '[]').some((h) => h?.mint === s.mint)) return true } catch {} return (window.dzzAccountCoins || []).some((c) => c.mint === s.mint) || !!window.DzzLaunches?.list?.().some((d) => d.mint === s.mint) }
+  // who launched it, for a coin reopened later: the launch itself, your account's list, else the chain (a pump.fun curve or Meteora pool names its creator)
+  async function findDev(s) {
+    if (s.dev?.addr || s.curve?.creator || s.devAddr || !mineHere(s)) return
+    let a = (window.dzzAccountCoins || []).find((c) => c.mint === s.mint)?.dev || ''
+    if (!a && met()) { const pool = s.pool || s.curve?.pool, v = pool && (await rpc('getAccountInfo', [pool, { encoding: 'base64', dataSlice: { offset: 104, length: 32 } }]))?.value; if (v?.owner === 'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN') a = b58(Uint8Array.from(atob(v.data[0]), (c) => c.charCodeAt(0))) }
+    if (!a && !met()) a = (await window.PumpLaunch?.quoteFeesOf?.(s.mint))?.creator || ''
+    if (a) { s.devAddr = a; s.track?.add(a); s.launchAddrs?.add(a) }
+  }
+  const FEEK = 'dzz-fee-last', feeLast = lsGet(FEEK, {})   // the last amount read for each of your coins: shown at once when it opens
   async function loadFees(s) {
+    const known = feeLast[s.mint]; if (!s.fees && known && mineHere(s)) { s.fees = { ...known }; s.dirty.head = true }
     try {
+      await findDev(s).catch(() => {}); if (S !== s) return
       const o = feeOwner(s); if (!o || (!o.secret && !o.phantom)) { if (s.fees) { s.fees = null; s.dirty.head = true } return }
       let amt = 0, unit = 'SOL'
       if (met()) { const M = await metLib(), pool = s.pool || s.curve?.pool; if (!pool || !M.feesOf) return; const f = await M.feesOf(pool, o.addr); amt = +f.sol || 0; unit = f.unit || QSYM() }
       else { const v = await window.PumpLaunch?.solFeesOf?.(o.addr, s.mint); if (!v) return; amt = Math.max(0, +v.waiting || +v.vault || 0); if (v.yours === false) { s.fees = null; return } }
       if (S !== s) return
       const busy = s.fees?.busy
-      s.fees = { amt, unit, who: o.name + ' ' + short(o.addr), busy }; s.dirty.head = true
-    } catch {}
+      s.fees = { amt, unit, who: o.name + ' ' + short(o.addr), busy }; s.dirty.head = true; s.feesRead = true
+      feeLast[s.mint] = { amt, unit, who: s.fees.who }; const k = Object.keys(feeLast); if (k.length > 80) delete feeLast[k[0]]; lsSet(FEEK, feeLast)
+    } catch {} finally { if (!s.feesRead && mineHere(s) && (s.feeTry = (s.feeTry || 0) + 1) < 12) s.due.fees = Math.min(s.due.fees || Infinity, Date.now() + 1500) }   // not read yet: again soon
   }
   async function claimFees(s) {
-    const o = feeOwner(s); if (!o || !s.fees || s.fees.busy) return
+    let o = feeOwner(s); if (!o || !s.fees || s.fees.busy) return
+    if (o.ask) {
+      try { if (typeof connect === 'function') await connect() } catch (e) { window.dzzToast?.('Claim: ' + (/reject|cancel/i.test(String(e?.message || e)) ? 'cancelled in the wallet' : String(e?.message || e).slice(0, 160)), true); return }
+      s.own = ownMap(); o = feeOwner(s); if (!o || o.ask) { window.dzzToast?.(`This coin was launched from ${short(o?.addr || s.dev?.addr || '')}. Switch to that account in your wallet, then press Claim again.`, true); return }
+    }
     s.fees.busy = true; s.dirty.head = true; paintHead(true)
     try {
       let sig = null
