@@ -141,8 +141,11 @@
 
   // ---------------------------------------------------------------- wallets of a group
   const groupOpts = (cur) => { const g = window.DzzWalletGroups?.groups() || []; return `<option value="">pick a group</option>` + g.map((x) => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)} · ${window.DzzWalletGroups.inGroup(x).length}</option>`).join('') }
-  // [{ pk, name, secret }] in the Wallets page's order, wallets with a key in this browser only
-  const groupWallets = (g) => { if (!g) return []; const want = new Set(window.DzzWalletGroups?.inGroup(g) || []); return ((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => want.has(w.publicKey) && w.secretKey && !w.archived).map((w) => ({ pk: w.publicKey, name: w.name || w.publicKey.slice(0, 4) + '…' + w.publicKey.slice(-4), secret: w.secretKey })) }
+  // the wallet that launches never buys through a task: a buy from it shows as a dev buy nobody asked for (2026-12-24, the owner's
+  // $REVIVED: the Buy task's group held the launch wallet). The only dev buy is the one typed in the launch card.
+  const launchPk = () => { try { return window.DzzTst?.wallet?.()?.address || '' } catch { return '' } }
+  // [{ pk, name, secret }] in the Wallets page's order, wallets with a key in this browser only, without the launch wallet (skip)
+  const groupWallets = (g, skip = launchPk()) => { if (!g) return []; const want = new Set(window.DzzWalletGroups?.inGroup(g) || []); return ((typeof privGet === 'function' && privGet()?.wallets) || []).filter((w) => want.has(w.publicKey) && w.secretKey && !w.archived && w.publicKey !== skip).map((w) => ({ pk: w.publicKey, name: w.name || w.publicKey.slice(0, 4) + '…' + w.publicKey.slice(-4), secret: w.secretKey })) }
   const amountOf = (t, pk) => (t.mode === 'wallet' ? Math.max(0, +t.amts?.[pk] || 0) : rnd(t.each, t.max))
 
   // ---------------------------------------------------------------- one line per task, in plain words
@@ -392,10 +395,11 @@
     hookAll()
     const c = cfg(); if (!any(c)) { if (manual) log('Turn on at least one task first'); return }
     stop()
-    const snW = c.snipe.on ? groupWallets(c.snipe.group) : []
+    const skip = devSecret ? kpAddr(devSecret) : manual ? '' : launchPk()
+    const snW = c.snipe.on ? groupWallets(c.snipe.group, skip) : []
     if (c.snipe.on && !snW.length) log(c.snipe.group ? `The group ${c.snipe.group} has no wallets with keys in this browser` : 'Sniper: pick a group of wallets')
     const buyTs = buyKeys(c).map((k, idx) => ({ k, idx, t: taskAt(c, k) })).filter((x) => x.t.on)
-    const buyWs = buyTs.map((x) => groupWallets(x.t.group))
+    const buyWs = buyTs.map((x) => groupWallets(x.t.group, skip))
     buyTs.forEach((x, i) => { if (!buyWs[i].length) log(`${buyName(x.k)}: ${x.t.group ? `the group ${x.t.group} has no wallets with keys in this browser` : 'pick a group of wallets'}`) })
     // every wallet the tasks may sell from: the launch wallets plus the Sniper's and the Buy tasks' (once each)
     const allW = [...(wallets || [])]; for (const w of [...snW, ...buyWs.flat()]) if (!allW.some((x) => kpAddr(x) === w.pk)) allW.push(w.secret)
@@ -494,6 +498,8 @@
       else { B.done = true; B.why = 'cancelled: ' + hit[1]; log(`${B.name} cancelled: ${hit[1]}`) }
       return refresh()
     }
+    // a coin's creator never buys it through a task, however the queue was made
+    if (s?.creator && B.queue[B.i].w.pk === s.creator) { B.i++; B.nextAt = Date.now(); log(`${B.name}: skipped ${B.queue[B.i - 1].w.name}, it launched this coin (its buy would show as a dev buy)`); armBuy(B); return refresh() }
     const q = B.queue[B.i], sol = r4(+t.budget ? Math.min(q.sol, +t.budget - B.spent) : q.sol)
     if (sol < 0.001) { B.done = true; B.why = 'budget reached'; log(`${B.name} finished: budget reached`); return refresh() }
     // starts are staggered by the wait (like BlockX): the next wallet goes after the gap, not after this one confirms
@@ -682,7 +688,7 @@
         const r = await f.call(M, o, note)
         try {
           if (r?.mint) {
-            const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
+            const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group, String(o.owner || '') || launchPk()) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
             const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null
             if (S) { S.mint = r.mint; S.sig = r.signature || null; armed.add(S.mint) }
             const fb = name === 'launchFirstBlock' ? (o.wallets || []) : []
@@ -705,7 +711,7 @@
       inLaunch = true
       let S = null
       try {
-        const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
+        const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group, String(o.owner || '') || launchPk()) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
         let o2 = { ...o }, block0 = null
         if (am.length) {
           if (+c.snipe.block === 0) {
@@ -766,7 +772,7 @@
   function launched({ mint, sym, devSecret, ownIn }) {
     if (!mint || (R && R.mint === mint)) return
     const c = cfg(); if (!any(c)) return
-    const sw = c.snipe.on ? groupWallets(c.snipe.group) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
+    const sw = c.snipe.on ? groupWallets(c.snipe.group, devSecret ? kpAddr(devSecret) : launchPk()) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
     const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null
     if (S) { S.mint = mint; armed.add(mint) }
     start({ mint, sym: sym || '', devSecret: devSecret || null, wallets: [], ownIn: +ownIn || 0, snipe: S })

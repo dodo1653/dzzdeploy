@@ -18,7 +18,8 @@
   let mode = 'dev', vary = 0, blocks = 2, bals = {}, plan = null, planT = 0
   const picked = new Map()                 // publicKey -> SOL (number)
 
-  const wallets = () => { try { return (privGet()?.wallets || []).filter((w) => w.publicKey && w.secretKey && !w.archived && !w.bridge) } catch { return [] } }
+  // without the wallet that launches: its buy would show as a dev buy (the Dev buy field is the only one)
+  const wallets = () => { try { const dev = window.DzzTst?.wallet?.()?.address || ''; return (privGet()?.wallets || []).filter((w) => w.publicKey !== dev && w.publicKey && w.secretKey && !w.archived && !w.bridge) } catch { return [] } }
   const gtag = (w) => (w.group ? ` <span class="wgt">${esc(w.group)}</span>` : '')
   const on = () => mode !== 'dev' && typeof venue !== 'undefined' && venue === 'pump'
   const list = () => wallets().filter((w) => picked.has(w.publicKey)).map((w) => ({ w, sol: picked.get(w.publicKey) }))
