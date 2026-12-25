@@ -42,34 +42,36 @@ window.DzzCoinPnl = (() => {
     return { sol, tok, other }
   }
   // c = the coin (/api/launched), x = its fees row (/api/fees, lamports), own = every wallet of yours, shared = pump.fun coins on that dev wallet
-  async function read(c, x, own, { shared = 1, solUsd = 0, say = () => {} } = {}) {
+  async function read(c, x, own, { shared = 1, say = () => {} } = {}) {
     own = new Set([...own, c.dev, x.dev].filter(Boolean))
-    let mine = new Map(), total = 0, usd = 0
-    const take = (l) => { for (const t of l) { total++; if (!usd && t.usdPrice > 0) usd = t.usdPrice; if (own.has(t.traderAddress)) mine.set(t.txHash, [...(mine.get(t.txHash) || []), t]) } say(`Reading trades · ${total.toLocaleString('en-US')}`) }
+    const devs = new Set([c.dev, x.dev].filter(Boolean)), isDev = (t) => devs.has(t.traderAddress)   // the launch wallet; every other wallet of yours bought through a task
+    let mine = new Map(), total = 0
+    const take = (l) => { for (const t of l) { total++; if (own.has(t.traderAddress)) mine.set(t.txHash, [...(mine.get(t.txHash) || []), t]) } say(`Reading trades · ${total.toLocaleString('en-US')}`) }
     if (!(await pages(c.mint, '', PAGES, take))) {
       mine = new Map(); const ws = [...own]; let i = 0, n = 0
       const lane = async () => { while (i < ws.length) { const w = ws[i++]; await pages(c.mint, w, 100, (l) => { for (const t of l) if (own.has(t.traderAddress)) mine.set(t.txHash, [...(mine.get(t.txHash) || []), t]) }); say(`Reading your wallets · ${++n} of ${ws.length}`) } }
       await Promise.all([lane(), lane(), lane()])
     }
     const sigs = [...new Set([c.sig, ...mine.keys()].filter(Boolean))], traders = new Set([c.dev].filter(Boolean)); for (const l of mine.values()) for (const t of l) traders.add(t.traderAddress)
-    let spent = 0, got = 0, held = 0, approx = 0, k = 0, done = 0, launch = null
+    let spent = 0, got = 0, tasks = 0, dev = 0, approx = 0, k = 0, done = 0
+    const worth = (l) => l.reduce((a, t) => a + (t.type === 'buy' ? -1 : 1) * (t.nativeVolume || 0), 0)
+    // the SOL a group of wallets paid or got in one transaction
+    const flow = (tx, who, l) => { const d = delta(tx, c.mint, who); return l.length && Object.values(d.other).some((v) => Math.abs(v) > 1e-9 && v > 0 !== d.tok > 0) ? worth(l) + Math.min(0, d.sol) : d.sol }   // paid in, or for, the pair token: the trade's own value
+    const others = new Set([...own].filter((w) => !devs.has(w)))
     const lane = async () => {
       while (k < sigs.length) {
-        const sig = sigs[k++], ts = mine.get(sig) || [], tx = await getTx(sig), val = ts.reduce((a, t) => a + (t.type === 'buy' ? -1 : 1) * (t.nativeVolume || 0), 0); let f, tok
-        if (tx && !tx.meta?.err) {
-          const d = delta(tx, c.mint, own); f = d.sol; tok = d.tok
-          if (ts.length && Object.values(d.other).some((v) => Math.abs(v) > 1e-9 && v > 0 !== tok > 0)) f = val + Math.min(0, d.sol)   // paid in, or for, the pair token
-        } else if (ts.length) { f = val; tok = ts.reduce((a, t) => a + (t.type === 'buy' ? 1 : -1) * (t.amount || 0), 0); approx++ }
-        else if (sig === c.sig && x.spent != null) { f = -x.spent / 1e9; tok = 0; approx++ } else { f = 0; tok = 0; if (sig === c.sig) approx++ }
-        if (sig === c.sig) launch = Math.max(0, -f)
+        const sig = sigs[k++], ts = mine.get(sig) || [], dl = ts.filter(isDev), tl = ts.filter((t) => !isDev(t)), tx = await getTx(sig); let fd = 0, ft = 0
+        if (tx && !tx.meta?.err) { fd = flow(tx, devs, dl); ft = flow(tx, others, tl) }
+        else { if (ts.length || sig === c.sig) approx++; ft = worth(tl); fd = dl.length ? worth(dl) : sig === c.sig ? -(x.spent || 0) / 1e9 : 0 }
+        const f = fd + ft; dev += fd; tasks += ft
         if (f < 0) spent -= f; else got += f
-        held += tok; say(`Reading your transactions · ${++done} of ${sigs.length}`)
+        say(`Reading your transactions · ${++done} of ${sigs.length}`)
       }
     }
     await Promise.all([lane(), lane(), lane(), lane()])
     const priced = x.generated != null, counted = priced && shared < 2, fees = counted ? ((x.claimed || 0) + (x.waiting || 0)) / 1e9 : 0
-    const hold = held > 1 && usd && solUsd ? held * usd / solUsd : 0
-    return { fees, waiting: counted ? (x.waiting || 0) / 1e9 : 0, feesOff: !priced ? 'price' : shared > 1 ? 'shared' : '', spent, got, launch, net: fees + got - spent, hold, wallets: traders.size, trades: [...mine.values()].reduce((a, l) => a + l.length, 0), approx }
+    const taskTrades = [...mine.values()].flat().filter((t) => !isDev(t))
+    return { fees, waiting: counted ? (x.waiting || 0) / 1e9 : 0, feesOff: !priced ? 'price' : shared > 1 ? 'shared' : '', spent, got, dev, tasks, taskWallets: new Set(taskTrades.map((t) => t.traderAddress)).size, net: fees + dev + tasks, wallets: traders.size, trades: [...mine.values()].reduce((a, l) => a + l.length, 0), approx }
   }
   return { read, delta }
 })()

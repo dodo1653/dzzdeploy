@@ -34,7 +34,7 @@ window.DzzPnl = (() => {
     try {
       try { me ||= await window.DzzAuth?.me?.() } catch {}
       const pump = (c.venue || 'pump') === 'pump', shared = pump ? (d?.list || []).filter((x) => (x.venue || 'pump') === 'pump' && x.dev === c.dev).length : 1
-      e.r = await window.DzzCoinPnl.read(c, d?.fees.get(c.mint) || {}, myWallets(c.mint), { shared, solUsd: d?.px || 0, say: (t) => { if (e.say !== t) { e.say = t; if (coin === c) redraw() } } })
+      e.r = await window.DzzCoinPnl.read(c, d?.fees.get(c.mint) || {}, myWallets(c.mint), { shared, say: (t) => { if (e.say !== t) { e.say = t; if (coin === c) redraw() } } })
       e.state = 'ok'; e.at = Date.now()
     } catch (x) { console.error('[dzz pnl] coin', x); e.state = 'err' }
     if (coin === c) paintCoin()
@@ -43,7 +43,7 @@ window.DzzPnl = (() => {
     px = window.DzzDash?.data()?.px || px
     const e = CO.get(coin?.mint) || { state: 'read', say: 'Reading trades' }, r = e.state === 'ok' ? e.r : null, L = 1e9, t = window.DzzDash?.data()?.fees.get(coin?.mint)?.born || coin?.at, x = t ? new Date(t) : null
     return { coin, r, label: x ? `${x.getDate()} ${MON[x.getMonth()]} ${x.getFullYear()}`.toUpperCase() : '', net: r ? r.net * L : 0, out: r ? r.spent * L : 0, n: r ? 1 : 0, note: e.state === 'err' ? 'Could not read its trades just now' : r ? '' : e.say,
-      stats: r ? [[r.feesOff ? 'Fees not counted' : 'Creator fees', r.feesOff ? '–' : fig(r.fees * L), !r.feesOff], ['Sold', fig(r.got * L), true], ['Spent', fig(r.spent * L), true], r.hold > 0.005 ? ['Still holding', fig(r.hold * L), true] : ['Wallets', String(r.wallets)]] : [] }
+      from: r ? [r.taskWallets ? ['From buy tasks', r.tasks * L] : null, r.feesOff ? null : ['From creator fees', r.fees * L], Math.abs(r.dev) >= 0.05 ? ['From the dev wallet', r.dev * L] : null].filter(Boolean) : [] }
   }
   const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -164,7 +164,19 @@ window.DzzPnl = (() => {
     else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText(f.coin ? f.note : 'No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
     // stats
     g.fillStyle = S.text; y = 498
-    ;(f.stats || [['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]]).forEach(([kk, v, amt], i) => {
+    // a coin: where the money came from, the figure with its source under it
+    if (f.from) {
+      let x = X
+      f.from.forEach(([src, l], i) => {
+        if (i) { g.globalAlpha = .22; g.fillRect(x, y - 16, 1.5, 62); g.globalAlpha = 1; x += 38 }
+        const v = fig(l, { sign: true }); let w = 0
+        g.fillStyle = l > 0 ? S.up : l < 0 ? S.down : S.text; if (S.unit !== 'USD') w = solMark(g, x, y + 13, 22) + 11
+        g.font = font(S.bold ? 700 : 500, 40); g.fillText(v, x + w, y + 18); w += g.measureText(v).width
+        g.fillStyle = S.text; g.font = font(500, 14, true); g.globalAlpha = .68; g.letterSpacing = '2.6px'; g.fillText(src.toUpperCase(), x + 1, y + 46); w = Math.max(w, g.measureText(src.toUpperCase()).width); g.letterSpacing = '0px'; g.globalAlpha = 1
+        x += w + 38
+      })
+    } else
+    [['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v, amt], i) => {
       let x = X + i * 250
       g.font = font(500, 16, true); g.globalAlpha = .6; g.fillText(kk.toUpperCase(), x, y); g.globalAlpha = 1
       if (amt && S.unit !== 'USD') x += solMark(g, x, y + 37, 16) + 9
@@ -493,15 +505,14 @@ window.DzzPnl = (() => {
     $('pqMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode))
     $('pqPeriod').hidden = on; $('pqCoin').hidden = !on; if (!on) $('pqPop').hidden = true
     $('pqCoin').innerHTML = (coin ? picOf(coin) + `<span>$${esc(coin.symbol)}</span>` : '<span>Pick a coin</span>') + '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
-    $('pqSub').textContent = on ? 'Creator fees plus what your wallets sold it for, minus everything they spent on it' : 'Fees collected minus launch costs · every wallet on your account'
+    $('pqSub').textContent = on ? 'What you made on one coin: buy tasks plus creator fees, after costs' : 'Fees collected minus launch costs · every wallet on your account'
     const n = []
     if (on && !coin) n.push('Launch a coin first, then its card shows here.')
     if (on && e?.state === 'err') n.push('Its trades could not be read just now. Pick the coin again to retry.')
     if (on && r) {
-      n.push(`${r.trades} trade${r.trades === 1 ? '' : 's'} from ${r.wallets} of your wallets, launch included. A wallet you removed from dzz is not counted.`)
+      n.push(`${r.taskWallets ? `Buy tasks: ${r.taskWallets} wallet${r.taskWallets === 1 ? '' : 's'}, what they sold for minus what they paid. ` : 'No buy task wallet of yours traded this coin. '}The total also takes off the launch cost. A wallet you removed from dzz is not counted.`)
       if (r.feesOff === 'shared') n.push('pump.fun pays the fees of every coin on that dev wallet into one pot, so this coin’s fees are not counted.')
       if (r.feesOff === 'price') n.push('This coin’s fees have no SOL price yet, so they are not counted.')
-      if (r.hold > 0.005) n.push('“Still holding” is at the current price and is not in the total.')
       if (r.approx) n.push(`${r.approx} older transaction${r.approx === 1 ? ' uses' : 's use'} the trade’s value without network fees.`)
       if (coin.private) n.push('This was a private launch: posting the card links the coin to you.')
     }
