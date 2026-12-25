@@ -318,12 +318,24 @@ body.wp-fl #toast { bottom: 100px !important; }
   const download = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000) }
   const keysText = async (ws) => { const W = await walL(); return ws.map((w) => `${named(w)}\t${w.publicKey}\t${W.keyText(w.secretKey)}`).join('\n') + '\n' }
 
-  // create many at once: numbered names, an optional group; their keys download as a file right away
+  // create many at once: numbered names, an optional group. Signed in, their keys are saved to the account
+  // (encrypted, keySync); nothing downloads by itself. If that save did not happen, a window offers the key file instead
+  async function saveKeys(made) {
+    const left = () => { const by = new Map(store().wallets.map((w) => [w.publicKey, w])); return made.filter((w) => !by.get(w.publicKey)?.synced) }
+    if (window.DzzAuth?.token?.() && typeof keySync === 'function') for (let i = 0; i < 3 && left().length; i++) { if (i) await new Promise((r) => setTimeout(r, 1200)); await keySync() }
+    return left()
+  }
+  function offerKeys(ws) {
+    const n = ws.length, s = sheet('Save a copy of the keys', `${n} new wallet${n > 1 ? 's' : ''}`, `<div class="wp-warn">${window.DzzAuth?.token?.() ? 'dzz could not save them to your account just now.' : 'You are not signed in.'} Their keys are only in this browser: if its data is cleared, they are gone.</div>`,
+      `<button class="btn ghost" data-x2 type="button">Not now</button><button class="btn acc" id="wpGo" type="button">Download keys</button>`)
+    s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
+    $('wpGo').onclick = async () => { download(`dzz-wallets-${new Date().toISOString().slice(0, 10)}-${n}.txt`, await keysText(ws)); back.hidden = true }
+  }
   function create() {
-    const s = sheet('Create wallets', 'Fresh Solana wallets, kept in this browser.', `
+    const s = sheet('Create wallets', 'Fresh Solana wallets.', `
       <div class="wp-row"><label class="wp-f">How many<input class="in mono" id="wpCount" type="number" min="1" max="50" value="5"></label><label class="wp-f">Name prefix (optional)<input class="in" id="wpPre" placeholder="e.g. Sniper → Sniper 1, Sniper 2"></label></div>
       <label class="wp-f">Group (optional)<input class="in" id="wpGrp" list="wpGrpL" placeholder="e.g. First block"><datalist id="wpGrpL">${groups().map((g) => `<option value="${esc(g)}">`).join('')}</datalist></label>
-      <div class="wp-warn">Their keys exist only in this browser. A file with every new key downloads as they are made: keep it somewhere safe.</div>`,
+      <div class="wp-warn">${window.DzzAuth?.token?.() ? 'Their keys are saved to your dzz account, encrypted. For your own copy, select the wallets and press Export keys.' : 'You are not signed in, so their keys stay in this browser only. You can download a copy once they are made.'}</div>`,
       `<button class="btn ghost" data-x2 type="button">Cancel</button><button class="btn acc" id="wpGo" type="button">Create</button>`)
     s.querySelector('[data-x2]').onclick = () => (back.hidden = true)
     $('wpGo').onclick = async () => {
@@ -335,8 +347,9 @@ body.wp-fl #toast { bottom: 100px !important; }
           let name; if (pre) { while (used.has(`${pre} ${k}`)) k++; name = `${pre} ${k++}`; used.add(name) }
           const w = { ...W.newSol(), at: Date.now() + i, ...(name ? { name } : {}), ...(g ? { group: g } : {}) }; p.wallets.unshift(w); made.push(w)
         }
-        privSet(p); download(`dzz-wallets-${new Date().toISOString().slice(0, 10)}-${made.length}.txt`, await keysText(made))
-        log({ text: `Created ${made.length} wallet${made.length > 1 ? 's' : ''}${g ? ' in ' + g : ''}` }); back.hidden = true; redraw(); toast(`${made.length} wallet${made.length > 1 ? 's' : ''} made · keys saved to a file`)
+        privSet(p)
+        log({ text: `Created ${made.length} wallet${made.length > 1 ? 's' : ''}${g ? ' in ' + g : ''}` }); back.hidden = true; redraw(); toast(`${made.length} wallet${made.length > 1 ? 's' : ''} made`)
+        const left = await saveKeys(made); if (left.length && back.hidden) offerKeys(left)
       } catch (e) { say(String(e.message || e), true) }
     }
   }
