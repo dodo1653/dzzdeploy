@@ -61,6 +61,15 @@
     } finally { busy = false; paint() }
   }
 
+  // 2026-12-26 (user): the key of the wallet that sent the TST, one click to copy, so it can be saved straight away. It is read from
+  // this browser when pressed, never put in the page. A connected Phantom has no key here: it stays in Phantom
+  const keyOf = (addr) => { try { return (g('privGet')?.()?.wallets || []).find((w) => w.publicKey === addr && Array.isArray(w.secretKey) && w.secretKey.length === 64)?.secretKey || null } catch { return null } }
+  async function copyKey(addr, b) {
+    const k = keyOf(addr), enc = g('b58'), cp = g('copyText'); if (!k || !enc || !cp) return window.dzzToast?.('The key of ' + short(addr) + ' is not in this browser', true)
+    try { await cp(enc(k)); b.textContent = 'Key copied'; b.classList.add('ok'); keyAt = Date.now(); window.dzzToast?.(`Private key of ${short(addr)} copied. Anyone who has it controls that wallet.`) } catch { window.dzzToast?.('The browser did not allow copying. Press it again.', true) }
+  }
+  let keyAt = 0
+
   // the button sits under Hold to launch, with the last TST (if it came from the wallet this launch uses)
   const bal = {}
   function paint(status) {
@@ -68,20 +77,22 @@
     const pl = plat(), last = read(), w = launchWallet(), same = last.mint && w && last.wallet === w.address
     if (w && !(w.address in bal)) { bal[w.address] = null; balanceOf(w.address).then((v) => { bal[w.address] = v }) }
     box.innerHTML = `<button type="button" class="btn sm ghost tst-go" id="tstGo"${busy || !pl ? ' disabled' : ''}>${busy ? esc(status || 'Deploying TST…') : 'Deploy TST first'}</button>
-      <span class="tst-n">${!pl ? 'TST works on pump.fun and Meteora' : same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · ${last.on === 'meteora' ? 'Meteora' : 'pump.fun'} · <a href="#coin/${esc(last.mint)}">view</a>` : w ? `a bare test coin on ${pl.name} from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))} · about ${pl.says} SOL` : 'a bare test coin from your launch wallet'}</span>`
-    $('tstGo').onclick = deploy
+      <span class="tst-n">${!pl ? 'TST works on pump.fun and Meteora' : same ? `TST from ${esc(short(w.address))} · ${ago(last.at)} · ${last.on === 'meteora' ? 'Meteora' : 'pump.fun'} · <a href="#coin/${esc(last.mint)}">view</a>` : w ? `a bare test coin on ${pl.name} from ${esc(w.kind === 'Phantom' ? 'your Phantom' : 'the ' + w.kind)} ${esc(short(w.address))} · about ${pl.says} SOL` : 'a bare test coin from your launch wallet'}</span>${same && keyOf(last.wallet) ? `<button type="button" class="btn sm ghost tst-key" id="tstKey" title="Copies the private key of ${esc(short(last.wallet))}, the wallet that sent this TST">Copy private key</button>` : same && last.kind === 'Phantom' ? '<span class="tst-n tst-ph">its key is in your Phantom</span>' : ''}`
+    $('tstGo').onclick = deploy; if ($('tstKey')) $('tstKey').onclick = (e) => copyKey(last.wallet, e.currentTarget)
   }
   function mount() {
     const hold = $('hold'); if (!hold || $('tstBox')) return
     const box = document.createElement('div'); box.className = 'tst'; box.id = 'tstBox'; hold.after(box); paint()
     ;['fromSel'].forEach((id) => $(id)?.addEventListener('change', () => paint()))
     document.addEventListener('click', (e) => { if (e.target.closest('#venue, #mpriv')) setTimeout(() => paint(), 60) })
-    setInterval(() => { if (!busy && $('tstBox')?.offsetParent) { for (const k in bal) delete bal[k]; paint() } }, 15000)
+    setInterval(() => { if (!busy && $('tstBox')?.offsetParent && Date.now() - keyAt > 4000) { for (const k in bal) delete bal[k]; paint() } }, 15000)
   }
   const css = document.createElement('style')
   css.textContent = `.tst { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
 .tst .tst-go { flex: none; height: 28px; padding: 0 11px; font-size: 12px; }
-.tst .tst-n { min-width: 0; font: 400 11.5px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tst .tst-n a { color: var(--t2); }`
+.tst .tst-n { min-width: 0; font: 400 11.5px var(--ui); color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tst .tst-n a { color: var(--t2); }
+.tst .tst-key { flex: none; height: 28px; padding: 0 11px; font-size: 12px; color: var(--t1); } .tst .tst-key.ok { color: var(--up, #3ecf8e); } .tst .tst-ph { flex: none; }
+.tst:has(.tst-key), .tst:has(.tst-ph) { flex-wrap: wrap; } .tst:has(.tst-key) .tst-n, .tst:has(.tst-ph) .tst-n { order: 3; flex: 1 0 100%; }`
   document.head.appendChild(css)
   addEventListener('DOMContentLoaded', () => { mount(); setTimeout(mount, 800) }); addEventListener('hashchange', () => setTimeout(mount, 100))
   if (document.readyState !== 'loading') mount()
