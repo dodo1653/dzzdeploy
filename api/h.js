@@ -56,6 +56,8 @@ export default async function handler(req, res) {
         const buf = Buffer.from(await r.arrayBuffer())
         if (kind === 'spr' && r.status >= 400) console.log('spr', req.method, rest, r.status, JSON.stringify(Object.fromEntries([...r.headers].filter(([k]) => !/cookie/i.test(k)))), 'reqHeaders', Object.keys(headers).join(','), 'body', buf.slice(0, 400).toString('utf8').replace(/[^ -~]/g, '.'))
         if (kind === 'rpc' && t !== target && /"error"/.test(buf.slice(0, 300).toString()) && /429|rate|limit/i.test(buf.slice(0, 300).toString())) { last = 429; break }
+        // an old transaction the public nodes no longer keep comes back as "result": null: ask the next one. The caller marks such a read with id "old"
+        if (kind === 'rpc' && t !== target && r.ok && /"id"\s*:\s*"old"/.test(body.toString()) && /"result"\s*:\s*null/.test(buf.slice(0, 200).toString())) break
         res.status(r.status)
         for (const [k, v] of r.headers) if (/^(content-type|retry-after|x-[a-z0-9-]+|spr-tee[a-z0-9-]*)$/i.test(k)) res.setHeader(k, v)
         res.setHeader('cache-control', 'no-store')

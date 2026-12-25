@@ -1,6 +1,7 @@
 // PnL card: a share sheet opened from the dashboard's PnL calendar. It draws the profile's own PnL (the calendar's data: every
 // launch and fee claim from every wallet on the account, private launches too), for 1D / 7D / 30D / the calendar's month / all
 // time: net (fees collected minus launch costs), ROI, collected, launch costs, launches, claims.
+// Or for ONE COIN (2026-12-25): its creator fees + what every wallet of yours sold it for - what they paid (assets/pnlcoin.js).
 // Backgrounds: graded archive photos, ink, glow, your profile banner, or your own picture, GIF or video (kept in this browser,
 // IndexedDB). PNG exports at 2400 x 1350; animated backgrounds export as a 1920 x 1080 video.
 window.DzzPnl = (() => {
@@ -16,6 +17,34 @@ window.DzzPnl = (() => {
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   let period = S.period, dayKey = ''   // period on screen; a day clicked on the calendar is shown but never saved as the default
+  // ---------------------------------------------------------------- one coin
+  let mode = 'time', coin = null            // the coin on the card (its /api/launched row)
+  const CO = new Map()                       // mint -> { state: 'read' | 'ok' | 'err', say, r, at }
+  const coins = () => (window.DzzDash?.data()?.list || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0))
+  function myWallets(mint) {                 // every wallet of yours this browser knows, archived ones and this coin's own past fills too
+    const w = new Set(me?.wallets || [])
+    try { for (const x of privGet()?.wallets || []) if (x?.publicKey) w.add(x.publicKey) } catch {}
+    try { if (typeof sol === 'string' && sol) w.add(sol) } catch {}
+    try { for (const t of JSON.parse(localStorage.getItem('dzz-live-own:' + mint) || '[]')) if (t.user) w.add(t.user) } catch {}
+    return w
+  }
+  async function readCoin(c) {
+    const had = CO.get(c.mint); if (had && (had.state === 'read' || (had.state === 'ok' && Date.now() - had.at < 60000))) return
+    const d = window.DzzDash?.data(), e = { state: 'read', say: 'Reading trades', at: Date.now() }; CO.set(c.mint, e); paintCoin()
+    try {
+      try { me ||= await window.DzzAuth?.me?.() } catch {}
+      const pump = (c.venue || 'pump') === 'pump', shared = pump ? (d?.list || []).filter((x) => (x.venue || 'pump') === 'pump' && x.dev === c.dev).length : 1
+      e.r = await window.DzzCoinPnl.read(c, d?.fees.get(c.mint) || {}, myWallets(c.mint), { shared, solUsd: d?.px || 0, say: (t) => { if (e.say !== t) { e.say = t; if (coin === c) redraw() } } })
+      e.state = 'ok'; e.at = Date.now()
+    } catch (x) { console.error('[dzz pnl] coin', x); e.state = 'err' }
+    if (coin === c) paintCoin()
+  }
+  function coinFigures() {
+    px = window.DzzDash?.data()?.px || px
+    const e = CO.get(coin?.mint) || { state: 'read', say: 'Reading trades' }, r = e.state === 'ok' ? e.r : null, L = 1e9, t = window.DzzDash?.data()?.fees.get(coin?.mint)?.born || coin?.at, x = t ? new Date(t) : null
+    return { coin, r, label: x ? `${x.getDate()} ${MON[x.getMonth()]} ${x.getFullYear()}`.toUpperCase() : '', net: r ? r.net * L : 0, out: r ? r.spent * L : 0, n: r ? 1 : 0, note: e.state === 'err' ? 'Could not read its trades just now' : r ? '' : e.say,
+      stats: r ? [[r.feesOff ? 'Fees not counted' : 'Creator fees', r.feesOff ? '–' : fig(r.fees * L), !r.feesOff], ['Sold', fig(r.got * L), true], ['Spent', fig(r.spent * L), true], r.hold > 0.005 ? ['Still holding', fig(r.hold * L), true] : ['Wallets', String(r.wallets)]] : [] }
+  }
   const PHOTOS = [['pit', 'The pit'], ['floor', 'The floor'], ['wall', 'Wall St'], ['broad', 'Broad St'], ['tape', 'Ticker room'], ['night', '2 a.m.']]
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -81,7 +110,7 @@ window.DzzPnl = (() => {
     return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d })
   }
   function render(cv, k, now = performance.now()) {
-    const f = figures()
+    const f = mode === 'coin' && coin ? coinFigures() : figures()
     const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.globalAlpha = 1; g.filter = 'none'
     const tone = f.net > 0 ? S.up : f.net < 0 ? S.down : S.text, X = 72, wt = S.bold ? 700 : 500
     // background
@@ -98,7 +127,7 @@ window.DzzPnl = (() => {
         g.filter = 'blur(28px) brightness(.7)'; cover(g, src, W, H, 1.12); g.filter = 'none'
         if (S.blur > 0) g.filter = `blur(${S.blur}px)`; contain(g, src, W, H); g.filter = 'none'
       } else if (src) { if (S.blur > 0) g.filter = `blur(${S.blur}px)`; cover(g, src, W, H, S.blur > 0 ? 1.06 : 1); g.filter = 'none' }
-      g.fillStyle = `rgba(4,5,8,${bg.own ? S.dim * .6 : S.dim})`; g.fillRect(0, 0, W, H)
+      g.fillStyle = `rgba(4,5,8,${bg?.own ? S.dim * .6 : S.dim})`; g.fillRect(0, 0, W, H)
       const l = g.createLinearGradient(0, 0, W * .75, 0); l.addColorStop(0, 'rgba(4,5,8,.62)'); l.addColorStop(1, 'rgba(4,5,8,0)'); g.fillStyle = l; g.fillRect(0, 0, W, H)
       const b = g.createLinearGradient(0, H * .6, 0, H); b.addColorStop(0, 'rgba(4,5,8,0)'); b.addColorStop(1, 'rgba(4,5,8,.55)'); g.fillStyle = b; g.fillRect(0, 0, W, H)
     }
@@ -109,12 +138,21 @@ window.DzzPnl = (() => {
     g.font = font(500, 17, true); g.textAlign = 'right'; g.globalAlpha = .72; g.fillText(f.label, W - X, 76); g.globalAlpha = 1; g.textAlign = 'left'
     // title + the dates it covers
     let y = 186
-    g.font = font(wt, 46); const title = 'Net PnL', tw = g.measureText(title).width; g.fillText(title, X, y)
+    let tx = X
+    if (f.coin) {   // the coin's own picture before its ticker
+      const im = coinPic?.mint === f.coin.mint ? coinPic.img : null, q = 64
+      g.save(); g.beginPath(); g.roundRect(X, y - 49, q, q, 14); g.clip()
+      if (im) { g.translate(X, y - 49); cover(g, im, q, q) } else { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(X, y - 49, q, q); g.fillStyle = S.text; g.font = font(700, 30); g.textAlign = 'center'; g.fillText((f.coin.symbol || '?')[0].toUpperCase(), X + q / 2, y - 6) }
+      g.restore(); g.textAlign = 'left'; g.fillStyle = S.text; tx = X + q + 18
+    }
+    const fit = (t, max) => { if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…' }
+    g.font = font(wt, 46); const title = f.coin ? fit('$' + f.coin.symbol, 620) : 'Net PnL', tw = g.measureText(title).width + (tx - X); g.fillText(title, tx, y)
+    if (f.coin) { g.font = font(400, 21); f.range = f.coin.name && f.coin.name.toLowerCase() !== String(f.coin.symbol).toLowerCase() ? fit(f.coin.name, W - X * 2 - tw - 20) : '' }
     if (f.range) { g.font = font(400, 21); g.globalAlpha = .62; g.fillText(f.range, X + tw + 16, y - 2); g.globalAlpha = 1 }
     // the number
     y = 330
-    const num = f.n ? fig(f.net, { sign: true }) : fig(0, { sign: true })
-    const sol = S.unit !== 'USD'
+    const num = f.coin && !f.r ? '···' : f.n ? fig(f.net, { sign: true }) : fig(0, { sign: true })
+    const sol = S.unit !== 'USD' && !(f.coin && !f.r)
     let fs = 118; g.font = font(wt, fs); let markW = sol ? fs * .62 + fs * .16 : 0, nw = markW + g.measureText(num).width
     if (nw > W - X * 2) { fs = Math.floor(118 * (W - X * 2) / nw); g.font = font(wt, fs); markW = sol ? fs * .62 + fs * .16 : 0; nw = markW + g.measureText(num).width }
     if (S.box) { g.fillStyle = tone; g.beginPath(); g.roundRect(X - 18, y - fs * .88, nw + 36, fs * 1.08, 16); g.fill() }
@@ -123,10 +161,10 @@ window.DzzPnl = (() => {
     const roi = f.out > 0 ? f.net / f.out * 100 : null
     g.fillStyle = tone; g.font = font(wt, 40)
     if (roi != null) g.fillText((roi > 0 ? '+' : roi < 0 ? '−' : '') + Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 2 }) + '%', X, y + 70)
-    else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText('No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
+    else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText(f.coin ? f.note : 'No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
     // stats
     g.fillStyle = S.text; y = 498
-    ;[['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]].forEach(([kk, v, amt], i) => {
+    ;(f.stats || [['Collected', fig(f.inn), true], ['Launch costs', fig(f.out), true], ['Launches', String(f.launches)], ['Claims', String(f.claims)]]).forEach(([kk, v, amt], i) => {
       let x = X + i * 250
       g.font = font(500, 16, true); g.globalAlpha = .6; g.fillText(kk.toUpperCase(), x, y); g.globalAlpha = 1
       if (amt && S.unit !== 'USD') x += solMark(g, x, y + 37, 16) + 9
@@ -264,7 +302,7 @@ window.DzzPnl = (() => {
   const redraw = () => { if (!recording) loop() }
 
   // ---------------------------------------------------------------- export
-  const fileName = (ext) => `dzz-pnl-${S.period}-${new Date().toISOString().slice(0, 10)}.${ext}`
+  const fileName = (ext) => `dzz-pnl-${mode === 'coin' && coin ? String(coin.symbol).replace(/[^\w-]+/g, '') || 'coin' : period}-${new Date().toISOString().slice(0, 10)}.${ext}`
   const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
   function pngBlob() { const c = document.createElement('canvas'); c.width = W * PNG_K; c.height = H * PNG_K; render(c, PNG_K); return new Promise((ok, no) => { try { c.toBlob(ok, 'image/png') } catch (e) { no(e) } }) }
   async function png() { try { dl(await pngBlob(), fileName('png')) } catch { toast('That background can\'t be exported. Pick another.') } }
@@ -314,6 +352,17 @@ window.DzzPnl = (() => {
 #pqBack .pq-chips button { position: relative; z-index: 1; border: 0; background: none; color: #8a8a8a; font: 500 12px Geist, system-ui; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: color .15s; }
 #pqBack .pq-chips button:hover { color: #d6d6d6; } #pqBack .pq-chips button.on { color: #0a0a0a; }
 #pqBack .pq-chips .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 6px; background: #f2f2f2; transition: left .25s cubic-bezier(.2,.8,.2,1), width .25s cubic-bezier(.2,.8,.2,1); }
+#pqBack [hidden] { display: none !important; }
+#pqBack .pq-l { display: flex; gap: 8px; flex-wrap: wrap; position: relative; }
+#pqBack .pq-cb { display: inline-flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 12px 0 6px; border-radius: 9px; background: #121212; border: 1px solid rgba(255,255,255,.07); color: #ededed; font: 500 12.5px Geist, system-ui; cursor: pointer; max-width: 230px; } #pqBack .pq-cb:hover { border-color: rgba(255,255,255,.18); }
+#pqBack .pq-cb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pqBack .pq-cb > svg { width: 12px; height: 12px; flex: none; fill: none; stroke: #8a8a8a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#pqBack .pq-pic { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; flex: none; background: #232323; display: inline-grid; place-items: center; font: 600 11px Geist, system-ui; color: #bdbdbd; }
+#pqBack .pq-pop { position: absolute; z-index: 5; left: 0; bottom: calc(100% + 8px); width: min(320px, 82vw); background: #111; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; box-shadow: 0 30px 70px -20px #000; padding: 8px; }
+#pqBack .pq-pop input { width: 100%; box-sizing: border-box; height: 34px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,.08); background: #0a0a0a; color: #ededed; font: 400 13px Geist, system-ui; outline: 0; } #pqBack .pq-pop input:focus { border-color: rgba(255,255,255,.28); }
+#pqBack .pq-cl { max-height: 250px; overflow: auto; margin-top: 6px; display: grid; gap: 1px; }
+#pqBack .pq-cl button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 8px; cursor: pointer; font: 500 13px Geist, system-ui; color: #ededed; } #pqBack .pq-cl button:hover, #pqBack .pq-cl button:focus-visible, #pqBack .pq-cl button.on { background: #1c1c1c; }
+#pqBack .pq-cl b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pqBack .pq-cl small { font: 400 11.5px Geist, system-ui; color: #7a7a7a; } #pqBack .pq-cl p { margin: 0; padding: 14px 8px; font: 400 12.5px Geist, system-ui; color: #7a7a7a; }
+#pqBack .pq-note { margin: 12px 0 0; font: 400 12px/1.5 Geist, system-ui; color: #8a8a8a; max-width: 64ch; }
 #pqBack .pq-side { display: grid; gap: 18px; }
 #pqBack .pq-fitrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; } #pqBack .pq-fitrow em { font: 400 12px Geist, system-ui; font-style: normal; color: #8a8a8a; }
 #pqBack .pq-f > span { display: block; margin-bottom: 8px; font: 500 10.5px Geist, system-ui; letter-spacing: .09em; text-transform: uppercase; color: #6a6a6a; }
@@ -357,14 +406,18 @@ window.DzzPnl = (() => {
     if (!document.getElementById('pqCss')) { const st = document.createElement('style'); st.id = 'pqCss'; st.textContent = CSS; document.head.appendChild(st) }
     const el = document.createElement('div'); el.className = 'pq-back'; el.id = 'pqBack'; el.hidden = true
     el.innerHTML = `<div class="pq-sheet" role="dialog" aria-label="Share your PnL">
-      <div class="pq-head"><div><h3>Share your PnL</h3><p>Fees collected minus launch costs · every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="pq-head"><div><h3>Share your PnL</h3><p id="pqSub">Fees collected minus launch costs · every wallet on your account</p></div><button type="button" class="pq-x" id="pqClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div class="pq-body">
         <div class="pq-left">
           <div class="pq-stage"><canvas id="pqCv" width="${W * PREVIEW_K}" height="${H * PREVIEW_K}"></canvas><button type="button" class="pq-snd" id="pqSnd" hidden aria-label="Sound"></button></div>
           <div class="pq-strip">
-            <div class="seg pq-chips" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div>
+            <div class="pq-l"><div class="seg pq-chips" id="pqMode"><span class="thumb"></span><button data-v="time">Period</button><button data-v="coin">Coin</button></div>
+            <button type="button" class="pq-cb" id="pqCoin" aria-haspopup="listbox" aria-expanded="false" hidden></button>
+            <div class="pq-pop" id="pqPop" hidden><input id="pqFind" placeholder="Search your coins" aria-label="Search your coins" spellcheck="false" autocomplete="off"><div class="pq-cl" id="pqList"></div></div>
+            <div class="seg pq-chips" id="pqPeriod"><span class="thumb"></span><button data-v="day" id="pqDay" hidden>Day</button><button data-v="1d">1D</button><button data-v="7d">7D</button><button data-v="30d">30D</button><button data-v="month" id="pqMonth">Month</button><button data-v="all">All</button></div></div>
             <div class="seg pq-chips" id="pqUnit"><span class="thumb"></span><button data-v="SOL">SOL</button><button data-v="USD">USD</button></div>
           </div>
+          <p class="pq-note" id="pqNote" hidden></p>
         </div>
         <div class="pq-side">
           <div class="pq-f"><span>Background</span><div class="pq-bgs" id="pqBgs"></div>
@@ -390,12 +443,17 @@ window.DzzPnl = (() => {
       s.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); on(b.dataset.v) }
       return place
     }
-    const places = [seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() }), seg('pqFit', S.fit, (v) => { S.fit = v; save(); redraw() })]
+    const places = [seg('pqMode', mode, (v) => setMode(v)), seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() }), seg('pqFit', S.fit, (v) => { S.fit = v; save(); redraw() })]
     build.place = () => places.forEach((p) => p())
     const dot = (k) => { const i = $('pq_' + k); if (i?.nextElementSibling) i.nextElementSibling.style.background = i.value }
     for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; dot(k); i.oninput = () => { S[k] = i.value; dot(k); save(); redraw() } }
     for (const k of ['bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
     for (const k of ['dim', 'blur']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); redraw() } }
+    const pop = (on) => { $('pqPop').hidden = !on; $('pqCoin').setAttribute('aria-expanded', !!on); if (on) { $('pqFind').value = ''; listCoins(); $('pqFind').focus() } }
+    $('pqCoin').onclick = () => pop($('pqPop').hidden); $('pqFind').oninput = listCoins
+    $('pqFind').onkeydown = (e) => { if (e.key === 'Enter') $('pqList').querySelector('button')?.click(); else if (e.key === 'Escape') { e.stopPropagation(); pop(false); $('pqCoin').focus() } }
+    $('pqList').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; pop(false); setCoin(coins().find((c) => c.mint === b.dataset.m)) }
+    el.addEventListener('mousedown', (e) => { if (!$('pqPop').hidden && !e.target.closest('#pqPop, #pqCoin')) pop(false) })
     $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) { $('pq_' + k).value = S[k]; $('pq_' + k).nextElementSibling.style.background = S[k] } for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
     $('pqBgs').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); session = session.filter((x) => x.id !== del.dataset.del); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
@@ -417,14 +475,49 @@ window.DzzPnl = (() => {
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.hidden) close() })
     addEventListener('resize', () => !el.hidden && build.place())
   }
+  let coinPic = null
+  const picOf = (c) => (c.image ? `<img class="pq-pic" src="${esc(c.image)}" alt="" loading="lazy">` : `<span class="pq-pic">${esc((c.symbol || '?')[0])}</span>`)
+  function listCoins() {
+    const w = $('pqFind').value.trim().toLowerCase(), l = coins().filter((c) => !w || (c.symbol + ' ' + c.name + ' ' + c.mint).toLowerCase().includes(w))
+    $('pqList').innerHTML = l.length ? l.map((c) => { const t = c.at && new Date(c.at); return `<button type="button" data-m="${esc(c.mint)}" class="${coin?.mint === c.mint ? 'on' : ''}">${picOf(c)}<b>$${esc(c.symbol)}</b><small>${t ? `${t.getDate()} ${MON[t.getMonth()]}` : ''}</small></button>` }).join('') : `<p>${coins().length ? 'No coin of yours matches that.' : 'Your launched coins show here.'}</p>`
+  }
+  function setCoin(c) {
+    if (!c) return; coin = c
+    if (c.image && coinPic?.mint !== c.mint) loadImg(c.image).then((img) => { if (coin === c) { coinPic = { mint: c.mint, img }; redraw() } })
+    readCoin(c); paintCoin()
+  }
+  function setMode(v) { mode = v; if (v === 'coin' && !coin) setCoin(coins()[0]); paintCoin(); if (v === 'coin' && coin) readCoin(coin) }
+  function paintCoin() {
+    if (!built) return
+    const on = mode === 'coin', e = coin && CO.get(coin.mint), r = e?.state === 'ok' ? e.r : null
+    $('pqMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode))
+    $('pqPeriod').hidden = on; $('pqCoin').hidden = !on; if (!on) $('pqPop').hidden = true
+    $('pqCoin').innerHTML = (coin ? picOf(coin) + `<span>$${esc(coin.symbol)}</span>` : '<span>Pick a coin</span>') + '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
+    $('pqSub').textContent = on ? 'Creator fees plus what your wallets sold it for, minus everything they spent on it' : 'Fees collected minus launch costs · every wallet on your account'
+    const n = []
+    if (on && !coin) n.push('Launch a coin first, then its card shows here.')
+    if (on && e?.state === 'err') n.push('Its trades could not be read just now. Pick the coin again to retry.')
+    if (on && r) {
+      n.push(`${r.trades} trade${r.trades === 1 ? '' : 's'} from ${r.wallets} of your wallets, launch included. A wallet you removed from dzz is not counted.`)
+      if (r.feesOff === 'shared') n.push('pump.fun pays the fees of every coin on that dev wallet into one pot, so this coin’s fees are not counted.')
+      if (r.feesOff === 'price') n.push('This coin’s fees have no SOL price yet, so they are not counted.')
+      if (r.hold > 0.005) n.push('“Still holding” is at the current price and is not in the total.')
+      if (r.approx) n.push(`${r.approx} older transaction${r.approx === 1 ? ' uses' : 's use'} the trade’s value without network fees.`)
+      if (coin.private) n.push('This was a private launch: posting the card links the coin to you.')
+    }
+    $('pqNote').textContent = n.join(' '); $('pqNote').hidden = !n.length
+    const wait = on && !r; for (const id of ['pqPng', 'pqCopy', 'pqVideo']) $(id).disabled = wait
+    requestAnimationFrame(build.place); redraw()
+  }
   async function open(o = {}) {
     build()
+    if (o.coin) { mode = 'coin'; const c = coins().find((x) => x.mint === o.coin); if (c) setCoin(c) } else mode = 'time'
     // from a calendar day: that day's card; from the button: the period you last chose
     if (o.day) { dayKey = o.day; period = 'day' } else period = S.period
     const dk = $('pqDay'); dk.hidden = !dayKey; if (dayKey) { const [, mm, dd] = dayKey.split('-').map(Number); dk.textContent = `${dd} ${MON[mm - 1]}` }
     $('pqPeriod').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === period))
     const m = window.DzzDash?.month(); $('pqMonth').textContent = m ? MON[m.getMonth()] : 'Month'
-    $('pqBack').hidden = false; document.body.classList.add('pc-on'); requestAnimationFrame(build.place)
+    $('pqBack').hidden = false; document.body.classList.add('pc-on'); requestAnimationFrame(build.place); paintCoin()
     try { me = await window.DzzAuth?.me?.() } catch {}
     if (me?.avatar && !avatar) avatar = await loadImg(me.avatar)
     banner = me?.banner && /^https?:/.test(me.banner) ? await loadImg(me.banner) : null
@@ -434,6 +527,6 @@ window.DzzPnl = (() => {
     else { drawBgs(); if (bg.kind === 'video') withSound(bg.el); loop() }
     build.place()
   }
-  document.addEventListener('click', (e) => { if (e.target.closest?.('#pnlShare')) open() })   // the button on the PnL calendar
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-pnlcoin]'); if (b) return open({ coin: b.dataset.pnlcoin }); if (e.target.closest?.('#pnlShare')) open() })   // the button on the PnL calendar
   return { open, redraw: () => { if (built && !$('pqBack').hidden) redraw() } }
 })()

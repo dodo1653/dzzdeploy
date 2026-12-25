@@ -426,7 +426,10 @@ button.pav.editable:hover::after { opacity: 1; }
 .when small span { color: var(--t4); }
 .when.never b { color: var(--t3); font-weight: 400; }
 /* PnL calendar */
-.calc .card-h { flex-wrap: wrap; }
+.calc .card-h { flex-wrap: wrap; } .calc .card-h > .end { flex-wrap: wrap; row-gap: 8px; }
+.calunit { display: inline-flex; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--s1); }
+.calunit button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; font: 500 12px/18px var(--ui); color: var(--t3); transition: color .2s, background .2s; } .calunit button:hover { color: var(--ink); } .calunit button.on { background: var(--s3); color: var(--ink); } .calunit button:focus-visible { outline: 2px solid var(--acc); }
+.pnlrow { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--t3); vertical-align: middle; transition: background .2s, color .2s; } .pnlrow:hover { background: var(--s2); color: var(--ink); } .pnlrow:focus-visible { outline: 2px solid var(--acc); } .pnlrow svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .calnav { display: inline-flex; align-items: center; gap: 4px; }
 .calnav b { min-width: 128px; text-align: center; font: 500 13.5px var(--head); letter-spacing: -.01em; }
 .calnav button { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--t2); border: 1px solid var(--line); transition: background .2s, color .2s, border-color .2s; }
@@ -977,13 +980,13 @@ html body #accIn > .phero .pav { margin-top: 0 !important; background-color: #16
           <div><span class="k"><i></i>Earned in total</span><span class="v" id="aGen"><span class="solv none">–</span></span><span class="s" id="aGenS"></span></div>
           <div><span class="k"><i></i>Net after launch costs</span><span class="v" id="aNet"><span class="solv none">–</span></span><span class="s" id="aNetS"></span></div>
         </div>
-        <div class="card calc" style="margin-top:16px"><div class="card-h"><h3>PnL calendar</h3><span class="sub">fees collected minus launch costs, per day</span><span class="end"><button type="button" class="btn sm" id="pnlShare"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Share PnL card</button><span class="calnav"><button type="button" id="calPrev" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b id="calMonth">–</b><button type="button" id="calNext" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></span></div>
+        <div class="card calc" style="margin-top:16px"><div class="card-h"><h3>PnL calendar</h3><span class="sub">fees collected minus launch costs, per day</span><span class="end"><span class="calunit" title="Show the calendar in SOL or in dollars, at today’s SOL price"><button type="button" data-calunit="SOL">SOL</button><button type="button" data-calunit="USD">USD</button></span><button type="button" class="btn sm" id="pnlShare"><svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>Share PnL card</button><span class="calnav"><button type="button" id="calPrev" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b id="calMonth">–</b><button type="button" id="calNext" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></span></div>
           <div class="calwrap"><div><div class="calsum" id="calSum"></div><div class="calgrid" id="calGrid"></div>
             <div class="calkey"><span><i></i>launch</span><span><i class="c"></i>fee claim</span><span id="calZone"></span></div></div>
             <div class="calday" id="calDay"></div></div>
         </div>
         <div class="card" style="margin-top:16px"><div class="card-h"><h3>Launches</h3><span class="sub hide-s" id="aCoins">from every wallet on this account</span><span class="end"><a class="btn sm" href="#history"><svg class="ic sm"><use href="/assets/icons.svg#clock"/></svg>Full history</a></span></div>
-          <div style="overflow-x:auto"><table class="tbl ltbl"><thead><tr><th>Coin</th><th>Launched</th><th class="hide-s">Last claim</th><th class="r hide-s">Launch cost</th><th class="r">Collected</th><th class="r">Waiting</th></tr></thead><tbody id="accRows"></tbody></table></div>
+          <div style="overflow-x:auto"><table class="tbl ltbl"><thead><tr><th>Coin</th><th>Launched</th><th class="hide-s">Last claim</th><th class="r hide-s">Launch cost</th><th class="r">Collected</th><th class="r">Waiting</th><th class="r" aria-label="PnL card"></th></tr></thead><tbody id="accRows"></tbody></table></div>
           <p class="hint" id="accNote" style="margin-top:14px"></p></div>
     </section>
 
@@ -2916,7 +2919,7 @@ setTimeout(async () => {
 }, 6000)
 summary(); stats()
 </script>
-<script src="/assets/figures.js"></script>
+<script src="/assets/figures.js?v=2"></script>
 <script src="/assets/account.js"></script>
 <script>
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
@@ -3247,13 +3250,25 @@ summary(); stats()
       return `<tr><td><a class="coinc" href="${esc(coinUrl(c))}" target="_blank" rel="noopener">${pic(c)}<div style="min-width:0"><b>${esc(c.name)}</b><small>${vlogo(c)}$${esc(c.symbol)} · ${short(c.dev)}</small></div></a></td>
         <td>${whenCell(x.born || c.at)}</td><td class="hide-s">${whenCell(lastClaim?.at, x.claimed ? '—' : 'never')}</td>
         <td class="r hide-s">${x.spent != null ? F.sol(x.spent - (x.sold || 0)) : '<span class="solv none">—</span>'}</td>
-        <td class="r">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.claimed)}</td><td class="r" style="color:${x.waiting ? 'var(--acc)' : 'var(--t3)'}">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.waiting)}</td></tr>`
-    }).join('') : '<tr><td colspan="6" class="muted">No launches from these wallets yet.</td></tr>'
+        <td class="r">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.claimed)}</td><td class="r" style="color:${x.waiting ? 'var(--acc)' : 'var(--t3)'}">${x.generated == null ? '<span class="solv none">—</span>' : F.sol(x.waiting)}</td><td class="r"><button type="button" class="pnlrow" data-pnlcoin="${esc(c.mint)}" title="PnL card for $${esc(c.symbol)}" aria-label="PnL card for $${esc(c.symbol)}"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></button></td></tr>`
+    }).join('') : '<tr><td colspan="7" class="muted">No launches from these wallets yet.</td></tr>'
     $('accNote').textContent = 'Amounts are your creator share in SOL, read from Solana; coins paired with another token are shown in SOL at today\'s price. Launch cost is what the launch transaction took from the wallet (network fees, rent and any first buy) minus what the dev wallet got back selling that coin. pump.fun keeps fees per wallet, not per coin, so a pump.fun row shows that whole wallet, and the totals count each wallet once.' + (other ? ` ${other} coin${other > 1 ? 's have' : ' has'} no SOL price yet.` : '') + (D.reading ? ' Some wallets are still being read; this updates by itself.' : '')
   }
 
   // ---------------------------------------------------------------- PnL calendar: per day, fees collected minus launch costs
   let calM = null, calSel = null
+  // SOL or USD on both calendars (yours and a profile's), kept in this browser. Dollars use today's SOL price, as every $ on dzz does
+  const CUK = 'dzz-cal-unit'; let calUnit = 'SOL'; try { if (localStorage.getItem(CUK) === 'USD') calUnit = 'USD' } catch {}
+  const calPx = () => (calUnit === 'USD' && (D?.px || LB?.solUsd)) || 0
+  const cFig = (l, o) => (calPx() ? F.usdFig(l, calPx(), o) : F.sol(l, o)), cText = (l, o) => (calPx() ? F.usdText(l, calPx(), o) : F.text(l, o))
+  const calNote = () => [F.zone ? `times in ${F.zone}` : '', calPx() ? `1 SOL = ${F.usd(1e9, calPx())} today` : ''].filter(Boolean).join(' · ')
+  const calSeg = () => document.querySelectorAll('[data-calunit]').forEach((b) => { const on = b.dataset.calunit === (calPx() ? 'USD' : 'SOL'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) })
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-calunit]'); if (!b) return
+    calUnit = b.dataset.calunit; try { localStorage.setItem(CUK, calUnit) } catch {}
+    if (calUnit === 'USD' && !calPx()) toast('The SOL price has not loaded yet. Try again in a moment.', true)
+    drawCal(); if ($('pcGrid')) drawPC()
+  })
   function dayMap() {
     const m = new Map()
     for (const e of D.ev) {
@@ -3274,11 +3289,11 @@ summary(); stats()
     const y = calM.getFullYear(), mo = calM.getMonth(), nDays = new Date(y, mo + 1, 0).getDate(), lead = (new Date(y, mo, 1).getDay() + 6) % 7, pre = `${y}-${String(mo + 1).padStart(2, '0')}-`
     $('calPrev').disabled = calM <= minM; $('calNext').disabled = calM >= maxM
     $('calMonth').textContent = `${MONTH[mo]} ${y}`
-    $('calZone').textContent = F.zone ? `times in ${F.zone}` : ''
+    $('calZone').textContent = calNote(); calSeg()
     let net = 0, inn = 0, out = 0, nl = 0, nc = 0, max = 0
     for (const [k, x] of days) if (k.startsWith(pre)) { net += x.net; inn += x.in; out += x.out; nl += x.l; nc += x.c; max = Math.max(max, Math.abs(x.net)) }
-    $('calSum').innerHTML = `<div><div class="net">${F.sol(net, { sign: true, tone: true })}</div><small>net in ${MONTH[mo]}</small></div>
-      <dl><div><dt>collected</dt><dd>${F.sol(inn)}</dd></div><div><dt>launch costs</dt><dd>${F.sol(out)}</dd></div><div><dt>launches</dt><dd><span class="plain">${nl}</span></dd></div><div><dt>claims</dt><dd><span class="plain">${nc}</span></dd></div></dl>`
+    $('calSum').innerHTML = `<div><div class="net">${cFig(net, { sign: true, tone: true })}</div><small>net in ${MONTH[mo]}</small></div>
+      <dl><div><dt>collected</dt><dd>${cFig(inn)}</dd></div><div><dt>launch costs</dt><dd>${cFig(out)}</dd></div><div><dt>launches</dt><dd><span class="plain">${nl}</span></dd></div><div><dt>claims</dt><dd><span class="plain">${nc}</span></dd></div></dl>`
     if (!calSel || !calSel.startsWith(pre) || !days.has(calSel)) { const ks = [...days.keys()].filter((k) => k.startsWith(pre)).sort(); calSel = calSel?.startsWith(pre) ? calSel : ks.at(-1) || null }
     const today = F.dayKey(Date.now())
     let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="h">${d}</div>`).join('') + '<div class="h wk">Week</div>', wk = 0, wkHas = false
@@ -3287,16 +3302,16 @@ summary(); stats()
       if (dn < 1 || dn > nDays) h += '<div class="cday out"></div>'
       else {
         const key = pre + String(dn).padStart(2, '0'), x = days.get(key), v = x?.net || 0, a = v ? Math.round(10 + 32 * Math.sqrt(Math.abs(v) / (max || 1))) : 0
-        h += `<button type="button" class="cday${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}${key === today ? ' today' : ''}${key === calSel ? ' sel' : ''}" data-k="${key}" style="--a:${a}%" title="${dn} ${MONTH[mo]}${x ? ': ' + F.text(v, { sign: true }) + ' SOL' : ''}"><span class="d">${dn}</span>${x ? `<span class="marks">${'<i></i>'.repeat(Math.min(x.l, 3))}${'<i class="c"></i>'.repeat(Math.min(x.c, 3))}</span>` : ''}<span class="n">${v ? F.text(v, { sign: true, short: true }) : ''}</span></button>`
+        h += `<button type="button" class="cday${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}${key === today ? ' today' : ''}${key === calSel ? ' sel' : ''}" data-k="${key}" style="--a:${a}%" title="${dn} ${MONTH[mo]}${x ? ': ' + cText(v, { sign: true }) + (calPx() ? '' : ' SOL') : ''}"><span class="d">${dn}</span>${x ? `<span class="marks">${'<i></i>'.repeat(Math.min(x.l, 3))}${'<i class="c"></i>'.repeat(Math.min(x.c, 3))}</span>` : ''}<span class="n">${v ? cText(v, { sign: true, short: true }) : ''}</span></button>`
         if (x) { wk += v; wkHas = true }
       }
-      if (i % 7 === 6) { h += `<div class="cwk"><small>week</small><span class="n${wk > 0 ? ' pos' : wk < 0 ? ' neg' : ''}">${wkHas ? F.text(wk, { sign: true, short: true }) : '–'}</span></div>`; wk = 0; wkHas = false }
+      if (i % 7 === 6) { h += `<div class="cwk"><small>week</small><span class="n${wk > 0 ? ' pos' : wk < 0 ? ' neg' : ''}">${wkHas ? cText(wk, { sign: true, short: true }) : '–'}</span></div>`; wk = 0; wkHas = false }
     }
     $('calGrid').innerHTML = h
     if (!calSel) { $('calDay').innerHTML = `<h4>${MONTH[mo]} ${y}</h4><p class="none">No launches or claims this month.</p>`; return }
     const x = days.get(calSel), [yy, mm, dd] = calSel.split('-').map(Number)
-    $('calDay').innerHTML = `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${F.sol(x?.net || 0, { sign: true, tone: true })}</div>` +
-      (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched $' + esc(e.c.symbol) : e.shared ? 'Claimed creator rewards' : many(e) ? `Claimed fees from ${e.coins.length} coins` : 'Claimed $' + esc(e.c.symbol)}</b><small>${e.kind === 'launch' ? esc(e.c.name) + ' · ' + venueOf(e.c)[0] : e.shared ? `pump.fun · ${short(e.wallet)}` : many(e) ? syms(e) : esc(e.c.name)}</small></div>${evAmt(e)}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
+    $('calDay').innerHTML = `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${cFig(x?.net || 0, { sign: true, tone: true })}</div>` +
+      (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched $' + esc(e.c.symbol) : e.shared ? 'Claimed creator rewards' : many(e) ? `Claimed fees from ${e.coins.length} coins` : 'Claimed $' + esc(e.c.symbol)}</b><small>${e.kind === 'launch' ? esc(e.c.name) + ' · ' + venueOf(e.c)[0] : e.shared ? `pump.fun · ${short(e.wallet)}` : many(e) ? syms(e) : esc(e.c.name)}</small></div>${e.n != null ? cFig(e.n, { sign: true, tone: e.kind === 'claim' }) : evAmt(e)}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
   }
   // a day with launches or claims also opens its PnL card (assets/pnl.js)
   $('calGrid').addEventListener('click', (e) => { const b = e.target.closest('.cday[data-k]'); if (b) { calSel = b.dataset.k; drawCal(); if (dayMap().has(calSel)) window.DzzPnl?.open({ day: calSel }) } })
@@ -3397,22 +3412,22 @@ summary(); stats()
       if (dn < 1 || dn > nDays) g += '<div class="cday out"></div>'
       else {
         const key = pre + String(dn).padStart(2, '0'), x = days.get(key), v = x?.net || 0, a = v ? Math.round(10 + 32 * Math.sqrt(Math.abs(v) / (max || 1))) : 0
-        g += `<button type="button" class="cday${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}${key === today ? ' today' : ''}${key === PC.sel ? ' sel' : ''}" data-k="${key}" style="--a:${a}%"><span class="d">${dn}</span>${x ? `<span class="marks">${'<i></i>'.repeat(Math.min(x.l, 3))}${'<i class="c"></i>'.repeat(Math.min(x.c, 3))}</span>` : ''}<span class="n">${v ? F.text(v, { sign: true, short: true }) : ''}</span></button>`
+        g += `<button type="button" class="cday${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}${key === today ? ' today' : ''}${key === PC.sel ? ' sel' : ''}" data-k="${key}" style="--a:${a}%"><span class="d">${dn}</span>${x ? `<span class="marks">${'<i></i>'.repeat(Math.min(x.l, 3))}${'<i class="c"></i>'.repeat(Math.min(x.c, 3))}</span>` : ''}<span class="n">${v ? cText(v, { sign: true, short: true }) : ''}</span></button>`
         if (x) { wk += v; wkHas = true }
       }
-      if (i % 7 === 6) { g += `<div class="cwk"><small>week</small><span class="n${wk > 0 ? ' pos' : wk < 0 ? ' neg' : ''}">${wkHas ? F.text(wk, { sign: true, short: true }) : '–'}</span></div>`; wk = 0; wkHas = false }
+      if (i % 7 === 6) { g += `<div class="cwk"><small>week</small><span class="n${wk > 0 ? ' pos' : wk < 0 ? ' neg' : ''}">${wkHas ? cText(wk, { sign: true, short: true }) : '–'}</span></div>`; wk = 0; wkHas = false }
     }
     const x = PC.sel && days.get(PC.sel), [yy, mm, dd] = (PC.sel || '').split('-').map(Number)
     const day = !PC.sel ? `<h4>${MONTH[mo]} ${y}</h4><p class="none">No launches or claims this month.</p>`
-      : `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${F.sol(x?.net || 0, { sign: true, tone: true })}</div>` +
-        (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched a coin' : 'Collected fees'}</b><small>${e.kind === 'launch' ? 'launch cost' : 'creator fees'}</small></div>${e.n != null ? F.sol(e.n, { sign: true, tone: e.kind === 'claim' }) : '<span class="solv none">—</span>'}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
-    $('pcBody').innerHTML = `<div class="pcnav"><div class="pcall"><span>All time</span>${F.sol(allNet, { sign: true, tone: true })}</div><span class="calnav"><button type="button" id="pcPrev" aria-label="Previous month"${PC.m <= minM ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${MONTH[mo]} ${y}</b><button type="button" id="pcNext" aria-label="Next month"${PC.m >= maxM ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></div>
-      <div class="calwrap"><div><div class="calsum"><div><div class="net">${F.sol(net, { sign: true, tone: true })}</div><small>net in ${MONTH[mo]}</small></div>
-        <dl><div><dt>collected</dt><dd>${F.sol(inn)}</dd></div><div><dt>launch costs</dt><dd>${F.sol(out)}</dd></div><div><dt>launches</dt><dd><span class="plain">${nl}</span></dd></div><div><dt>claims</dt><dd><span class="plain">${nc}</span></dd></div></dl></div>
-        <div class="calgrid" id="pcGrid">${g}</div><div class="calkey"><span><i></i>launch</span><span><i class="c"></i>fee claim</span><span>${F.zone ? 'times in ' + esc(F.zone) : ''}</span></div></div>
+      : `<h4>${WEEKDAY[new Date(yy, mm - 1, dd).getDay()]} ${dd} ${MONTH[mm - 1]} ${yy}</h4><div class="dn">${cFig(x?.net || 0, { sign: true, tone: true })}</div>` +
+        (x ? x.ev.slice().sort((a, b) => a.t - b.t).map((e) => `<div class="ev"><span class="t">${F.time(e.t).slice(0, 5)}</span><div class="w"><b>${e.kind === 'launch' ? 'Launched a coin' : 'Collected fees'}</b><small>${e.kind === 'launch' ? 'launch cost' : 'creator fees'}</small></div>${e.n != null ? cFig(e.n, { sign: true, tone: e.kind === 'claim' }) : '<span class="solv none">—</span>'}</div>`).join('') : '<p class="none">No launches or claims on this day.</p>')
+    $('pcBody').innerHTML = `<div class="pcnav"><div class="pcall"><span>All time</span>${cFig(allNet, { sign: true, tone: true })}</div><span class="calunit" title="Show the calendar in SOL or in dollars, at today’s SOL price"><button type="button" data-calunit="SOL">SOL</button><button type="button" data-calunit="USD">USD</button></span><span class="calnav"><button type="button" id="pcPrev" aria-label="Previous month"${PC.m <= minM ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><b>${MONTH[mo]} ${y}</b><button type="button" id="pcNext" aria-label="Next month"${PC.m >= maxM ? ' disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span></div>
+      <div class="calwrap"><div><div class="calsum"><div><div class="net">${cFig(net, { sign: true, tone: true })}</div><small>net in ${MONTH[mo]}</small></div>
+        <dl><div><dt>collected</dt><dd>${cFig(inn)}</dd></div><div><dt>launch costs</dt><dd>${cFig(out)}</dd></div><div><dt>launches</dt><dd><span class="plain">${nl}</span></dd></div><div><dt>claims</dt><dd><span class="plain">${nc}</span></dd></div></dl></div>
+        <div class="calgrid" id="pcGrid">${g}</div><div class="calkey"><span><i></i>launch</span><span><i class="c"></i>fee claim</span><span>${esc(calNote())}</span></div></div>
         <div class="calday">${day}</div></div>
       <p class="hint" style="margin-top:12px">Amounts and times only: which coins and wallets are behind them stays private.</p>`
-    $('pcPrev').onclick = () => { PC.m = new Date(PC.m.getFullYear(), PC.m.getMonth() - 1, 1); PC.sel = null; drawPC() }
+    calSeg(); $('pcPrev').onclick = () => { PC.m = new Date(PC.m.getFullYear(), PC.m.getMonth() - 1, 1); PC.sel = null; drawPC() }
     $('pcNext').onclick = () => { PC.m = new Date(PC.m.getFullYear(), PC.m.getMonth() + 1, 1); PC.sel = null; drawPC() }
     $('pcGrid').onclick = (e) => { const b = e.target.closest('.cday[data-k]'); if (b) { PC.sel = b.dataset.k; drawPC() } }
   }
@@ -3798,7 +3813,8 @@ summary(); stats()
 <script src="/assets/pager.js?v=1"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
 <script src="/assets/feestotal.js" defer></script>
-<script src="/assets/pnl.js?v=17" defer></script>
+<script src="/assets/pnlcoin.js?v=1" defer></script>
+<script src="/assets/pnl.js?v=18" defer></script>
 <script src="/assets/pixels.js?v=6" defer></script>
 </body>
 </html>

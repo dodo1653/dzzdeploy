@@ -19,6 +19,20 @@
   }
   const text = (l, o = {}) => { const p = parts(l, o.sign, o.short); return p ? p.join('') : '—' }
   const usd = (l, px) => (px && l != null ? (l < 0 ? '−$' : '$') + Math.abs((l / 1e9) * px).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
+  // dollars, drawn like sol(); short = for a calendar cell ($1.2K, $84, $3.10)
+  function usdText(l, px, o = {}) {
+    if (l == null || Number.isNaN(l)) return '—'
+    const a = Math.abs((l / 1e9) * px), s = o.sign && l ? (l > 0 ? '+' : '−') : l < 0 ? '−' : ''
+    if (!a) return s + '$0'
+    if (o.short && a >= 1000) return s + '$' + (a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K')
+    const d = o.short && a >= 100 ? 0 : 2
+    return a < 0.01 ? s + '<$0.01' : s + '$' + a.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+  }
+  const usdFig = (l, px, o = {}) => {
+    if (l == null || Number.isNaN(l)) return '<span class="solv none">—</span>'
+    const m = usdText(l, px, o).match(/^(.*?)(\.\d+[KM]?)?$/)
+    return `<span class="solv${o.tone && l ? (l > 0 ? ' gain' : ' loss') : ''}"><b>${m[1].replace('<', '&lt;')}</b><em>${m[2] || ''}</em></span>`
+  }
   const pad = (n) => String(n).padStart(2, '0')
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const date = (t) => { const d = new Date(t); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}` }
@@ -29,5 +43,5 @@
   }
   const zone = (() => { try { return new Intl.DateTimeFormat('en-GB', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value || '' } catch { return '' } })()
   const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
-  window.DzzFig = { sol, text, usd, date, time, ago, zone, dayKey, MON, MARK }
+  window.DzzFig = { sol, text, usd, usdText, usdFig, date, time, ago, zone, dayKey, MON, MARK }
 })()
