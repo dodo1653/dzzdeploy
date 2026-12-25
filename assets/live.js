@@ -52,6 +52,11 @@
   const fTok = (raw) => { const v = Number(raw) / 10 ** bdec(); return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v ? v.toFixed(0) : '0' }
   const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '')
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+  // a trade's age, as Axiom shows it: 0s, 59s, 1m, 1h, 1d. The clock time is in the tooltip; every row is brought up to date once a second
+  const age = (t) => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd' }
+  const ageCell = (t) => `<span class="lvc-t"${t ? ` data-t="${+t}" title="${clock(t)}"` : ''}></span>`
+  const ages = () => { for (const e of document.querySelectorAll('#lvRows .lvc-t[data-t]')) { const a = age(+e.dataset.t); if (e.textContent !== a) e.textContent = a } }
+  setInterval(() => { if (!document.hidden) ages() }, 1000); document.addEventListener('visibilitychange', () => { if (!document.hidden) ages() })
   // the coin's venue: pump.fun (SOL, 6 decimals, 1e15 raw supply) or Meteora (any pair; supply, decimals and quote from its pool)
   const met = () => S?.venue === 'met'
   const sup = () => (met() && S.supplyRaw) || SUPPLY
@@ -330,9 +335,9 @@
 .lv-a { min-width: 0; display: flex; flex-direction: column; }
 .lv-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: #0a0a0a; border: 1px solid #1f2024; }
 .lv-seg button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; font: 500 11.5px var(--ui); color: #676e70; } .lv-seg button.lvc-on { background: #1f2024; color: #f0f5f5; }
-.lv-ah { display: grid; grid-template-columns: 62px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; padding: 6px 14px; border-bottom: 1px solid #1f2024; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; }
+.lv-ah { display: grid; grid-template-columns: 38px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; padding: 6px 14px; border-bottom: 1px solid #1f2024; font: 500 11px var(--ui); letter-spacing: .5px; text-transform: uppercase; color: #676e70; }
 .lv-rows { flex: 1; max-height: 470px; min-height: 200px; overflow: auto; scrollbar-width: thin; }
-.lv-r { display: grid; grid-template-columns: 62px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; align-items: center; padding: 4px 14px; border-bottom: 1px solid #141518; font: 400 12px var(--mono); color: #8a9093; }
+.lv-r { display: grid; grid-template-columns: 38px 40px minmax(112px, 1.5fr) 58px minmax(56px, 1fr) 22px; gap: 6px; align-items: center; padding: 4px 14px; border-bottom: 1px solid #141518; font: 400 12px var(--mono); color: #8a9093; }
 .lv-r.lvc-nw { animation: lvfade .5s ease-out; }
 .lv-r .lvc-sd { font: 600 10.5px var(--ui); letter-spacing: .4px; }
 .lv-r .lvc-am { position: relative; padding: 2px 6px; border-radius: 4px; color: #f0f5f5; overflow: hidden; } .lv-r .lvc-am i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; opacity: .16; }
@@ -588,7 +593,7 @@
             <div class="lv-more" id="lvMore"></div></div>
           <div class="lv-tk"><div class="lv-h"><span class="lvc-lb">Tasks</span><span class="lvc-mut" id="lvTkN"></span><span class="lvc-sp"></span><button type="button" class="lv-btn lvc-ghost" data-act="setup">Set up tasks</button></div><div class="lv-tkb" id="lvTasks"></div><div class="lv-tkb lvc-none" id="lvTkNone" hidden>No task is running on this coin. Set up tasks opens the Tasks card; running tasks show here with Pause / Stop / Edit.</div></div>
         <div class="lv-a"><div class="lv-h"><span class="lvc-lb">Activity</span><span class="lv-seg" id="lvFilt"><button type="button" data-f="all" class="lvc-on">All</button><button type="button" data-f="own">Yours</button><button type="button" data-f="out">Outside</button></span><span class="lvc-sp"></span><span class="lvc-mut" id="lvAct"></span></div>
-          <div class="lv-ah"><span>Time</span><span>Side</span><span id="lvTotH" data-act="totu" title="Show amounts in SOL, $ or the pair token">${S.view ? 'Total $' : 'Total ' + SOLM}</span><span>MC</span><span>Trader</span><span></span></div>
+          <div class="lv-ah"><span>Age</span><span>Side</span><span id="lvTotH" data-act="totu" title="Show amounts in SOL, $ or the pair token">${S.view ? 'Total $' : 'Total ' + SOLM}</span><span>MC</span><span>Trader</span><span></span></div>
           <div class="lv-rows" id="lvRows"></div></div>
       </div>`
     P.addEventListener('click', onClick)
@@ -756,18 +761,19 @@
     const blk = S.launchSlot != null && tr.slot - S.launchSlot <= 1 && tr.slot >= S.launchSlot ? tr.slot - S.launchSlot : null
     const snipe = !o && tr.buy && blk != null
     const who = o ? `<span class="lvc-chip" title="${esc(o.addr)}">${esc(o.name)}</span>` : `<span title="${esc(tr.user)}">${esc(tr.user.slice(0, 4))}</span>${snipe ? `<span class="lvc-fl">B${blk}</span>` : ''}`
-    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}"><span>${clock(tr.t)}</span><span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${(() => { const tu = totU(), qu = qUsd(); return tu === 'usd' && qu ? fUsd(tr.sol * qu) + `<em class="lvc-usd">${fA(tr.sol)} ${esc(DSYM())}</em>` : tu === 'pair' ? fA0(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') : fA(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') })()}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
+    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}">${ageCell(tr.t)}<span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${(() => { const tu = totU(), qu = qUsd(); return tu === 'usd' && qu ? fUsd(tr.sol * qu) + `<em class="lvc-usd">${fA(tr.sol)} ${esc(DSYM())}</em>` : tu === 'pair' ? fA0(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') : fA(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') })()}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
   }
   const passes = (tr) => S.filter === 'all' || (S.filter === 'own' ? !!tr.own : !tr.own)
   function paintRows(full, added) {
     const box = P?.querySelector('#lvRows'); if (!box || !S) return
     if (S.view) return rowsView(box)
     const n = S.trades.size; P.querySelector('#lvAct').textContent = n ? `${n} trade${n === 1 ? '' : 's'}${S.feedErr > 2 ? ' · retrying' : ''}` : S.feedErr > 2 ? 'retrying' : ''
-    if (full || !added) { const list = S.order.filter(passes).slice(0, 200); box.innerHTML = list.map((t) => rowHtml(t)).join('') + (list.length ? `<div class="lv-end">${S.src.first ? '' : S.launchSlot != null ? 'Start of the coin' : 'Older trades are not loaded'}</div>` : `<div class="lv-end">${S.polls ? 'No trades yet' : 'Loading trades…'}</div>`); return }
+    if (full || !added) { const list = S.order.filter(passes).slice(0, 200); box.innerHTML = list.map((t) => rowHtml(t)).join('') + (list.length ? `<div class="lv-end">${S.src.first ? '' : S.launchSlot != null ? 'Start of the coin' : 'Older trades are not loaded'}</div>` : `<div class="lv-end">${S.polls ? 'No trades yet' : 'Loading trades…'}</div>`); ages(); return }
     // new trades only: added newest last, so each goes on top
     if (box.querySelector('.lv-end') && !box.querySelector('.lv-r')) box.innerHTML = '<div class="lv-end">Start of the coin</div>'
     for (const tr of added) if (passes(tr)) box.insertAdjacentHTML('afterbegin', rowHtml(tr, true))
     const rows = box.querySelectorAll('.lv-r'); for (let i = 200; i < rows.length; i++) rows[i].remove()
+    ages()
   }
   function addTrades(list, old) {   // old: from the backfill (holdings already count them)
     const added = [], ticks = []
@@ -1020,10 +1026,10 @@
     const row = (t) => {
       const w = Math.max(6, Math.min(100, (Math.log10(1 + (t.vu || 0)) / Math.log10(1 + (max || 1))) * 100))
       const who = t.wallet ? (ex.addr ? `<a class="lvc-who" href="${esc(ex.addr(t.wallet))}" target="_blank" rel="noopener" title="${esc(t.wallet)}">${esc(t.wallet.slice(0, 4) + '…' + t.wallet.slice(-4))}</a>` : `<span class="lvc-who" title="${esc(t.wallet)}">${esc(short(t.wallet))}</span>`) : '<span class="lvc-who">–</span>'
-      return `<div class="lv-r ${t.buy ? 'lvc-buy' : 'lvc-sell'} lvc-out"><span>${clock(t.t)}</span><span class="lvc-sd ${t.buy ? 'lvc-up' : 'lvc-dn'}">${t.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${usdF(t.vu)}</span></span><span class="lvc-mc">${t.pu && st.supply ? usdF(t.pu * st.supply) : '–'}</span>${who}${ex.tx && t.sig ? `<a href="${esc(ex.tx(t.sig))}" target="_blank" rel="noopener" title="Open the transaction">↗</a>` : '<span></span>'}</div>`
+      return `<div class="lv-r ${t.buy ? 'lvc-buy' : 'lvc-sell'} lvc-out">${ageCell(t.t)}<span class="lvc-sd ${t.buy ? 'lvc-up' : 'lvc-dn'}">${t.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${usdF(t.vu)}</span></span><span class="lvc-mc">${t.pu && st.supply ? usdF(t.pu * st.supply) : '–'}</span>${who}${ex.tx && t.sig ? `<a href="${esc(ex.tx(t.sig))}" target="_blank" rel="noopener" title="Open the transaction">↗</a>` : '<span></span>'}</div>`
     }
     const html = L.slice(0, 200).map(row).join('') + `<div class="lv-end">${st.gtTried ? (L.length ? 'Recent trades from ' + (st.tradesSrc || 'GeckoTerminal') : st.jup === 'ok' ? 'No trades yet' : 'No trades in the last 24 h') : 'Loading trades…'}</div>`
-    if (box._h !== html) { box.innerHTML = html; box._h = html }
+    if (box._h !== html) { box.innerHTML = html; box._h = html; ages() }
   }
 
   // ---------------------------------------------------------------- the loop: one timer, everything on its own rate
