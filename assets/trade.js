@@ -50,7 +50,12 @@
     return { ...c, venue: c.complete ? 'pump-graduated' : 'pump', quoteSymbol: c.sol ? 'SOL' : 'quote', quoteDecimals: 9, baseDecimals: 6, supply: 1e15, mcQuote: c.mcSol, realQuote: c.realSol, progress: c.complete ? 100 : Math.max(0, Math.min(100, (1 - c.tokensLeft / CURVE) * 100)) }
   }
   async function detect(mint) {
-    const jt = await jupToken(mint), lp = jt?.launchpad || ''
+    // a Meteora coin this page already knows (its pool is remembered): no question to Jupiter first
+    const known = window.MeteoraLaunch?.peek?.(mint); if (known) return { venue: known.venue, launchpad: 'met-dbc', state: known, jt: null }
+    // asked side by side: pump.fun's own curve answers in one read, Jupiter only has to settle the rest
+    const jp = jupToken(mint), quick = await Promise.race([(async () => { try { return pumpShape(await withTimeout(pump().curveState(mint), 6000)) } catch { return null } })(), jp.then(() => null)])
+    if (quick && !quick.complete) return { venue: quick.venue, launchpad: 'pump.fun', state: quick, jt: null }
+    const jt = await jp, lp = jt?.launchpad || ''
     const tryPump = async () => { try { return pumpShape(await withTimeout(pump().curveState(mint), 6000)) } catch { return null } }
     const tryMet = async (force) => { try { const M = await meteora(); return await withTimeout(M.curveState(mint, force ? { force: true } : {}), 12000) } catch { return null } }
     if (lp === 'pump.fun') { const st = await tryPump(); if (st) return { venue: st.venue, launchpad: lp, state: st, jt } }
@@ -74,9 +79,10 @@
   const engineName = (v) => (v === 'pump' ? 'PumpLaunch' : isMeteora(v) ? 'MeteoraLaunch' : 'Jupiter')
   async function engine(v) { return v === 'pump' ? pump() : meteora() }
   async function curveState(mint) {
-    const v = await venueOf(mint, { fresh: true }).catch(() => null); if (!v) return null
-    if (v.venue === 'pump' || v.venue === 'pump-graduated') { try { return pumpShape(await pump().curveState(mint)) } catch { return v.state } }
-    if (isMeteora(v.venue)) return (await meteora()).curveState(mint)
+    // the venue is only looked up again when it can have changed: an unknown coin, or a curve that just completed
+    const h = CACHE.get(String(mint))?.v, v = await venueOf(mint, { fresh: !h || h.venue === 'other' }).catch(() => null); if (!v) return null
+    if (v.venue === 'pump' || v.venue === 'pump-graduated') { try { const s = pumpShape(await pump().curveState(mint)); if (s?.complete && v.venue === 'pump') CACHE.delete(String(mint)); return s } catch { return v.state } }
+    if (isMeteora(v.venue)) { const s = await (await meteora()).curveState(mint); if (s && s.venue !== v.venue) CACHE.set(String(mint), { v: { ...v, venue: s.venue, state: s }, at: Date.now() }); return s }
     return null
   }
   // the same call on the right engine; pump.fun goes to PumpLaunch with exactly what it was given
@@ -93,8 +99,10 @@
     if (window.PumpLaunch?.holdings) return window.PumpLaunch.holdings(mint, owners)   // ATA reads, the same for every venue
     return (await meteora()).holdings(mint, owners)
   }
+  // a coin this page just launched: known at once, before any indexer has it
+  const seed = (mint, venue, state) => CACHE.set(String(mint), { v: { venue, launchpad: venue === 'pump' ? 'pump.fun' : 'met-dbc', state: state || null, jt: null, engine: engineName(venue) }, at: Date.now() + 60000 })
   window.DzzTrade = {
-    venueOf, curveState, holdings, engine, isMeteora,
+    seed, venueOf, curveState, holdings, engine, isMeteora,
     buyBundle: (args, note) => trade('buy', args, note),
     sellBundle: (args, note) => trade('sell', args, note),
     forget: (mint) => CACHE.delete(String(mint)),

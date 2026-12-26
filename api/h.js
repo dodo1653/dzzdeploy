@@ -46,7 +46,9 @@ export default async function handler(req, res) {
   // reads the public RPCs refuse (whole blocks, largest token accounts) go straight to Helius
   const HEAVY = new Set(['getBlock', 'getTokenLargestAccounts'])
   const heavy = kind === 'rpc' && (() => { try { const j = JSON.parse(body.toString()); return (Array.isArray(j) ? j : [j]).some((c) => HEAVY.has(c.method)) } catch { return false } })()
-  const targets = kind === 'rpc' ? (heavy ? [target] : [...PUBLIC, target]) : [target, alt].filter(Boolean)
+  // a trade goes to Helius first: its staked connections reach the block leaders faster than a public node, at no extra fee
+  const sending = kind === 'rpc' && /"method"\s*:\s*"sendTransaction"/.test(body.toString())
+  const targets = kind === 'rpc' ? (heavy ? [target] : sending ? [target, ...PUBLIC] : [...PUBLIC, target]) : [target, alt].filter(Boolean)
   let last = null
   for (const t of targets) {
     for (let i = 0; i < 3; i++) {

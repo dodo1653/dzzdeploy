@@ -1,7 +1,7 @@
 // dzz Tasks (BlockX's launch tasks, on your own wallets): set them on a launch before it goes, they run from the moment the coin
 // is live while this tab stays open. pump.fun coins on their curve, SOL-paired or paired with a token (USDC, HYPE, ...): every
 // amount is then in that token. Trades go through window.DzzTrade when it is there (the venue router), else PumpLaunch.
-//   Sniper           the wallets of a group buy together, aimed at a block: Block 0 = inside the launch bundle itself, Block 1 / 2 /
+//   Sniper           the wallets of a group buy together, aimed at a block: Block 0 = inside the launch bundle itself (Meteora too), Block 1 / 2 /
 //                    3 = that many slots after the launch's slot (built and signed before the launch, sent as the slot comes up).
 //                    A delay (ms, random in a range) between tries, retries, stop if outside buyers get in first.
 //   Buy task         (up to 3, each with its own settings and keys) the wallets of a group buy one after another: a range for all
@@ -219,11 +219,11 @@
     if (key === 'snipe') return grp('Wallets', amounts(`${u} each`))
       + grp('Aim', fld('Target block', sel('block', [[0, 'Block 0 · in the launch bundle'], [1, 'Block 1 · the slot after'], [2, 'Block 2'], [3, 'Block 3']]), 'wide') + fld('Retries', inp('retries', t.retries))
         + fld('Delay between tries', pairF('gapMin', 'gapMax', 'ms'), 'wide') + fld('Stop if outside buys reach', inp('stopOut', t.stopOut || '', u, 'off')),
-        'Block 0 puts these wallets in the launch bundle itself (a launch from this page, SOL pair). Block 1–3 aims at that many slots after the launch. On a coin that is already live it buys right away.')
+        'Block 0 puts these wallets in the launch bundle itself, so nobody can buy before them (a launch from this page; up to 24 wallets on pump.fun, 4 to 8 on Meteora, any pair). Block 1–3 aims at that many slots after the launch. On a coin that is already live it buys right away.')
     if (key === 'stopBuy') return grp('When', fld('Outside buyers put in', inp('sol', t.sol, u), 'wide'), 'Launch buys still to come (Blocks / Spread) and the Buy tasks stop there.')
     if (key === 'dev') return grp('When', fld('Trigger', sel('when', [['time', 'After a time'], ['mc', 'At a market cap']]))
       + (t.when === 'time' ? fld('After', inp('ms', t.ms, 'ms')) : fld('At market cap', inp('mcK', t.mcK, '$K'))) + fld('Sell', inp('pct', t.pct, '%')),
-      "A dzz wallet only: Phantom can't sign by itself. Counted from the moment the launch is confirmed.")
+      "A dzz wallet only: Phantom can't sign by itself. Counted from the moment the coin is in a block.")
     if (key === 'dump') return grp('When', fld('Outside buyers put in', inp('sol', t.sol, u), 'wide'), 'Every launch wallet sells all, then the tasks stop.')
     if (key === 'counter') return grp('Sell back', fld('Share of each buy', inp('pct', t.pct, '%')) + fld('Buys of at least', inp('min', t.min, u)))
       + grp('When', fld('Starts', sel('auto', [['now', 'Right away'], ['sol', 'After outside buys'], ['secs', 'After a time']]))
@@ -388,10 +388,13 @@
     }
     return out
   }
-  const snipeAmounts = (t, ws) => ws.map((w) => ({ secret: w.secret, pk: w.pk, sol: r4(amountOf(t, w.pk)) })).filter((x) => x.sol >= 0.001)
+  const snipeQ = { am: new Map() }   // amounts already drawn (and swapped into the pair token) for this launch: used once
+  const snipeAmounts = (t, ws) => ws.map((w) => { const had = snipeQ.am.get(w.pk); snipeQ.am.delete(w.pk); return { secret: w.secret, pk: w.pk, sol: had ?? r4(amountOf(t, w.pk)) } }).filter((x) => x.sol >= 0.001)
   function mkSnipe(t, wallets, block) { return { wallets, block, retries: Math.max(0, t.retries | 0), gap: [+t.gapMin || 0, Math.max(+t.gapMin || 0, +t.gapMax || 0)], stopOut: +t.stopOut || 0, tries: 0, done: false, started: false, cancel: false, state: block === 0 ? 'in the launch bundle' : `waiting for the launch (block ${block})`, plannedIn: 0, outside: 0 } }
   // manual: a coin that is already live (or a CTO coin): what is already in its curve is not "outside", only what comes after
-  function start({ mint, sym, devSecret, wallets, ownIn, manual, launchSlot, snipe, block0 }) {
+  const begun = new Set()   // coins the tasks were started on by their launch: once each, even after a Stop or a Dump
+  function start({ mint, sym, devSecret, wallets, ownIn, manual, launchSlot, snipe, block0, state }) {
+    begun.add(mint)
     hookAll()
     const c = cfg(); if (!any(c)) { if (manual) log('Turn on at least one task first'); return }
     stop()
@@ -404,8 +407,8 @@
     // every wallet the tasks may sell from: the launch wallets plus the Sniper's and the Buy tasks' (once each)
     const allW = [...(wallets || [])]; for (const w of [...snW, ...buyWs.flat()]) if (!allW.some((x) => kpAddr(x) === w.pk)) allW.push(w.secret)
     const now = Date.now()
-    R = { mint, sym, c, dev: devSecret || null, wallets: allW, base: manual ? null : 0, ownIn: (ownIn || 0) + (pendingIn[mint] || 0), ownOut: 0, outside: 0, lastOutside: 0, t0: now, done: {}, lock: {}, unit: '', state: null, ctrOn: false, launchSlot: launchSlot || null,
-      buys: buyTs.map((x, i) => buyWs[i].length ? { idx: x.idx, key: x.k, name: buyName(x.k), c: x.t, queue: takePreQ(x.k) || buyQueue(x.t, buyWs[i]), i: 0, n: 0, spent: 0, nextAt: now + (+x.t.delay || 0) * 1000 + 400, waiting: x.t.start === 'key', paused: false, done: false, actBase: 0, mcOff: false } : null).filter(Boolean),
+    R = { mint, sym, c, dev: devSecret || null, wallets: allW, base: manual ? null : 0, ownIn: (ownIn || 0) + (pendingIn[mint] || 0), ownOut: 0, outside: 0, lastOutside: 0, t0: now, done: {}, lock: {}, unit: '', state: state || null, ctrOn: false, launchSlot: launchSlot || null,
+      buys: buyTs.map((x, i) => buyWs[i].length ? { idx: x.idx, key: x.k, name: buyName(x.k), c: x.t, queue: takePreQ(x.k) || buyQueue(x.t, buyWs[i]), i: 0, n: 0, spent: 0, nextAt: now + (+x.t.delay || 0) * 1000, waiting: x.t.start === 'key', paused: false, done: false, actBase: 0, mcOff: false } : null).filter(Boolean),
       snipe: null }
     delete pendingIn[mint]
     if (snipe) { R.snipe = snipe; if (!snipe.slot && !snipe.sig && launchSlot) snipe.slot = launchSlot }
@@ -416,7 +419,7 @@
     // the dev sell on its own timer, to the millisecond (not on the next 1 s tick)
     if (c.dev.on && c.dev.when === 'time' && devSecret) { const mine = R; R.devT = later(Math.max(0, +c.dev.ms || 0), function fire() { if (R !== mine || R.done.dev) return; if (R.lock.sell) return void setTimeout(fire, 50); devDue() }) }
     log(`Tasks running on $${sym || mint.slice(0, 4)}${c.dev.on && !devSecret ? ' · the dev wallet is Phantom, so it will not be sold by itself' : ''}${manual ? ' · outside buys count from now' : ''}`)
-    R.timer = every(1000, tick); tick(); for (const B of R.buys) if (!B.waiting) armBuy(B); refresh()
+    R.timer = every(700, tick); tick(); for (const B of R.buys) if (!B.waiting) armBuy(B); refresh()
   }
   function stop(why) { if (!R) return; R.timer?.stop(); R.devT?.stop(); for (const B of R.buys) B.kick?.stop(); if (R.snipe) R.snipe.cancel = true; log('Tasks stopped' + (why ? ': ' + why : '')); R = null; refresh() }
   // settings edited while the tasks run: the stops, gaps, budget and sells follow the new values (queues stay as built)
@@ -440,7 +443,7 @@
   }
   // the slot a transaction landed in (processed is enough): polled fast, null after 90 s
   async function slotOf(sig, S) {
-    for (let t0 = Date.now(); Date.now() - t0 < 90e3 && !S.cancel;) { try { const v = (await rpcCall('getSignatureStatuses', [[sig]]))?.value?.[0]; if (v?.err) return null; if (v?.slot) return v.slot } catch {} await sleep(150) }
+    for (let t0 = Date.now(); Date.now() - t0 < 90e3 && !S.cancel;) { try { const v = (await rpcCall('getSignatureStatuses', [[sig]]))?.value?.[0]; if (v?.err) return null; if (v?.slot) return v.slot } catch {} await sleep(100) }
     return null
   }
   const slotNow = () => rpcCall('getSlot', [{ commitment: 'processed' }]).catch(() => null)
@@ -457,7 +460,7 @@
       if (S.block > 0 && S.slot) {
         S.target = S.slot + S.block; say(`aiming at block ${S.block} (slot ${S.target})`)
         // sent one slot early: a bundle sent during slot N lands in N or N+1
-        for (let t0 = Date.now(); Date.now() - t0 < 30e3 && !stopNow(S);) { const n = await slotNow(); if (n == null || n >= S.target - 1) break; await sleep(80) }
+        for (let t0 = Date.now(); Date.now() - t0 < 30e3 && !stopNow(S);) { const n = await slotNow(); if (n == null || n >= S.target - 1) break; await sleep(40) }
       }
       while (!S.done) {
         if (stopNow(S)) { S.done = true; say(S.cancel ? 'stopped' : `stopped: outside buys reached ${S.stopOut} ${u()} first`); log(`Sniper ${S.state}`); break }
@@ -507,8 +510,9 @@
     const g0 = Math.max(0, +t.gapMin || 0), g1 = Math.max(g0, +t.gapMax || g0); B.nextAt = Date.now() + (g0 + Math.random() * (g1 - g0)) * 1000; armBuy(B)
     refresh()
     try {
-      const r = await TR().buyBundle({ mint: mine.mint, wallets: [{ secret: q.w.secret, sol }], ...sp(), task: true })
-      log(`${B.name} · buy ${n}: ${sol} ${u} from ${q.w.name}${tipNote(r)}`, r.sigs)
+      const go = () => TR().buyBundle({ mint: mine.mint, wallets: [{ secret: q.w.secret, sol }], ...sp(), task: true })
+      const r = await go().catch((e) => { if (R !== mine || B.done || B.paused || !/slippage|did not land|expired|not been created|no Meteora pool|no pump.fun curve|has not arrived/i.test(String(e?.message || e))) throw e; log(`${B.name} · buy ${n}: ${String(e.message || e).slice(0, 80)} · trying again`); return go() })
+      log(`${B.name} · buy ${n}: ${sol} ${u} from ${q.w.name}${r.slot && mine.launchSlot ? ` · block +${r.slot - mine.launchSlot}` : ''}${tipNote(r)}`, r.sigs)
     } catch (e) { B.spent -= sol; log(`${B.name} · buy ${n} failed: ${String(e.message || e).slice(0, 110)}`) }
     if (R === mine) refresh()
   }
@@ -524,20 +528,22 @@
   }
   // a sell from your wallets, tried up to `tries` times: each try re-reads what they hold and re-quotes the curve, and only the
   // wallets that still hold some go again. -> true when every wallet that held some has sold (or none held any)
-  async function sell(list, what, tries = 3) {
+  async function sell(list, what, tries = 5) {
     if (!list.length || !R) return !list.length
-    const mint = R.mint
+    const mint = R.mint, young = Date.now() - R.t0 < 10000   // a coin seconds old: an RPC may not show its first buys yet
     let left = list, last = ''
     for (let t = 1; t <= tries && left.length; t++) {
       try {
         const r = await TR().sellBundle({ mint, wallets: left, ...sp(), slippage: Math.max(30, sp().slippage) })
-        const sold = r.sold || [], sol = sold.reduce((a, x) => a + (x.sol || 0), 0), bad = (r.results || []).filter((x) => !x.ok)
+        if (!r.results?.length && young && t < tries) { await sleep(300); continue }
+        r.swapBack?.then?.((x) => { const bad = (x || []).filter((y) => y.error); if (bad.length) log(`${what}: ${bad.length} wallet${bad.length === 1 ? '' : 's'} still hold the pair token (${bad[0].error}). Press Back to SOL`) })
+        const sold = r.sold || [], sol = sold.reduce((a, x) => a + (x.sol || 0), 0) / (r.perSol || 1), bad = (r.results || []).filter((x) => !x.ok)
         if (sold.length || !r.results?.length) log(`${what}: ${r.results?.length ? `sold from ${sold.length} wallet${sold.length === 1 ? '' : 's'}, about ${sol.toFixed(4)} ${r.unit || unit()}` : 'nothing left to sell'}${tipNote(r)}`, r.sigs)
         if (!bad.length) return true
         const badSet = new Set(bad.map((x) => x.address)); left = left.filter((x) => badSet.has(kpAddr(x.secret))); last = bad[0].error
       } catch (e) { last = String(e.message || e) }
       if (!R || R.mint !== mint) return false
-      if (t < tries) { log(`${what}: try ${t} did not land (${last.slice(0, 90)}) · trying again`); await sleep(1200) }
+      if (t < tries) { log(`${what}: try ${t} did not land (${last.slice(0, 90)}) · trying again`); await sleep(250) }
     }
     log(`${what} FAILED after ${tries} tries: ${last.slice(0, 120)}. Tasks keep running; press Dump all to try again`)
     window.dzzToast?.(`${what} failed after ${tries} tries`, true)
@@ -557,8 +563,11 @@
   async function tick() {
     if (!R || ticking) return
     ticking = true
-    let s; try { s = await TR().curveState(R.mint) } catch { ticking = false; return }
+    const at0 = R; let s; try { s = await TR().curveState(R.mint) } catch {}
     ticking = false
+    // a coin this fresh may not be readable for a moment: ask again at once, not on the next beat
+    if (R === at0 && !s && !R.state && Date.now() - R.t0 < 15000) return void setTimeout(tick, 150)
+    if (R !== at0) return
     if (!R || !s) return
     if (s.complete) return stop('the coin left its curve')
     R.state = s; R.unit = s.unit || (s.sol === false ? (/^meteora/.test(s.venue || '') ? 'SOL' : s.quoteSymbol || 'token') : 'SOL')   // Meteora buys spend SOL on every pair
@@ -665,38 +674,61 @@
     if (bb) T.buyBundle = async (o, note) => {
       // buys planned at launch (Blocks / Spread) and the tasks' own buys stop at the Stop buying mark; a click on the Live screen doesn't
       if (R && R.mint === o.mint && R.done.stopBuy && (o.planned || o.task)) throw new Error('stopped: outside buys reached the Stop buying mark')
-      const inner = !!o._tkc, add = (x) => { if (inner || !x || counted.has(x)) return; counted.add(x); countIn(o.mint, (x.results || []).filter((y) => y.ok).reduce((a, y) => a + (+y.sol || 0), 0)) }
+      const inner = !!o._tkc, add = (x) => { if (inner || !x || counted.has(x)) return; counted.add(x); countIn(o.mint, (x.results || []).filter((y) => y.ok).reduce((a, y) => a + (+y.sol || 0) * (y.feeBps != null ? (1 - y.feeBps / 1e4) / 0.988 : 1), 0)) }   // what really went into the curve, at the fee that was charged
       try { const r = await bb.call(T, inner ? o : { ...o, _tkc: 1 }, note); add(r); return r } catch (e) { if (e?.results) add(e); throw e }
     }
     // sells: the curve gives up the gross amount (what the wallet gets back plus pump.fun's ~1.25 %)
     if (sb) T.sellBundle = async (o, note) => {
       const inner = !!o._tkc, r = await sb.call(T, inner ? o : { ...o, _tkc: 1 }, note)
-      if (!inner && r && !counted.has(r)) { counted.add(r); countOut(o.mint, (r.sold || []).reduce((a, x) => a + (+x.sol || 0), 0)) }
+      if (!inner && r && !counted.has(r)) { counted.add(r); countOut(o.mint, (r.results?.length ? r.results.filter((x) => x.ok) : r.sold || []).reduce((a, x) => a + ((+x.sol || 0) / (r.perSol || 1)) * (x.feeBps != null ? 0.9875 / (1 - x.feeBps / 1e4) : 1), 0)) }   // a token pair pays in its token: counted in SOL (perSol)
       return r
     }
   }
   function hookAll() { wrapTrade(window.PumpLaunch); wrapTrade(window.DzzTrade); wrapTrade(window.MeteoraLaunch); hookLaunch(); hookMeteora() }
   // a Meteora launch starts the tasks too (2026-12-22: the owner's first Meteora launch ran none: only pump.fun launches were hooked).
-  // MeteoraLaunch loads when the Meteora pad is first used, so this hooks it as soon as it appears. The Sniper aims from the
-  // launch's own slot (blocks 1-3; block 0 would need the buys inside Meteora's create bundle, so it fires as block 1)
+  // MeteoraLaunch loads when the Meteora pad is first used, so this hooks it as soon as it appears. The tasks start the
+  // moment the coin is in a block (onLive, processed), not when it is confirmed and read back (2026-12-26: that cost about 3 s)
   function hookMeteora() {
     const M = window.MeteoraLaunch; if (!M || M._tasksLaunchHooked) return; M._tasksLaunchHooked = true
-    const sym = () => ($('sym')?.value || '').trim().replace(/^\$+/, '')
+    const sym = () => ($('sym')?.value || '').trim().replace(/^\$+/, ''), raw = { launch: M.launch, launchFirstBlock: M.launchFirstBlock }; let inside = false
     for (const name of ['launch', 'launchFirstBlock']) {
-      const f = M[name]; if (typeof f !== 'function') continue
+      const f = raw[name]; if (typeof f !== 'function') continue
       M[name] = async (o, note) => {
-        const r = await f.call(M, o, note)
-        try {
-          if (r?.mint) {
-            const c = cfg(), sw = c.snipe.on ? groupWallets(c.snipe.group, String(o.owner || '') || launchPk()) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
-            const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null
-            if (S) { S.mint = r.mint; S.sig = r.signature || null; armed.add(S.mint) }
-            const fb = name === 'launchFirstBlock' ? (o.wallets || []) : []
-            start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: fb.map((w) => w.secret).filter(Boolean), ownIn: (+o.buySol || +o.buy || 0) + fb.reduce((a, w) => a + (+w.sol || +w.buySol || 0), 0), snipe: S })
+        if (inside) return f.call(M, o, note)
+        inside = true
+        const c = cfg(), fb = name === 'launchFirstBlock' ? (o.wallets || []) : [], skip = String(o.owner || '') || launchPk()
+        const sw = c.snipe.on ? groupWallets(c.snipe.group, skip) : [], am = (sw.length ? snipeAmounts(c.snipe, sw) : []).filter((a) => !fb.some((x) => kpAddr(x.secret) === a.pk))
+        // Block 0: the Sniper's wallets buy inside the launch bundle, right after the dev buy, so no one can be in front of them.
+        // What does not fit (or could not be ready in time) buys in the next block instead
+        const zero = am.length && +c.snipe.block === 0 && !fb.length && raw.launchFirstBlock, first = zero ? am.slice(0, 8) : [], rest = zero ? am.slice(8) : am
+        let S = null, live = null
+        // everything the tasks read gets warm while the wallet is signing
+        try { M.prewarmWallets?.([...sw, ...buyKeys(c).flatMap((k) => { const t = taskAt(c, k); return t?.on ? groupWallets(t.group, skip) : [] })].map((w) => w.secret)) } catch {}
+        const begin = (x) => {
+          if (!x?.mint || live) return; live = x.mint; if (begun.has(x.mint)) return
+          try {
+            window.DzzTrade?.seed?.(x.mint, 'meteora-dbc', x.state)
+            const late = (x.dropped || []).map((d) => am.find((a) => a.pk === kpAddr(d.secret))).filter(Boolean), aim = [...rest, ...late], inn = first.filter((a) => !late.includes(a))
+            if (late.length) log(`Sniper: ${late.length} wallet${late.length === 1 ? '' : 's'} could not join the launch block (${x.dropped[0].why}); buying in the next one`)
+            S = aim.length ? mkSnipe(c.snipe, aim, Math.max(1, +c.snipe.block || 1)) : null
+            if (S) { S.mint = x.mint; S.sig = x.signature || null; S.slot = x.slot || null; armed.add(S.mint) }
+            start({ mint: x.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: fb.map((w) => w.secret).filter(Boolean), launchSlot: x.slot || null, state: x.state || null, block0: !S && inn.length ? inn : null, ownIn: (+o.buySol || +o.buy || 0) + [...fb, ...inn].reduce((a, w) => a + (+w.sol || +w.buySol || 0), 0), snipe: S })
+            if (S && inn.length) log(`Sniper: ${inn.length} wallet${inn.length === 1 ? '' : 's'} bought in the launch bundle (block 0)`)
             if (S) runSnipe(S)
+          } catch (e) { log('Tasks could not start on the Meteora launch: ' + String(e.message || e).slice(0, 120)) }
+        }
+        try {
+          const o2 = { ...o, onLive: (x) => { try { o.onLive?.(x) } catch {} begin(x) } }
+          const r = zero ? await raw.launchFirstBlock.call(M, { ...o2, wallets: first.map(({ secret, sol }) => ({ secret, sol })), soft: true }, note) : await f.call(M, o2, note)
+          begin(r?.mint ? { ...r, slot: r.slot || null } : null)
+          // a Block 0 buy that was refused on its own: it is not counted as yours, and it tries again now
+          const miss = (r?.results || []).filter((x) => !x.ok).map((x) => first.find((a) => a.pk === x.address)).filter(Boolean)
+          if (miss.length && R && R.mint === r.mint) {
+            R.ownIn = Math.max(0, R.ownIn - miss.reduce((a, w) => a + w.sol, 0)); log(`Sniper: ${miss.length} wallet${miss.length === 1 ? '' : 's'} did not get in with the launch (${String(r.results.find((x) => !x.ok).error || '').slice(0, 80)}); buying now`)
+            const S2 = mkSnipe(c.snipe, miss, 1); S2.mint = r.mint; S2.slot = r.slot || null; if (!R.snipe || R.snipe.done) R.snipe = S2; runSnipe(S2)
           }
-        } catch (e) { log('Tasks could not start on the Meteora launch: ' + String(e.message || e).slice(0, 120)) }
-        return r
+          return r
+        } finally { inside = false }
       }
     }
   }
@@ -731,10 +763,15 @@
           if (solPair(o) && o.mint && P.prepareBuys) S.prep = P.prepareBuys({ mint: o.mint, creator: o.owner, wallets: am.map(({ secret, sol }) => ({ secret, sol })), devBuy: +o.buy || 0, before, feeBps: o.feeBps, slippage: 25 }).catch((e) => { log('Sniper: could not build ahead (' + String(e.message || e).slice(0, 80) + '), it builds when it fires'); return null })
           o2.onSent = (sig, mint) => { try { o.onSent?.(sig, mint) } catch {} if (S.sig) return; S.sig = sig; S.mint ||= mint; armed.add(S.mint); runSnipe(S) }
         }
+        let live = false
+        const begin = (r) => { try {
+          if (!r?.mint || live) return; live = true; if (begun.has(r.mint)) return
+          window.DzzTrade?.seed?.(r.mint, 'pump')
+          start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: (window.DzzFB?.picked?.() || []).map((x) => x.w.secretKey), ownIn: (+o2.buy || 0) + (o2.wallets || []).reduce((a, w) => a + (+w.sol || 0), 0), snipe: S, block0, launchSlot: r.slot || null })
+        } catch {} }
+        o2.onLive = (x) => { try { o.onLive?.(x) } catch {} begin(x) }
         const r = block0 && name === 'launch' ? await P.launchFirstBlock(o2, note) : await f(o2, note)
-        try {
-          if (r?.mint) start({ mint: r.mint, sym: sym(), devSecret: o.signerSecret || null, wallets: (window.DzzFB?.picked?.() || []).map((x) => x.w.secretKey), ownIn: (+o2.buy || 0) + (o2.wallets || []).reduce((a, w) => a + (+w.sol || 0), 0), snipe: S, block0, launchSlot: r.slot || null })
-        } catch {}
+        begin(r)
         return r
       } catch (e) { if (S) { S.cancel = true; S.state = 'the launch failed, nothing sent' } throw e }
       finally { inLaunch = false }
@@ -763,6 +800,7 @@
       const q = buyQueue(t, ws); preQ[k] = { draft: draftId(), q, at: Date.now() }
       for (const x of q) if (!first.some((f) => f.pk === x.w.pk)) first.push({ pk: x.w.pk, secret: x.w.secret, sol: x.sol })
     }
+    if (c.snipe.on && c.snipe.group) for (const a of snipeAmounts(c.snipe, groupWallets(c.snipe.group))) { if (!first.some((f) => f.pk === a.pk)) { first.push({ pk: a.pk, secret: a.secret, sol: a.sol }); snipeQ.am.set(a.pk, a.sol) } }
     if (!first.length) return
     log(`Buy tasks: swapping ${first.length} wallet${first.length === 1 ? '' : 's'} into ${quote.symbol || 'the pair token'} while the coin is created`)
     M.preswap({ quote, wallets: first.map(({ secret, sol }) => ({ secret, sol })) }).then((r) => {
@@ -770,7 +808,7 @@
     }).catch((e) => log('Pre-swap failed: ' + String(e?.message || e).slice(0, 110) + '; the buys swap when their turn comes'))
   }
   function launched({ mint, sym, devSecret, ownIn }) {
-    if (!mint || (R && R.mint === mint)) return
+    if (!mint || begun.has(mint) || (R && R.mint === mint)) return
     const c = cfg(); if (!any(c)) return
     const sw = c.snipe.on ? groupWallets(c.snipe.group, devSecret ? kpAddr(devSecret) : launchPk()) : [], am = sw.length ? snipeAmounts(c.snipe, sw) : []
     const S = am.length ? mkSnipe(c.snipe, am, Math.max(1, +c.snipe.block || 1)) : null

@@ -1139,7 +1139,7 @@
     const users = [...new Set(hits.map((t) => t.user))], solIn = hits.reduce((a, t) => a + t.sol, 0), only0 = hits.every((t) => t.slot === s.launchSlot)
     s.snipers = { users, sol: solIn }
     setTimeout(layout, 0)
-    q('lvAlert').innerHTML = `<div class="lv-al"><span class="lvc-ic">!</span><div class="lvc-tx"><strong>Outside wallets in your first block${only0 ? '' : 's'}: <b>${users.length} · ${fSol(solIn)} SOL</b></strong><small>${users.slice(0, 4).map((u) => esc(u.slice(0, 4) + '…' + u.slice(-4))).join(', ')}${users.length > 4 ? ` and ${users.length - 4} more` : ''} bought ${only0 ? 'in block 0' : 'in the first two blocks'}, right behind your launch.</small></div>
+    q('lvAlert').innerHTML = `<div class="lv-al"><span class="lvc-ic">!</span><div class="lvc-tx"><strong>Outside wallets in your first block${only0 ? '' : 's'}: <b>${users.length} · ${esc(amtT(solIn))}</b></strong><small>${users.slice(0, 4).map((u) => esc(u.slice(0, 4) + '…' + u.slice(-4))).join(', ')}${users.length > 4 ? ` and ${users.length - 4} more` : ''} bought ${only0 ? 'in block 0' : 'in the first two blocks'}, right behind your launch.</small></div>
       <div class="lvc-acts"><button type="button" class="lv-btn lvc-red" data-act="dump">Dump all</button><span class="lv-pct" id="lvCsPct"><button type="button" data-p="50">50%</button><button type="button" data-p="100" class="lvc-on">100%</button><button type="button" data-p="200">200%</button></span><button type="button" class="lv-btn" data-act="counter">Counter-sell</button><button type="button" class="lv-x" data-act="dismiss" title="Dismiss">×</button></div></div>`
   }
 
@@ -1166,9 +1166,10 @@
     addrs.forEach((a) => s.busy.add(a)); s.dirty.wal = true; paintWallets()
     const t = toast(`${label}: sending…`)
     try {
-      const note = (k, sig) => { if (k === 'sent' && sig) t.set(`${Kind} sent`, { sig }) }
+      const t0 = Date.now(); let seen = false
+      const note = (k, sig) => { if (k === 'sent' && sig && !seen) t.set(`${Kind} sent`, { sig }); if (k === 'landed' && sig && !seen) { seen = true; t.set(`${Kind} landed in ${((Date.now() - t0) / 1000).toFixed(1)} s, confirming`, { sig }); if (S === s) s.due.feed = 0 } }
       const r = await E[kind + 'Bundle']({ mint: s.mint, wallets: list, ...speed(kind), ...(s.venue === 'met' && s.pool ? { pool: s.pool } : {}) }, note)
-      if (kind === 'sell' && r?.toSol?.some?.((x) => x.error)) toast(`Sold, but swapping the ${QSYM()} back to SOL failed for ${r.toSol.filter((x) => x.error).length} wallet(s): press Back to SOL`, { kind: 'err', ttl: 15000 })
+      const qs = QSYM(); r?.swapBack?.then?.((l) => { const n = (l || []).filter((x) => x.error).length; if (n) toast(`Sold, but swapping the ${qs} back to SOL failed for ${n} wallet(s): press Back to SOL`, { kind: 'err', ttl: 15000 }); if (S === s) s.due.bal = 0 })   // goes on behind the sale
       // per-wallet results: [{ ok, sig, error, sol }] (the kit throws only when nothing landed)
       const res = Array.isArray(r?.results) ? r.results : null, ok = res ? res.filter((x) => x?.ok) : null, bad = res ? res.filter((x) => x && !x.ok) : []
       const sig = ok?.[0]?.sig || r?.sigs?.[0]
@@ -1346,5 +1347,12 @@
   addEventListener('hashchange', () => { if (location.hash.startsWith('#launch')) setTimeout(() => { place(); if (S) { S.dirty.chart = S.dirty.wal = S.dirty.head = true; draw() } }, 60) })
   addEventListener('resize', () => { if (S) { S.dirty.chart = true; layout() } })
 
+  // the pointer is over the live view: what the next click needs (blockhash, tip, fee tables, the coin) is read now, so the trade itself
+  // starts at once. Reads only, at most every 8 s
+  let warmAt = 0
+  document.addEventListener('pointermove', (e) => {
+    if (!S || S.view || !P?.contains(e.target) || Date.now() - warmAt < 8000) return; warmAt = Date.now()
+    try { met() ? window.MeteoraLaunch?.prewarmWallets?.([...S.own.values()].filter((o) => o.secret).slice(0, 30).map((o) => o.secret))?.catch?.(() => {}) : window.PumpLaunch?.prewarm?.(S.mint)?.catch?.(() => {}) } catch {}
+  }, { passive: true })
   window.DzzLive = { open: (mint, o) => open(mint, { force: true, ...(o || {}) }), view: openAny, close, source, state: () => S, _parseTx: parseTx, _parseMetTx: parseMetTx, layout: (on) => { if (S) { S.layout = on === false ? 'setup' : 'live'; layout() } } }
 })()
