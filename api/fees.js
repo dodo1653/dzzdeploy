@@ -11,6 +11,7 @@
 // and fees not swept yet count as waiting.
 import { put, getJson } from './_store.js'
 import { PRIV_LIST, PRIV_SNAP, PRIV_HIST, profileOf } from './_private.js'
+import { batching, batched, spent, calls } from './_batch.js'
 import { waitUntil } from '@vercel/functions'
 import { ed25519 } from '@noble/curves/ed25519'
 import crypto from 'node:crypto'
@@ -36,6 +37,7 @@ const BUDGET = +process.env.FEES_BUDGET || 28000; let stopAt = Date.now() + BUDG
 // a null answer counts as a miss: public RPCs drop old transactions, so the next one may still have it
 // force: read even past the run's time budget (account reads are quick, and without them every coin would read as missing)
 async function rpc(method, params, rounds = 3, force = false) {
+  if (batching()) { for (let i = 0; i < 2 && (force || Date.now() < stopAt); i++) { const r = await batched(method, params); if (r != null) return r } return null }
   for (let round = 0; round < rounds && (force || Date.now() < stopAt); round++) {
     for (const url of /^get(Signatures|Transaction)/.test(method) ? HISTORY : RPCS) {
       try { const r = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(5000) })).json(); if (!r.error && r.result != null) return r.result } catch {}
@@ -73,7 +75,7 @@ export function poolFees(d) {
 // an RPC reads at most 100 accounts a call: past that the whole call fails (113 private pools read as "could not read", 2026-12-14)
 async function manyAccounts(keys) {
   const out = []
-  for (let i = 0; i < keys.length; i += 100) out.push(...((await rpc('getMultipleAccounts', [keys.slice(i, i + 100), { encoding: 'base64' }], 3, true))?.value || keys.slice(i, i + 100).map(() => null)))
+  for (let i = 0; i < keys.length; i += 100) { const r = (await rpc('getMultipleAccounts', [keys.slice(i, i + 100), { encoding: 'base64' }], 3, true))?.value; if (!r) out.failed = true; out.push(...(r || keys.slice(i, i + 100).map(() => null))) }
   return out
 }
 async function meteoraRows(coins) {
@@ -85,6 +87,7 @@ async function meteoraRows(coins) {
   const others = [...new Set([...quote.values()].filter((q) => q && q !== WSOL))], rate = await rates(others)
   return rows.map((r) => {
     if (r.missing) return { ...base(r.c), note: 'could not read this pool' }
+    if (!quote.get(r.config)) return { ...base(r.c), note: 'could not read this pool’s pair' }   // unknown is not "another token": the row keeps its last good figures
     const q = quote.get(r.config), sol = q === WSOL, grad = r.graduated ? 'graduated: fees from the locked pool aren’t counted' : ''
     if (sol) return { ...base(r.c), dev: r.dev, pool: r.c.pool, vault: r.vault, generated: r.generated, claimed: r.claimed, waiting: r.waiting, note: grad }
     const k = rate[q], conv = (n) => (k ? Math.round(n * k.perUnit) : null)
@@ -173,7 +176,7 @@ async function flows(address, isToken, dev) {
   }
   let left = PER_RUN, changed = false, did = 0
   for (const x of todo) {
-    if (!left-- || Date.now() > stopAt) break
+    if (!left-- || Date.now() > stopAt || spent()) break
     const tx = await rpc('getTransaction', [x.signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]); if (!tx) { full = false; continue }
     const keys = [...tx.transaction.message.accountKeys, ...(tx.meta.loadedAddresses?.writable || []), ...(tx.meta.loadedAddresses?.readonly || [])], i = keys.indexOf(address)
     const held = (list) => Number((list || []).find((t) => t.accountIndex === i)?.uiTokenAmount.amount || 0)
@@ -195,7 +198,7 @@ async function flows(address, isToken, dev) {
 async function unswept(mints) {
   const keys = mints.map((m) => enc58(pda([Buffer.from('bonding-curve'), dec58(m)], PUMP)))
   const accs = await manyAccounts(keys), rents = {}
-  let n = 0
+  let n = 0; if (accs.failed) return null
   for (const a of accs) {
     if (!a) continue
     const d = Buffer.from(a.data[0], 'base64'); if (d.length < 49) continue
@@ -210,22 +213,28 @@ async function vaults(dev, mints) {
   const auth = pda([Buffer.from('creator_vault'), key], AMM), pool = enc58(pda([auth, dec58(TOKEN), dec58(WSOL)], ATA))
   const [bal, tok, rent, inCurves] = await Promise.all([rpc('getBalance', [curve]), rpc('getTokenAccountBalance', [pool]), rpc('getMinimumBalanceForRentExemption', [0]), unswept(mints)])
   const [a, b] = await Promise.all([flows(curve, false, dev), tok ? flows(pool, true, dev) : { out: 0, done: true, claims: [], tok: [] }])
+  const bad = bal == null || inCurves == null   // a read that failed is never counted as 0: the row keeps its last good figures
   // claims paid in a paired token: valued in SOL at today's price (the same way Meteora and Float pairs are shown)
   const rate = await rates([...new Set(a.tok.flatMap((c) => c.list.map(([q]) => q)))])
   const tokClaims = a.tok.map((c) => ({ sig: c.sig, at: c.at, n: c.list.reduce((s, [q, n]) => s + (rate[q] ? Math.round(n * rate[q].perUnit) : 0), 0), paired: c.list.map(([q, n]) => ({ quote: q, raw: n, decimals: rate[q]?.decimals ?? null })) }))
   const waiting = Math.max(0, (bal?.value || 0) - (rent || 0)) + Number(tok?.value?.amount || 0) + inCurves, claimed = a.out + b.out + tokClaims.reduce((s, c) => s + c.n, 0)
   const by = {}; for (const c of [...a.claims, ...b.claims, ...tokClaims]) by[c.sig] = by[c.sig] ? { ...by[c.sig], n: by[c.sig].n + c.n, paired: by[c.sig].paired || c.paired } : c   // one transaction can empty both vaults
-  return { generated: claimed + waiting, claimed, waiting, done: a.done && b.done, claims: Object.values(by).sort((x, y) => y.at - x.at) }
+  return { bad, generated: claimed + waiting, claimed, waiting, done: a.done && b.done, claims: Object.values(by).sort((x, y) => y.at - x.at) }
 }
 
 async function pumpRows(coins) {
   const rows = []; let reading = false
   const devs = (await load('fees/devs.json')) || {}, seen = {}; let changed = false
+  if (batching()) {   // side by side, so the reads travel together (api/_batch.js)
+    await Promise.all(coins.map(async (c) => { if (devs[c.mint]) return; if (c.dev) devs[c.mint] = c.dev; else { const tx = await rpc('getTransaction', [c.sig, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]); if (tx) devs[c.mint] = tx.transaction.message.accountKeys[0] }; changed ||= !!devs[c.mint] }))
+    await Promise.all([...new Set(coins.map((c) => devs[c.mint]).filter(Boolean))].map(async (dev) => { seen[dev] = await vaults(dev, coins.filter((x) => (devs[x.mint] || x.dev) === dev).map((x) => x.mint)) }))
+  }
   for (const c of coins) {
     if (!devs[c.mint] && c.dev) { devs[c.mint] = c.dev; changed = true }
     if (!devs[c.mint]) { const tx = await rpc('getTransaction', [c.sig, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]); if (tx) { devs[c.mint] = tx.transaction.message.accountKeys[0]; changed = true } }
     const dev = devs[c.mint]; if (!dev) { rows.push({ ...base(c), note: 'could not read the launch' }); reading = true; continue }
-    const v = (seen[dev] ??= await vaults(dev, coins.filter((x) => (devs[x.mint] || x.dev) === dev).map((x) => x.mint))); if (!v.done) reading = true
+    const v = (seen[dev] ??= await vaults(dev, coins.filter((x) => (devs[x.mint] || x.dev) === dev).map((x) => x.mint))); if (!v.done || v.bad) reading = true
+    if (v.bad) { rows.push({ ...base(c), dev, note: 'could not read this wallet’s fees right now' }); continue }
     rows.push({ ...base(c), dev, generated: v.generated, claimed: v.claimed, waiting: v.waiting, claims: v.claims, reading: !v.done, note: 'pump.fun keeps fees per wallet, so this covers everything this dev wallet launched' })
   }
   if (changed) await save('fees/devs.json', devs)
@@ -271,8 +280,8 @@ async function logClaims(sigs) {
 }
 async function history(coins, rows, HIST = HIST_PUBLIC) {
   const h = (await load(HIST)) || {}; h.pools ??= {}; h.launch ??= {}; h.miss ??= {}; h.sold ??= {}
-  const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500
-  let changed = false, reading = false, left = process.env.RPC_URL ? 240 : 60
+  const byMint = new Map(coins.map((c) => [c.mint, c])), late = () => Date.now() > stopAt - 1500 || spent()
+  let changed = false, reading = false, left = +process.env.FEES_READS || (process.env.RPC_URL ? 240 : 60)
   // several coins at a time: each read is ~0.5 s, so one at a time ran out of time before reaching the dev trades
   const batches = async (list, fn, n = 8) => { for (let k = 0; k < list.length; k += n) { if (late()) { reading = true; return } await Promise.all(list.slice(k, k + n).map(fn)) } }
   // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
@@ -380,15 +389,17 @@ async function rowsOf(coins, hist) {
   const histReading = await history(coins, rows, hist).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
   return { rows: rows.sort((a, b) => b.at - a.at), reading: p.reading, histReading, histError }
 }
-async function readAll(budget) {
+async function readAll(budget, part = '') {
+  // on Cloudflare the private launches are read in a request of their own (its own allowance of outside calls)
+  if (batching() && !part) { const other = fetch('https://dzzx.pages.dev/api/fees?part=priv&t=' + Date.now(), { headers: { authorization: 'Bearer ' + process.env.STORE_KEY }, signal: AbortSignal.timeout(budget + 4000) }).then((r) => r.text()).catch(() => ''); const s = await readAll(budget, 'pub'); await other; return s }
   const end = Date.now() + budget; stopAt = end - 10000   // the last 10 s are kept for history (launch costs, dev trades, claims)
-  const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzdeploy.vercel.app/api/launched')).json()).coins || []
-  const pcoins = (await load(PRIV_LIST))?.coins || []
-  const [pub, prv, prevPub, prevPrv] = await Promise.all([rowsOf(coins, HIST_PUBLIC), pcoins.length ? rowsOf(pcoins, PRIV_HIST) : null, load(SNAP), load(PRIV_SNAP)])
+  const coins =(await load('launched.json'))?.coins || (await (await fetch('https://dzzx.pages.dev/api/launched')).json()).coins || []
+  const pcoins = part === 'pub' ? [] : (await load(PRIV_LIST))?.coins || []
+  const [pub, prv, prevPub, prevPrv] = await Promise.all([part === 'priv' ? { rows: [] } : rowsOf(coins, HIST_PUBLIC), pcoins.length ? rowsOf(pcoins, PRIV_HIST) : null, load(SNAP), load(PRIV_SNAP)])
   const keep = (rows, prev) => { const old = new Map((prev?.coins || []).map((r) => [r.mint, r])); return rows.map((r) => { const o = old.get(r.mint); return /^could not read/.test(r.note || '') && o && !/^could not read/.test(o.note || '') ? { ...o, stale: true } : r }) }
   pub.rows = keep(pub.rows, prevPub); if (prv) prv.rows = keep(prv.rows, prevPrv)
-  const snap = { coins: pub.rows, reading: pub.reading, histReading: pub.histReading, ...(pub.histError ? { histError: pub.histError } : {}), at: Date.now() }
-  await save(SNAP, snap)
+  const snap = part === 'priv' ? null : { coins: pub.rows, reading: pub.reading, histReading: pub.histReading, ...(pub.histError ? { histError: pub.histError } : {}), at: Date.now(), ...(batching() ? { calls: calls() } : {}) }
+  if (snap) await save(SNAP, snap)
   // private launches: their own snapshot; each row keeps the account it counts for (never served in public)
   if (prv) { const own = new Map(pcoins.map((c) => [c.mint, c])); await save(PRIV_SNAP, { coins: prv.rows.map((r) => ({ ...r, profile: own.get(r.mint)?.profile, boardKey: own.get(r.mint)?.boardKey, private: true })), reading: prv.reading, histReading: prv.histReading, at: Date.now() }) }
   return snap
@@ -404,6 +415,7 @@ async function withMine(req, snap) {
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*')
   try {
+    if (req.query?.part === 'priv') { if (!process.env.STORE_KEY || req.headers.authorization !== 'Bearer ' + process.env.STORE_KEY) return res.status(404).json({ error: 'unknown' }); await readAll(22000, 'priv'); return res.status(200).json({ ok: true, calls: calls() }) }
     const snap = await load(SNAP), age = snap ? Date.now() - snap.at : Infinity
     // ?fresh=1 right after a claim: read again now (at most every 8 s), so the page shows the claim at once
     res.setHeader('access-control-allow-headers', 'authorization')
@@ -420,7 +432,7 @@ export default async function handler(req, res) {
     // stale: one refresh at a time (busy marks one in flight), up to ~50 s after the answer
     if (age > (snap.reading || snap.histReading ? 15000 : 90000) && !(snap.busy && Date.now() - snap.busy < 65000)) {
       await save(SNAP, { ...snap, busy: Date.now() })
-      waitUntil(readAll(48000).catch(() => save(SNAP, { ...snap, busy: 0 })))
+      waitUntil(readAll(+process.env.FEES_BG || 48000).catch(() => save(SNAP, { ...snap, busy: 0 })))
     }
     const { busy, ...out } = snap
     const mine = await withMine(req, out)

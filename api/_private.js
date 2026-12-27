@@ -6,6 +6,7 @@
 import crypto from 'node:crypto'
 import { ed25519 } from '@noble/curves/ed25519'
 import { STORE } from './_store.js'
+import { batching, batched } from './_batch.js'
 
 const tag = crypto.createHash('sha256').update((process.env.STORE_KEY || 'dzz') + '|dzz-private-v1').digest('hex').slice(0, 32)
 export const PRIV_LIST = `priv/${tag}/launched.json`, PRIV_SNAP = `priv/${tag}/snapshot.json`, PRIV_HIST = `priv/${tag}/claims.json`
@@ -34,6 +35,7 @@ export async function profileOf(req) {
 const SPP = 'ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW'
 const RPCS = [process.env.RPC_URL, process.env.HELIUS_KEY ? `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}` : null, 'https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'].filter(Boolean)
 async function rpc(method, params) {
+  if (batching()) return batched(method, params)
   for (const u of RPCS) {
     try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) })).json(); if (j.result != null) return j.result } catch {}
   }

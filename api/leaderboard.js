@@ -24,7 +24,7 @@ async function owners(wallets) {
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*')
   try {
-    const snap = (await getJson('fees/snapshot.json')) || (await (await fetch('https://dzzdeploy.vercel.app/api/fees')).json())
+    const snap = (await getJson('fees/snapshot.json')) || (await (await fetch('https://dzzx.pages.dev/api/fees')).json())
     const rows = snap?.coins || []
     const devs = [...new Set(rows.map((r) => r.dev).filter(Boolean))]
     const [own, solUsd] = await Promise.all([

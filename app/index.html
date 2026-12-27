@@ -2017,7 +2017,7 @@ async function privInit() {
     const r = await (await fetch('/api/relay')).json()
     const ok = r.key && r.funded
     $('privReady').innerHTML = ok ? 'Ready. Enter how much the launch wallet needs (your dev buy + about 0.02 SOL), press Fund privately, approve once.'
-      : !r.key ? '<b>Not switched on yet.</b> dzz needs its Helius API key (Vercel env HELIUS_KEY).'
+      : !r.key ? '<b>Not switched on yet.</b> dzz needs its Helius API key (HELIUS_KEY).'
       : '<b>Paused for a moment.</b> dzz\'s relayer is out of network-fee SOL; it refills itself from each private funding.'
     privBlock = ok ? '' : (!r.key ? 'Private launches need a Helius API key on dzz first.' : 'Private funding is paused for a moment: dzz\'s relayer is out of network-fee SOL. It refills itself; try again shortly.')
   } catch { $('privReady').textContent = 'Could not reach dzz. Try again in a moment.' }

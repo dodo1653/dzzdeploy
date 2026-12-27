@@ -7,12 +7,14 @@
 // launch found is returned with its trail; the page registers it with POST /api/launched { private: true, trail }, which checks
 // the trail again before counting it. Read-only: this route signs nothing and stores nothing.
 import { profileOf } from './_private.js'
+import { batching, batched } from './_batch.js'
 
 const SPP = 'ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW', DBC = 'dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN'
 const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', FLOAT = '3KguFi7YYzLgttG46fRism16CfcuNCkDh6U7td9JTqxX'
 const RPCS = [process.env.RPC_URL, process.env.HELIUS_KEY ? `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}` : null, 'https://api.mainnet-beta.solana.com'].filter(Boolean)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function rpc(method, params) {
+  if (batching()) return (await batched(method, params)) ?? batched(method, params)
   for (let round = 0; round < 3; round++) {
     for (const u of RPCS) {
       try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) })).json(); if (j.result !== undefined && !j.error) return j.result } catch {}
