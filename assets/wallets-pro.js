@@ -119,6 +119,8 @@ body.wp-fl #toast { bottom: 100px !important; }
 .wp-li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--line); font-size: 12.5px; } .wp-li:first-child { border-top: 0; }
 .wp-li code { font: 400 11.5px var(--mono); color: var(--t3); } .wp-li b { font: 500 12px var(--mono); }
 .wp-li.ok b { color: var(--up, #6fdc9c); } .wp-li.bad b { color: var(--bad); }
+.wv-addr { padding: 14px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--s1); font: 500 14px/1.5 var(--mono); color: var(--t3); text-align: center; overflow-wrap: anywhere; min-height: 21px; transition: border-color .15s; } .wv-addr b { color: var(--acc); font-weight: 600; } .wv-addr i { font-style: normal; opacity: .45; } .wv-addr.run { border-color: var(--acc); }
+.wv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .wv-st { margin-left: auto; font: 400 11.5px var(--mono); color: var(--t3); } .wv-st.err { color: var(--bad); }
 .wp-sum { display: flex; justify-content: space-between; font: 500 12.5px var(--ui); color: var(--t2); } .wp-sum b { color: var(--ink); font-family: var(--mono); }
 .wp-f2 { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .wp-f2 .m { margin-right: auto; font-size: 12px; color: var(--t3); } .wp-f2 .m.err { color: var(--bad); }
@@ -244,6 +246,7 @@ body.wp-fl #toast { bottom: 100px !important; }
         <div class="wp-dd"><button type="button" id="wpSelB">${IC.check}Select${IC.down}</button><div class="wp-menu" id="wpSelM" hidden></div></div>
         <button class="btn" data-op="import" type="button">${IC.imp}Import keys</button>
         <button class="btn acc" data-op="create" type="button">${IC.plus}Create</button>
+        <button class="btn" data-op="custom" type="button" title="A wallet whose address starts or ends the way you want">Custom address</button>
       </div><div class="wp-g" id="wpGroups"></div>`)
       document.body.insertAdjacentHTML('beforeend', `<div class="wp-float" id="wpFloat" hidden role="toolbar" aria-label="Selected wallets">
         <span class="n"><b id="wpN">0</b>selected<small id="wpNs"></small></span><span class="dv"></span>
@@ -352,6 +355,73 @@ body.wp-fl #toast { bottom: 100px !important; }
         const left = await saveKeys(made); if (left.length && back.hidden) offerKeys(left)
       } catch (e) { say(String(e.message || e), true) }
     }
+  }
+  // a wallet whose address starts or ends the way you want: searched in this page on every core, saved like any new wallet
+  function custom() {
+    const A58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', idx = (c) => BigInt(A58.indexOf(c))
+    const enc58 = (b) => { let n = 0n, z = ''; for (const x of b) n = n * 256n + BigInt(x); while (n) { z = A58[Number(n % 58n)] + z; n /= 58n } for (const x of b) { if (x) break; z = '1' + z } return z }
+    const MAX = 1n << 256n
+    // the exact share of all addresses that fit: a start is a slice of the 43 and 44 letter addresses, an ending is even
+    const chance = (pre, suf, ci) => {
+      const kinds = (c) => (ci ? [...A58].filter((a) => a.toLowerCase() === c.toLowerCase()) : [c])
+      let p = 1; for (const c of suf) p *= kinds(c).length / 58
+      if (!pre) return p
+      let all = ['']; for (const c of pre) all = all.flatMap((a) => kinds(c).map((k) => a + k))
+      let share = 0; for (const q of all) { const v = [...q].reduce((n, c) => n * 58n + idx(c), 0n); for (const L of [43, 44]) { const u = 58n ** BigInt(L - q.length), lo = v * u; let hi = lo + u; const floor = 58n ** BigInt(L - 1); if (lo < floor || lo >= MAX) continue; if (hi > MAX) hi = MAX; share += Number(((hi - lo) << 80n) / MAX) / 2 ** 80 } }
+      return p * share
+    }
+    const dur = (x) => (x < 1 ? 'about a second' : x < 90 ? Math.round(x) + ' s' : x < 5400 ? Math.round(x / 60) + ' min' : x < 172800 ? (x / 3600).toFixed(1) + ' h' : Math.round(x / 86400).toLocaleString('en-US') + ' days')
+    const big = (n) => (n >= 1e12 ? Math.round(n / 1e12).toLocaleString('en-US') + 'T' : n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n)))
+    const threads = Math.max(1, Math.min(32, (typeof st !== 'undefined' && +st?.settings?.threads) || (navigator.hardwareConcurrency || 4) - 2))
+    let pool = [], on = false, tried = 0, t0 = 0, rate = +localStorage.getItem('dzz-wrate') || threads * 30000, made = [], want = 1
+    const s = sheet('Custom address', 'Find a wallet whose address starts or ends the way you want.', `
+      <div class="wp-row"><label class="wp-f">Starts with<input class="in mono" id="wvPre" maxlength="8" spellcheck="false" autocomplete="off" placeholder="e.g. dzz"></label><label class="wp-f">Ends with<input class="in mono" id="wvSuf" maxlength="8" spellcheck="false" autocomplete="off" placeholder="e.g. fun"></label></div>
+      <div class="wv-addr" id="wvAddr"></div>
+      <div class="wv-line"><span class="wp-seg" id="wvCase" data-v="0"><button data-v="0" class="on" type="button">Exact case</button><button data-v="1" type="button">Any case</button></span><span class="wp-seg" id="wvN" data-v="1"><button data-v="1" class="on" type="button">1</button><button data-v="3" type="button">3</button><button data-v="5" type="button">5</button></span><span class="wv-st" id="wvSt"></span></div>
+      <div class="wp-row"><label class="wp-f">Name (optional)<input class="in" id="wpPre" placeholder="e.g. Main"></label><label class="wp-f">Group (optional)<input class="in" id="wpGrp" list="wpGrpL" placeholder="e.g. First block"><datalist id="wpGrpL">${groups().map((g) => `<option value="${esc(g)}">`).join('')}</datalist></label></div>
+      <div class="wp-list" id="wvList" hidden></div>
+      <div class="wp-warn">Found here in your browser and added to your wallets. ${window.DzzAuth?.token?.() ? 'The key is saved to your dzz account, encrypted.' : 'You are not signed in, so the key stays in this browser only.'}</div>`,
+      `<button class="btn ghost" data-x2 type="button">Close</button><button class="btn acc" id="wpGo" type="button">Find address</button>`)
+    segs(s)
+    const pre = () => $('wvPre').value.trim(), suf = () => $('wvSuf').value.trim(), ci = () => $('wvCase').dataset.v === '1', go = $('wpGo'), box = $('wvAddr')
+    const bad = () => { for (const c of pre() + suf()) if (!(ci() ? [...A58].some((a) => a.toLowerCase() === c.toLowerCase()) : A58.includes(c))) return `"${c}" can't be in a Solana address${/[0OIl]/.test(c) ? ' (no 0, O, I or l)' : ''}`; if (pre().length + suf().length > 8) return '8 letters at most in total' }
+    const show = (a) => { const p = pre().length, q = suf().length; box.innerHTML = a ? `<b>${esc(a.slice(0, p))}</b>${esc(a.slice(p, a.length - q))}<b>${esc(q ? a.slice(-q) : '')}</b>` : `<b>${esc(pre())}</b><i>${'·'.repeat(Math.max(0, 43 - p - q))}</i><b>${esc(suf())}</b>` }
+    const stats = () => { const e = bad(), el = $('wvSt'); if (!el) return; el.className = 'wv-st' + (e ? ' err' : ''); if (e) return void (el.textContent = e); if (!pre() && !suf()) return void (el.textContent = ''); const p = chance(pre(), suf(), ci()); if (!p) { el.className += ' err'; return void (el.textContent = 'no address can start like that') } el.textContent = `1 in ${big(1 / p)} · usually ${dur(1 / p / rate)}${on ? ` · ${big(rate)}/s · ${big(tried)} checked` : ''}` }
+    const list = () => { const l = $('wvList'); if (!l) return; l.hidden = !made.length; l.innerHTML = made.map((w) => `<div class="wp-li ok"><code>${esc(w.publicKey)}</code><b>added</b><button class="btn sm ghost" data-c="${w.publicKey}" type="button">Copy</button></div>`).join('') }
+    const lock = (v) => { on = v; for (const id of ['wvPre', 'wvSuf']) if ($(id)) $(id).disabled = v; s.querySelectorAll('#wvCase button, #wvN button').forEach((b) => (b.disabled = v)); go.textContent = v ? 'Stop' : made.length ? 'Find another' : 'Find address'; box.classList.toggle('run', v) }
+    const stop = () => { pool.forEach((w) => w.terminate()); pool = []; if (tried) localStorage.setItem('dzz-wrate', Math.round(rate)); lock(false); stats() }
+    async function found(h) {
+      const O = await ops(), w = O.fromKeyText(JSON.stringify([...h.seed, ...h.pub])); h.seed.fill(0)
+      if (w.publicKey !== enc58(h.pub)) throw new Error('the key did not match its address; nothing was saved')
+      const p = store(); if (p.wallets.some((x) => x.publicKey === w.publicKey)) return
+      const n = $('wpPre')?.value.trim(), g = $('wpGrp')?.value.trim(), used = new Set(p.wallets.map((x) => x.name).filter(Boolean)); let name = n; for (let k = 2; name && used.has(name); k++) name = `${n} ${k}`
+      const nw = { ...w, at: Date.now(), ...(name ? { name } : {}), ...(g ? { group: g } : {}) }; p.wallets.unshift(nw); privSet(p); made.unshift(nw)
+      log({ text: `Custom address ${short(nw.publicKey)}${g ? ' in ' + g : ''}` }); redraw(); toast(short(nw.publicKey) + ' added to your wallets'); return nw
+    }
+    go.onclick = async () => {
+      if (on) return stop()
+      const e = bad(); if (e) return stats(); if (!pre() && !suf()) return void $('wvPre').focus()
+      if (!chance(pre(), suf(), ci())) return stats()
+      say(''); want = +$('wvN').dataset.v || 1; tried = 0; t0 = Date.now(); let got = [], ending = false; lock(true)
+      const m = { type: 'start', wasm: '/assets/dzz-wallet.wasm?v=1', prefix: pre(), suffix: suf(), ci: ci() }
+      pool = Array.from({ length: threads }, () => { const w = new Worker('/assets/wallet-worker.js?v=1'); w.onerror = () => { stop(); say('The search could not start in this browser.', true) }
+        w.onmessage = async ({ data: d }) => {
+          if (!on || ending) return
+          if (back.hidden || !document.body.contains(go)) return stop()
+          if (d.err) { stop(); return say(d.err, true) }
+          tried += d.n; rate = tried / Math.max(.3, (Date.now() - t0) / 1000)
+          if (d.hit) { if (got.length >= want) return; got.push(1); const last = got.length === want; if (last) ending = true
+            try { const nw = await found(d.hit); if (nw) { list(); show(nw.publicKey) } } catch (x) { stop(); return say(String(x.message || x), true) }
+            if (last) { stop(); const left = await saveKeys(made); if (left.length && window.DzzAuth?.token?.()) say('Not saved to your account yet. Use Export keys for a copy.', true) }
+            return }
+          if (!got.length) show(enc58(d.sample)); stats()
+        }; w.postMessage(m); return w })
+    }
+    s.querySelector('[data-x2]').onclick = () => { stop(); back.hidden = true }
+    for (const id of ['wvPre', 'wvSuf']) { $(id).oninput = () => { show(); stats() }; $(id).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click() } } }
+    $('wvCase').addEventListener('change', stats)
+    $('wvList').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) navigator.clipboard.writeText(b.dataset.c).then(() => toast('Address copied')) }
+    show(); stats(); $('wvPre').focus()
   }
   // import keys: one per line (Phantom base58 or a 64-number array); an address alone is refused
   function importKeys() {
@@ -852,7 +922,7 @@ body.wp-fl #toast { bottom: 100px !important; }
       if (!t.closest?.('#wpFloat [data-op=coin]') && $('wpCoinM')) $('wpCoinM').hidden = true
       const b = t.closest?.('#wpBar [data-op], #wpFloat [data-op]'); if (!b || b.disabled) return
       if (b.dataset.op === 'coin') return coinMenu(b)
-      ;({ create, import: importKeys, send: sendTo, collect: collectFrom, pairs: pairsSheet, tokens: tokensOf, group: toGroup, export: exportKeys, archive })[b.dataset.op]?.()
+      ;({ create, custom, import: importKeys, send: sendTo, collect: collectFrom, pairs: pairsSheet, tokens: tokensOf, group: toGroup, export: exportKeys, archive })[b.dataset.op]?.()
     })
     // keys on the Wallets page: / search, Ctrl+A tick every shown wallet, Esc clear
     document.addEventListener('keydown', (e) => {
