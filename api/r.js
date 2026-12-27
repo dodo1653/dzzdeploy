@@ -7,6 +7,9 @@ export const config = { api: { bodyParser: { sizeLimit: '3mb' } } }
 // the store's key: the default env name, or whatever prefix the store was connected with (…_READ_WRITE_TOKEN)
 const link = (x) => { let s = String(x || '').trim(); if (/^http:\/\//i.test(s)) s = 'https://' + s.slice(7); else if (s && !/^https:\/\//i.test(s) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s)) s = 'https://' + s; return /^https:\/\/\S{3,200}$/.test(s) ? s : '' } // http:// and bare domains are upgraded to https, never dropped
 
+// a wallet's private key pasted into a coin field would be public for good (2026-12-27: it happened): refuse it before anything is saved
+const hasKey = (...v) => v.some((x) => /[1-9A-HJ-NP-Za-km-z]{80,90}/.test(String(x || '')) || /\[\s*\d{1,3}(\s*,\s*\d{1,3}){31,}/.test(String(x || '')))
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store')
   // which storage variables this deployment can see (names only, never values)
@@ -16,6 +19,7 @@ export default async function handler(req, res) {
   if (!process.env.STORE_KEY) return res.status(503).json({ error: 'storage is not connected yet (STORE_KEY)' })
   try {
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
+    if (hasKey(b.name, b.symbol, b.description, b.twitter, b.telegram, b.website)) return res.status(400).json({ error: 'That looks like a private key in one of the coin fields. Take it out: everything on a coin is public.' })
     const name = String(b.name || '').trim().slice(0, 32), symbol = String(b.symbol || '').trim().replace(/^\$+/, '').slice(0, 16)
     if (!name || !symbol) return res.status(400).json({ error: 'name and ticker are required' })
     if (!/^[A-Za-z0-9=]{1,16}$/.test(symbol)) return res.status(400).json({ error: 'tickers are 1 to 16 letters, digits or =' })

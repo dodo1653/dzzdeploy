@@ -3811,6 +3811,11 @@ summary(); stats()
 <script src="/assets/profile.js?v=4"></script>
 <script src="/assets/fb.js?v=5"></script>
 <script src="/assets/wallets-pro.js?v=1227a"></script>
+<script>
+// a private key never belongs in a coin's fields (they are public for good): cleared the moment it is pasted
+document.addEventListener('input', (e) => { const el = e.target; if (!el?.closest?.('.view[data-view="launch"], .view[data-view="tasks"]') || !/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.type === 'password') return
+  if (/[1-9A-HJ-NP-Za-km-z]{80,90}/.test(el.value)) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); window.dzzToast?.('That was a private key. It was removed: everything on a coin is public.', true) } }, true)
+</script>
 <script src="/assets/motion.js?v=2"></script>
 <script src="/assets/pagefix.js?v=28"></script>
 <script src="/assets/launches.js?v=1224a"></script>

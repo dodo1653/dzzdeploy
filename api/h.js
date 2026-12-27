@@ -43,21 +43,26 @@ export default async function handler(req, res) {
   const once = kind === 'spr' && req.method === 'POST'
   // plain Solana calls go to public RPCs first (Helius credits are kept for Privacy Rings); every upstream gets 3 tries on 429 / 5xx
   const other = keys.find((k) => k !== key), alt = null
-  // reads the public RPCs refuse (whole blocks, largest token accounts) go straight to Helius
-  const HEAVY = new Set(['getBlock', 'getTokenLargestAccounts'])
+  // reads the public RPCs refuse or hang on (whole blocks, token accounts, many accounts at once) go straight to Helius
+  const HEAVY = new Set(['getBlock', 'getTokenLargestAccounts', 'getTokenAccountsByOwner', 'getMultipleAccounts', 'getProgramAccounts'])
+  // 'did my payment land?' and the blockhash it is signed with need a server that is up to date: Helius first, free ones as the spare
+  const fresh = kind === 'rpc' && /"method"\s*:\s*"(getSignatureStatuses|getLatestBlockhash)"/.test(body.toString())
   const heavy = kind === 'rpc' && (() => { try { const j = JSON.parse(body.toString()); return (Array.isArray(j) ? j : [j]).some((c) => HEAVY.has(c.method)) } catch { return false } })()
   // a trade goes to Helius first: its staked connections reach the block leaders faster than a public node, at no extra fee
   const sending = kind === 'rpc' && /"method"\s*:\s*"sendTransaction"/.test(body.toString())
-  const targets = kind === 'rpc' ? (heavy ? [target] : sending ? [target, ...PUBLIC] : [...PUBLIC, target]) : [target, alt].filter(Boolean)
+  const targets = kind === 'rpc' ? (heavy ? [target] : sending || fresh ? [target, ...PUBLIC] : [...PUBLIC, target]) : [target, alt].filter(Boolean)
   let last = null
   for (const t of targets) {
-    for (let i = 0; i < 3; i++) {
+    const pub = kind === 'rpc' && t !== target, more = targets.indexOf(t) < targets.length - 1   // a public node gets one short try
+    for (let i = 0; i < (pub && more ? 1 : 3); i++) {
       try {
-        const r = await fetch(t, { method: req.method, headers, body, signal: AbortSignal.timeout(50000) })
+        const r = await fetch(t, { method: req.method, headers, body, signal: AbortSignal.timeout(pub && more ? 1500 : 50000) })
         if (r.status === 429 || (r.status >= 500 && !once)) { last = r.status; await sleep(600 * (i + 1)); continue }
+        // refused (403 'Request blocked', 401, 404 ...): another server may well answer, so that is never the browser's answer while one is left
+        if (kind === 'rpc' && !r.ok && more) { last = r.status; break }
         const buf = Buffer.from(await r.arrayBuffer())
         if (kind === 'spr' && r.status >= 400) console.log('spr', req.method, rest, r.status, JSON.stringify(Object.fromEntries([...r.headers].filter(([k]) => !/cookie/i.test(k)))), 'reqHeaders', Object.keys(headers).join(','), 'body', buf.slice(0, 400).toString('utf8').replace(/[^ -~]/g, '.'))
-        if (kind === 'rpc' && t !== target && /"error"/.test(buf.slice(0, 300).toString()) && /429|rate|limit/i.test(buf.slice(0, 300).toString())) { last = 429; break }
+        if (kind === 'rpc' && t !== target && /"error"/.test(buf.slice(0, 300).toString()) && /429|rate|limit|blocked|forbidden|not allowed|disabled|unavailable/i.test(buf.slice(0, 300).toString())) { last = 429; break }
         // an old transaction the public nodes no longer keep comes back as "result": null: ask the next one. The caller marks such a read with id "old"
         if (kind === 'rpc' && t !== target && r.ok && /"id"\s*:\s*"old"/.test(body.toString()) && /"result"\s*:\s*null/.test(buf.slice(0, 200).toString())) break
         res.status(r.status)

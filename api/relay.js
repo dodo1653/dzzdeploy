@@ -13,12 +13,19 @@ async function relayer() {
   const raw = bs58.decode(process.env.RELAYER_KEY || ''); if (raw.length !== 64) throw new Error('the relayer key is not set')
   kp = await createKeyPairFromBytes(raw); me = await getAddressFromPublicKey(kp.publicKey); return { kp, me }
 }
-const RPCS = () => ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com', `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}`]
+// our Helius server first for everything that matters to a payment; the balance check (asked every few seconds) uses the free servers first.
+// A server that refuses, blocks or hangs is never the answer while another one is left.
+const HEL = () => `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}`, FREE = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']
 const rpc = async (method, params) => {
-  let last
-  for (const u of RPCS()) for (let i = 0; i < 2; i++) {
-    try { const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(25000) })).json(); if (j.error) { last = new Error(j.error.message || 'rpc error'); if (/429|rate|limit/i.test(last.message)) { await new Promise((z) => setTimeout(z, 500)); continue } throw last } return j.result }
-    catch (e) { last = e; if (!/429|rate|limit|fetch|timeout/i.test(String(e.message))) throw e }
+  let last; const list = method === 'getBalance' ? [...FREE, HEL()] : [HEL(), ...FREE]
+  for (const u of list) for (let i = 0; i < (FREE.includes(u) ? 1 : 2); i++) {
+    try {
+      const j = await (await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(FREE.includes(u) ? 2500 : 25000) })).json()
+      if (!j.error) return j.result
+      // the network's own verdict on a transaction is final; anything else is that server's problem
+      if (/simulation failed|blockhash not found|insufficient|already been processed|custom program error/i.test(j.error.message || '')) { const e = new Error(j.error.message); e.final = true; throw e }
+      last ||= new Error(j.error.message || 'rpc error'); if (/429|rate|limit/i.test(j.error.message || '')) await new Promise((z) => setTimeout(z, 500)); else break
+    } catch (e) { if (e.final) throw e; last ||= e }
   }
   throw last
 }
