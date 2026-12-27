@@ -16,6 +16,7 @@ async function relayer() {
 // our Helius server first for everything that matters to a payment; the balance check (asked every few seconds) uses the free servers first.
 // A server that refuses, blocks or hangs is never the answer while another one is left.
 const HEL = () => `https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_KEY}`, FREE = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com']
+const RPCS = () => [HEL(), ...FREE]
 const rpc = async (method, params) => {
   let last; const list = method === 'getBalance' ? [...FREE, HEL()] : [HEL(), ...FREE]
   for (const u of list) for (let i = 0; i < (FREE.includes(u) ? 1 : 2); i++) {
