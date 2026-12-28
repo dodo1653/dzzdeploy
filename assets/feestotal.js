@@ -3,7 +3,7 @@
 // the coins in its local history (window.DZZ_MY_MINTS). Figures come from dzzdeploy's /api/fees, read from Solana.
 // Usage: <div id="feesTotal"></div> then load this script. pump.fun keeps fees per wallet, so each wallet's pump.fun total counts once.
 ;(() => {
-  const SITE = 'https://dzzdeploy.vercel.app', STORE = 'https://dzz-store.trenchcounty.workers.dev', WSOL = 'So11111111111111111111111111111111111111112'
+  const SITE = 'https://dzzx.pages.dev', STORE = 'https://dzz-store.trenchcounty.workers.dev', WSOL = 'So11111111111111111111111111111111111111112'
   const root = document.getElementById('feesTotal'); if (!root) return
   const local = location.origin !== SITE && !/dzzdeploy|dzzx/.test(location.hostname)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])

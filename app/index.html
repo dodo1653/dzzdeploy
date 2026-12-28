@@ -2783,7 +2783,7 @@ addEventListener('click', (e) => { if (!e.target.closest('#settings') && !e.targ
 $('sSave').onclick = async () => { const r = await post('settings', { rpc: $('sRpc').value.trim(), threads: +$('sThreads').value }); $('sNote').textContent = r.error || 'Saved'; S.click(); render(r) }
 
 // ---------------------------------------------------------------- launched with dzz: every verified dzz launch, with its CA
-const DZZ_API = 'https://dzzdeploy.vercel.app/api/launched'
+const DZZ_API = 'https://dzzx.pages.dev/api/launched'   // absolute: the PC app posts here too
 // reads that know who is signed in: /api/launched and /api/fees then also return this account's private launches
 window.dzzAuthed = (url) => { const t = window.DzzAuth?.token?.(); return fetch(url, t ? { headers: { authorization: 'Bearer ' + t } } : {}) }
 const ago = (t) => { const s = Math.max(1, (Date.now() - t) / 1000); return s < 60 ? Math.round(s) + 's' : s < 3600 ? Math.round(s / 60) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd' }
@@ -3836,7 +3836,7 @@ document.addEventListener('input', (e) => { const el = e.target; if (!el?.closes
 <script src="/assets/pager.js?v=1"></script>
 <script src="/assets/inbox.js?v=2"></script>
 <script>try { window.DZZ_MY_MINTS ||= JSON.parse(localStorage.getItem('dzz-history') || '[]').map((h) => h.mint) } catch {}   // the fees card counts coins launched in this browser too</script>
-<script src="/assets/feestotal.js" defer></script>
+<script src="/assets/feestotal.js?v=2" defer></script>
 <script src="/assets/pnlcoin.js?v=3" defer></script>
 <script src="/assets/pnl.js?v=19" defer></script>
 <script src="/assets/pixels.js?v=6" defer></script>
