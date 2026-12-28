@@ -243,11 +243,11 @@ async function pumpRows(coins) {
 
 // When things happened. Two facts per coin that the running totals don't hold, kept in one file so they are read from Solana once:
 //   launch[mint] = [lamports the launch transaction cost the dev wallet, its block time]
-//   pools[pool]  = { at: the pool's claimed figure when its claims were last read in full, upTo: newest signature covered by then,
+//   pools[pool]  = { at: the pool's claimed figure when its claims last added up to it, next / n / want: when to look again if not,
 //                    tx: { signature: [block time, amount in the pool's quote token] } }      (Meteora; pump.fun claims come from flows)
 // A pool is read again only when its claimed figure moves. A claim is a dev-wallet transaction that runs Meteora's
 // ClaimCreatorTradingFee on this pool; what it paid is how far the pool's quote vault dropped in it.
-const HIST_PUBLIC = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }, GIVE_UP = 30
+const HIST_PUBLIC = 'fees/claims.json', TXOPT = { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }
 const keysOf = (tx) => [...tx.transaction.message.accountKeys, ...(tx.meta.loadedAddresses?.writable || []), ...(tx.meta.loadedAddresses?.readonly || [])]
 // what a transaction paid out of a Meteora pool's quote vault in a creator fee claim (0 if it is not one)
 function claimPaid(tx, pool, vault) {
@@ -285,23 +285,58 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
   // several coins at a time: each read is ~0.5 s, so one at a time ran out of time before reaching the dev trades
   const batches = async (list, fn, n = 8) => { for (let k = 0; k < list.length; k += n) { if (late()) { reading = true; return } await Promise.all(list.slice(k, k + n).map(fn)) } }
   // launch[mint] = [cost, time, the dev's token account]; older entries without the account are read once more
-  const todo = rows.filter((r) => { const c = byMint.get(r.mint), have = h.launch[r.mint]; return c?.sig && !(have && (have.length >= 3 || have[0] == null)) })
+  const todo = rows.filter((r) => { const c = byMint.get(r.mint), have = h.launch[r.mint]; return c?.sig && !(have && (have.length >= 3 || (have[0] == null && Date.now() - (have[1] || 0) < 864e5))) })
   await batches(todo, async (r) => {
     if (!left || late()) { reading = true; return }
     left--
     const c = byMint.get(r.mint), tx = await rpc('getTransaction', [c.sig, TXOPT])
-    if (!tx) { if (late()) { reading = true; return } changed = true; if ((h.miss[r.mint] = (h.miss[r.mint] || 0) + 1) < 6) reading = true; else h.launch[r.mint] = [null, 0]; return }
+    if (!tx) { if (late()) { reading = true; return } changed = true; if ((h.miss[r.mint] = (h.miss[r.mint] || 0) + 1) < 6) reading = true; else { h.launch[r.mint] = [null, Date.now()]; delete h.miss[r.mint] } return }
     const keys = keysOf(tx), dev = r.dev || c.dev, i = Math.max(0, keys.indexOf(dev))
     // the dev's token account for the coin: from the launch's own dev buy, else the associated account it would get later
     const tb = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint && t.owner === dev), prog = (tx.meta.postTokenBalances || []).find((t) => t.mint === r.mint)?.programId
     let acct = tb ? keys[tb.accountIndex] : ''; if (!acct && prog) try { acct = enc58(pda([dec58(dev), dec58(prog), dec58(r.mint)], ATA)) } catch {}
     h.launch[r.mint] = [tx.meta.preBalances[i] - tx.meta.postBalances[i], tx.blockTime || 0, acct]; delete h.miss[r.mint]; changed = true
   })
+  // claims, newest coins first. A claim is signed by the dev and touches the pool, so it is in both histories: only the transactions
+  // the two share are read. A pool is finished only when its claims add up to the pool's own claimed figure; until then it is
+  // tried again, a little later each time (never given up: a claim that is on Solana has to show in the history).
+  const paidIn = (p) => Object.values(p.tx).reduce((a, v) => a + (v ? v[1] : 0), 0)
+  const open = rows.filter((r) => {
+    if (!r.pool || !r.vault || !r.dev) return false
+    const target = r.raw ? r.raw.claimed : r.claimed, p = (h.pools[r.pool] ??= { at: 0, tx: {} })
+    if (target == null || paidIn(p) >= target) { if (p.at !== target || p.next) { p.at = target; delete p.n; delete p.next; changed = true } return false }
+    return !(p.next > Date.now() && p.want === target)
+  }).sort((x, y) => (y.at || 0) - (x.at || 0))
+  await batches(open, async (r) => {
+    if (left < 2 || late()) { reading = true; return }
+    left -= 2
+    const target = r.raw ? r.raw.claimed : r.claimed, p = h.pools[r.pool], since = Math.floor(r.at / 1000) - 600
+    const [ps, ds] = await Promise.all([r.pool, r.dev].map((a) => rpc('getSignaturesForAddress', [a, { limit: 1000 }])))
+    if (!ps && !ds) { reading = true; return }
+    const whole = (l) => l && (l.length < 1000 || (l.at(-1).blockTime || 0) < since); let list
+    if (whole(ps) && whole(ds)) { const d = new Set(ds.map((x) => x.signature)); list = ps.filter((x) => d.has(x.signature)) } else if (whole(ps)) list = ps; else if (whole(ds)) list = ds
+    else {   // a busy pool and a busy wallet: further back in the wallet's history
+      list = [...(ds || [])]
+      for (let page = 0; ds && page < 4 && left > 0 && !late(); page++) { left--; const more = await rpc('getSignaturesForAddress', [r.dev, { limit: 1000, before: list.at(-1).signature }]); if (!more?.length) break; list.push(...more); if (more.length < 1000 || (more.at(-1).blockTime || 0) < since) break }
+      if (ps) { const oldest = ps.at(-1).blockTime || 0, q = new Set(ps.map((x) => x.signature)); list = list.filter((x) => (x.blockTime || 0) <= oldest || q.has(x.signature)) }
+    }
+    const todo = list.filter((x) => !x.err && !(x.signature in p.tx) && (x.blockTime || Infinity) >= since); let full = true
+    for (let k = 0; k < todo.length && paidIn(p) < target; k += 24) {
+      const chunk = todo.slice(k, k + 24); if (left < chunk.length || late()) { full = false; break }
+      left -= chunk.length
+      const txs = await Promise.all(chunk.map((x) => rpc('getTransaction', [x.signature, TXOPT])))
+      chunk.forEach((x, j) => { const tx = txs[j]; if (!tx) { full = false; return } const paid = claimPaid(tx, r.pool, r.vault); p.tx[x.signature] = paid > 0 ? [tx.blockTime || x.blockTime || 0, paid] : 0; changed = true })
+    }
+    if (paidIn(p) >= target) { p.at = target; delete p.n; delete p.next; delete p.want }
+    else { if (p.want !== target) p.n = 0; p.want = target; p.n = (p.n || 0) + 1; if (full || p.n > 3) p.next = Date.now() + Math.min(6 * 36e5, 15000 * 2 ** p.n); if (p.n < 6) reading = true }
+    if (full) for (const k of Object.keys(p.tx)) if (!p.tx[k]) delete p.tx[k]
+    delete p.upTo; changed = true
+  }, 12)
   // the dev's own trades: the launch cost above includes the dev buy, so what the dev got back selling counts against it (and a
   // dev buy made after the launch counts as a cost). Read from the dev's own token account for the coin: every later transaction
   // that changes its balance is a dev buy or sell, and the SOL the dev wallet gained or paid in it (plain SOL or wrapped SOL left
   // in the dev's account) is added to sold. Checked every 10 min.
-  const due = rows.filter((r) => { const acct = h.launch[r.mint]?.[2], s = (h.sold[r.mint] ??= { n: 0, upTo: '', chk: 0 }); return acct && byMint.get(r.mint) && Date.now() - s.chk >= 600000 })
+  const due = rows.filter((r) => { const acct = h.launch[r.mint]?.[2], s = (h.sold[r.mint] ??= { n: 0, upTo: '', chk: 0 }); return acct && byMint.get(r.mint) && Date.now() - s.chk >= 600000 }).sort((x, y) => h.sold[x.mint].chk - h.sold[y.mint].chk)
   await batches(due, async (r) => {
     const acct = h.launch[r.mint][2], c = byMint.get(r.mint), s = h.sold[r.mint]
     if (!left || late()) { reading = true; return }
@@ -322,44 +357,10 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
     }
     s.n += n; if (sigs[0]) s.upTo = sigs[0].signature; s.chk = Date.now(); changed = true
   })
-  for (const r of rows) {
-    if (!r.pool || !r.vault || !r.dev) continue
-    const target = r.raw ? r.raw.claimed : r.claimed, p = (h.pools[r.pool] ??= { at: 0, tx: {} })
-    if (p.at === target) continue
-    if (late()) { reading = true; continue }
-    const sum = () => Object.values(p.tx).reduce((a, v) => a + (v ? v[1] : 0), 0), since = Math.floor(r.at / 1000) - 600
-    let before, sigs = [], full = true
-    for (let page = 0; page < 5; page++) {
-      const got = await rpc('getSignaturesForAddress', [r.dev, { limit: 1000, ...(before ? { before } : {}), ...(p.upTo ? { until: p.upTo } : {}) }])
-      if (!got) { full = false; break }
-      sigs.push(...got); if (got.length < 1000 || (got.at(-1).blockTime || 0) < since) break; before = got.at(-1).signature
-    }
-    const todo = sigs.filter((x) => !x.err && !(x.signature in p.tx) && (x.blockTime || Infinity) >= since); let did = 0
-    // eight at a time (one by one, a Claim all of many coins took many refreshes to show)
-    for (let k = 0; k < todo.length;) {
-      if (sum() === target) break
-      if (!left || late()) { full = false; break }
-      const chunk = todo.slice(k, k + Math.min(8, left)); k += chunk.length; left -= chunk.length
-      const txs = await Promise.all(chunk.map((x) => rpc('getTransaction', [x.signature, TXOPT])))
-      chunk.forEach((x, j) => {
-        const tx = txs[j]; if (!tx) { full = false; return }
-        const paid = claimPaid(tx, r.pool, r.vault)
-        p.tx[x.signature] = paid > 0 ? [tx.blockTime || x.blockTime || 0, paid] : 0; changed = true; did++
-      })
-    }
-    // read in full (or the claims found add up to the pool's own figure): remember where to pick up next time
-    const late2 = late() && sum() !== target && !(full && did === todo.length)
-    if (late2) { reading = true; continue }
-    if (sum() === target || (full && did === todo.length) || (p.n = (p.n || 0) + 1) >= GIVE_UP) {
-      p.at = target; delete p.n; if (full && sigs[0]) p.upTo = sigs[0].signature
-      for (const k of Object.keys(p.tx)) if (!p.tx[k]) delete p.tx[k]
-    } else reading = true
-    changed = true
-  }
   if (changed) await save(HIST, h)
   let frozen = false
   for (const r of rows) {
-    const l = h.launch[r.mint]; if (l) { if (l[0] != null) r.spent = l[0]; if (l[1]) r.born = l[1] * 1000 }
+    const l = h.launch[r.mint]; if (l && l[0] != null) { r.spent = l[0]; if (l[1]) r.born = l[1] * 1000 }
     if (h.sold[r.mint]?.n) r.sold = h.sold[r.mint].n
     const p = r.pool && h.pools[r.pool]
     if (p) {
@@ -381,9 +382,14 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
 // 30 s or more), and a stale snapshot is refreshed in the background after the answer has gone out.
 const SNAP = 'fees/snapshot.json'
 // one set of coins read the same way: fees by venue, then launch costs, dev trades and claims from history
+// on Cloudflare the pump.fun wallets are read in a request of their own, so they never use up the calls the claim history needs
+async function pumpApart(pump) {
+  try { const r = await (await fetch('https://dzzx.pages.dev/api/fees?part=pump&t=' + Date.now(), { headers: { authorization: 'Bearer ' + process.env.STORE_KEY }, signal: AbortSignal.timeout(Math.max(4000, stopAt - Date.now())) })).json(); if (Array.isArray(r.rows)) return r } catch {}
+  return { rows: pump.map((c) => ({ ...base(c), note: 'could not read this wallet’s fees right now' })), reading: true }
+}
 async function rowsOf(coins, hist) {
   const met = coins.filter((c) => c.venue === 'meteora' && c.pool), flo = coins.filter((c) => c.venue === 'float'), pump = coins.filter((c) => c.venue !== 'meteora' && c.venue !== 'float')
-  const [m, f, p] = await Promise.all([met.length ? meteoraRows(met) : [], flo.length ? floatRows(flo).catch(() => flo.map((c) => ({ ...base(c), note: 'could not read this coin on Float' }))) : [], pump.length ? pumpRows(pump) : { rows: [], reading: false }])
+  const [m, f, p] = await Promise.all([met.length ? meteoraRows(met) : [], flo.length ? floatRows(flo).catch(() => flo.map((c) => ({ ...base(c), note: 'could not read this coin on Float' }))) : [], pump.length ? (batching() && hist === HIST_PUBLIC ? pumpApart(pump) : pumpRows(pump)) : { rows: [], reading: false }])
   const rows = [...m, ...f, ...p.rows]
   let histError
   const histReading = await history(coins, rows, hist).catch((e) => { histError = String(e?.message || e).slice(0, 200); for (const r of rows) delete r.vault; return true })
@@ -415,7 +421,9 @@ async function withMine(req, snap) {
 export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*')
   try {
-    if (req.query?.part === 'priv') { if (!process.env.STORE_KEY || req.headers.authorization !== 'Bearer ' + process.env.STORE_KEY) return res.status(404).json({ error: 'unknown' }); await readAll(22000, 'priv'); return res.status(200).json({ ok: true, calls: calls() }) }
+    if (req.query?.part) { if (!process.env.STORE_KEY || req.headers.authorization !== 'Bearer ' + process.env.STORE_KEY) return res.status(404).json({ error: 'unknown' })
+      if (req.query.part === 'pump') { stopAt = Date.now() + 14000; const coins = ((await load('launched.json'))?.coins || []).filter((c) => c.venue !== 'meteora' && c.venue !== 'float'); return res.status(200).json(await pumpRows(coins)) }
+      await readAll(22000, 'priv'); return res.status(200).json({ ok: true, calls: calls() }) }
     const snap = await load(SNAP), age = snap ? Date.now() - snap.at : Infinity
     // ?fresh=1 right after a claim: read again now (at most every 8 s), so the page shows the claim at once
     res.setHeader('access-control-allow-headers', 'authorization')
@@ -432,7 +440,7 @@ export default async function handler(req, res) {
     // stale: one refresh at a time (busy marks one in flight), up to ~50 s after the answer
     if (age > (snap.reading || snap.histReading ? 15000 : 90000) && !(snap.busy && Date.now() - snap.busy < 65000)) {
       await save(SNAP, { ...snap, busy: Date.now() })
-      waitUntil(readAll(+process.env.FEES_BG || 48000).catch(() => save(SNAP, { ...snap, busy: 0 })))
+      waitUntil(readAll(+process.env.FEES_BG || (batching() ? 26000 : 48000)).catch(() => save(SNAP, { ...snap, busy: 0 })))
     }
     const { busy, ...out } = snap
     const mine = await withMine(req, out)
