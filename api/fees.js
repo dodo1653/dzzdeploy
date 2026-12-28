@@ -305,16 +305,18 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
     if (!r.pool || !r.vault || !r.dev) return false
     const target = r.raw ? r.raw.claimed : r.claimed, p = (h.pools[r.pool] ??= { at: 0, tx: {} })
     if (target == null || paidIn(p) >= target) { if (p.at !== target || p.next) { p.at = target; delete p.n; delete p.next; changed = true } return false }
+    if (p.v !== 2) { p.v = 2; p.n = 0; delete p.next; p.tx = Object.fromEntries(Object.entries(p.tx).filter(([, v]) => v)) }   // tried before the empty-history fix: start again
     return !(p.next > Date.now() && p.want === target)
   }).sort((x, y) => (y.at || 0) - (x.at || 0))
   await batches(open, async (r) => {
     if (left < 2 || late()) { reading = true; return }
     left -= 2
     const target = r.raw ? r.raw.claimed : r.claimed, p = h.pools[r.pool], since = Math.floor(r.at / 1000) - 600
-    const [ps, ds] = await Promise.all([r.pool, r.dev].map((a) => rpc('getSignaturesForAddress', [a, { limit: 1000 }])))
+    // an empty list is a node without the history, never the truth: this pool has been claimed from
+    const [ps, ds] = (await Promise.all([r.pool, r.dev].map((a) => rpc('getSignaturesForAddress', [a, { limit: 1000 }])))).map((l) => (l?.length ? l : null))
     if (!ps && !ds) { reading = true; return }
     const whole = (l) => l && (l.length < 1000 || (l.at(-1).blockTime || 0) < since); let list
-    if (whole(ps) && whole(ds)) { const d = new Set(ds.map((x) => x.signature)); list = ps.filter((x) => d.has(x.signature)) } else if (whole(ps)) list = ps; else if (whole(ds)) list = ds
+    if (whole(ps) && whole(ds)) { const d = new Set(ds.map((x) => x.signature)); list = ps.filter((x) => d.has(x.signature)); if (p.n) list = [...list, ...ps.filter((x) => !d.has(x.signature))] } else if (whole(ps)) list = ps; else if (whole(ds)) list = ds
     else {   // a busy pool and a busy wallet: further back in the wallet's history
       list = [...(ds || [])]
       for (let page = 0; ds && page < 4 && left > 0 && !late(); page++) { left--; const more = await rpc('getSignaturesForAddress', [r.dev, { limit: 1000, before: list.at(-1).signature }]); if (!more?.length) break; list.push(...more); if (more.length < 1000 || (more.at(-1).blockTime || 0) < since) break }
@@ -331,7 +333,7 @@ async function history(coins, rows, HIST = HIST_PUBLIC) {
     else { if (p.want !== target) p.n = 0; p.want = target; p.n = (p.n || 0) + 1; if (full || p.n > 3) p.next = Date.now() + Math.min(6 * 36e5, 15000 * 2 ** p.n); if (p.n < 6) reading = true }
     if (full) for (const k of Object.keys(p.tx)) if (!p.tx[k]) delete p.tx[k]
     delete p.upTo; changed = true
-  }, 12)
+  }, 4)
   // the dev's own trades: the launch cost above includes the dev buy, so what the dev got back selling counts against it (and a
   // dev buy made after the launch counts as a cost). Read from the dev's own token account for the coin: every later transaction
   // that changes its balance is a dev buy or sell, and the SOL the dev wallet gained or paid in it (plain SOL or wrapped SOL left
