@@ -567,8 +567,9 @@ body.pc-on { overflow: hidden; }
 @media (max-width: 760px) { .pq-body { grid-template-columns: 1fr; } .pq-back { place-items: start center; } }
 
 /* ---- compact (2026-12-21, user: Launch and Creator fees without scrolling; same UI, slimmer) ---- */
-.view[data-view="launch"], .view[data-view="fees"] { padding-top: 16px; }
+.view[data-view="launch"], .view[data-view="fees"] { padding-top: 16px; } .view[data-view="studio"] { padding-top: 0; }
 .lgrid { gap: 12px; } .lcol { gap: 12px; } .rail { gap: 12px; top: 76px; }
+.ltabs { display: flex; gap: 18px; margin: 0 0 14px; border-bottom: 1px solid var(--line); } .ltabs a { padding: 15px 1px 10px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--t3); text-decoration: none; font: 500 13.5px var(--ui); } .ltabs a:hover { color: var(--t2); } .ltabs a[aria-current] { color: var(--ink); border-bottom-color: var(--acc); }
 .view[data-view="launch"] .card { padding: 14px 16px; }
 .view[data-view="launch"] .card-h { margin-bottom: 10px; }
 .addrc { padding: 14px 16px 14px; }
@@ -998,6 +999,7 @@ html body #accIn > .phero .pav { margin-top: 0 !important; background-color: #16
 
     <!-- LAUNCH -->
     <section class="view" data-view="launch">
+      <nav class="ltabs" aria-label="Launch"><a href="#launch" aria-current="page">Launch</a><a href="#studio">Studio</a></nav>
       <div class="lgrid">
         <div class="lcol">
           <div class="card addrc">
@@ -1121,6 +1123,12 @@ html body #accIn > .phero .pav { margin-top: 0 !important; background-color: #16
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- STUDIO (inside Launch) -->
+    <section class="view" data-view="studio" hidden>
+      <nav class="ltabs" aria-label="Launch"><a href="#launch">Launch</a><a href="#studio" aria-current="page">Studio</a></nav>
+      <div id="studioBox"></div>
     </section>
 
     <!-- MY COINS -->
@@ -2931,12 +2939,12 @@ summary(); stats()
 // ---------------------------------------------------------------- views: #launch #coins #fees #explore #account
 ;(() => {
   const $ = (id) => document.getElementById(id)
-  const TITLES = { dashboard: 'Dashboard', trenches: 'Trenches', coin: 'Coin', launch: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', inbox: 'Inbox', extension: 'Extension', account: 'Account' }
+  const TITLES = { dashboard: 'Dashboard', trenches: 'Trenches', coin: 'Coin', launch: 'Launch', studio: 'Launch', wallets: 'Wallets', coins: 'My coins', fees: 'Creator fees', history: 'History', board: 'Leaderboard', inbox: 'Inbox', extension: 'Extension', account: 'Account' }
   function show() {
     const v = (location.hash.slice(1).split('&')[0].split('/')[0] || 'dashboard'), id = TITLES[v] ? v : 'dashboard'   // #coin/<mint> = the coin page; #desktop (dzz for PC, removed) lands on the dashboard
     if (v === 'explore') return location.replace('#board')   // Explore became the leaderboard
     document.querySelectorAll('.view').forEach((s) => (s.hidden = s.dataset.view !== id))
-    document.querySelectorAll('.nv').forEach((a) => a.classList.toggle('on', a.dataset.view === id))
+    document.querySelectorAll('.nv').forEach((a) => a.classList.toggle('on', a.dataset.view === (id === 'studio' ? 'launch' : id)))   // Studio is a page inside Launch
     $('viewTitle').textContent = TITLES[id]; document.title = `dzz · ${TITLES[id].toLowerCase()}`
     document.querySelector('.topbar .crumb').hidden = id !== 'launch'   // the address search state only means something on Launch
     dispatchEvent(new Event('resize'))                     // segmented controls measure themselves when shown
@@ -3828,6 +3836,7 @@ document.addEventListener('input', (e) => { const el = e.target; if (!el?.closes
 <script src="/assets/dzzstream.js?v=2"></script>
 <script src="/assets/trade.js?v=2"></script>
 <script src="/assets/live.js?v=1226a"></script>
+<script src="/assets/studio.js?v=2"></script>
 <script src="/assets/xpreview.js?v=1"></script>
 <script src="/assets/trenches.js?v=10"></script>
 <script src="/assets/coinpage.js?v=12"></script>
