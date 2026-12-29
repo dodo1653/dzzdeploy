@@ -469,7 +469,7 @@
   // the coin's market data: candles, and (view only) its price, figures and trades
   function startFeed(s, o) {
     if (!window.DzzChart) return
-    const f = (s.ch.feed = DzzChart.feed({ ...o, usd }))
+    const f = (s.ch.feed = DzzChart.feed({ ...o, usd, inSol: s.venue === 'met' && !s.view }))
     f.on((what) => {
       if (S !== s) return
       if (what === 'pair') { names(s, f.state)
@@ -761,7 +761,7 @@
     const blk = S.launchSlot != null && tr.slot - S.launchSlot <= 1 && tr.slot >= S.launchSlot ? tr.slot - S.launchSlot : null
     const snipe = !o && tr.buy && blk != null
     const who = o ? `<span class="lvc-chip" title="${esc(o.addr)}">${esc(o.name)}</span>` : `<span title="${esc(tr.user)}">${esc(tr.user.slice(0, 4))}</span>${snipe ? `<span class="lvc-fl">B${blk}</span>` : ''}`
-    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}">${ageCell(tr.t)}<span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${(() => { const tu = totU(), qu = qUsd(); return tu === 'usd' && qu ? fUsd(tr.sol * qu) + `<em class="lvc-usd">${fA(tr.sol)} ${esc(DSYM())}</em>` : tu === 'pair' ? fA0(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') : fA(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') })()}</span></span><span class="lvc-mc">${tr.mc ? fMc(tr.mc) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
+    return `<div class="lv-r ${side}${o ? ' lvc-own' : ' lvc-out'}${snipe ? ' lvc-snipe' : ''}${nw ? ' lvc-nw' : ''}" data-id="${esc(tr.id)}">${ageCell(tr.t)}<span class="lvc-sd ${tr.buy ? 'lvc-up' : 'lvc-dn'}">${tr.buy ? 'BUY' : 'SELL'}</span><span class="lvc-am"><i style="width:${w}%"></i><span>${(() => { const tu = totU(), qu = qUsd(); return tu === 'usd' && qu ? fUsd(tr.sol * qu) + `<em class="lvc-usd">${fA(tr.sol)} ${esc(DSYM())}</em>` : tu === 'pair' ? fA0(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') : fA(tr.sol) + (qu ? `<em class="lvc-usd">${fUsd(tr.sol * qu)}</em>` : '') })()}</span></span><span class="lvc-mc">${tr.mc ? mcThen(tr) : '–'}</span><span class="lvc-who">${who}</span><a href="https://solscan.io/tx/${esc(tr.sig)}" target="_blank" rel="noopener" title="Open the transaction">↗</a></div>`
   }
   const passes = (tr) => S.filter === 'all' || (S.filter === 'own' ? !!tr.own : !tr.own)
   function paintRows(full, added) {
@@ -775,6 +775,37 @@
     const rows = box.querySelectorAll('.lv-r'); for (let i = 200; i < rows.length; i++) rows[i].remove()
     ages()
   }
+  // How a trade becomes a point on the chart. A Meteora trade is kept in the pair's own token and the chart is drawn in SOL or USD, so it
+  // needs the pair's rate and SOL's price AT THAT MOMENT: today's would move an old coin's candles away from Jupiter's. The rates are read
+  // once per coin (rates()); a trade newer than them takes the live ones. Nothing is drawn before a rate is known (2026-12-29: after a
+  // refresh, saved trades of a RUSH pair were drawn as if RUSH were SOL, next to the chain's at the right price).
+  const WS = 'So11111111111111111111111111111111111111112'
+  const qRate = (s, t) => (s.venue !== 'met' || s.qsol ? 1 : s.rt?.q?.(t) || (s.tickRate > 0 ? 1 / s.tickRate : 0))   // the pair's token in SOL
+  const toTick = (s, tr) => {
+    if (!tr.mc) return null; const m = s.venue === 'met', r = qRate(s, tr.t); if (!(r > 0) || (m && !s.supplyRaw)) return null
+    const n = m ? sup() / 10 ** bdec() : 1e9, k = { id: tr.id, t: tr.t, pn: (tr.mc * r) / n, p0n: !m && tr.mc0 != null ? tr.mc0 / n : null, vn: tr.sol * r, sig: tr.sig, o: tr.slot }, u = s.rt?.sol?.(tr.t)
+    if (u > 0) { k.pu = k.pn * u; k.vu = k.vn * u; if (k.p0n != null) k.p0u = k.p0n * u }
+    return k
+  }
+  const mcThen = (tr) => { const u = S.rt?.sol?.(tr.t), k = u > 0 ? qRate(S, tr.t) * u : 0; return k > 0 ? fUsd(tr.mc * k) : fMc(tr.mc) }   // the trade list says what the chart says
+  function retick(s) { if (S !== s) return; const all = [...s.trades.values()].map((x) => toTick(s, x)).filter(Boolean); if (all.length) s.ch.feed?.addTicks(all); s.ch.keyM = s.ch.keyL = ''; s.dirty.chart = true }
+  function metRate(s) {
+    const v = s.qsol ? 1 : s.perSol; if (!(v > 0) || !s.supplyRaw || (s.tickRate && Math.abs(v / s.tickRate - 1) < 0.005)) return
+    s.tickRate = v; retick(s)
+  }
+  async function rates(s) {
+    if (S !== s || s.view || s.rtBusy || Date.now() < (s.rtNext || 0) || !window.DzzChart?.data.series) return; s.rtNext = Date.now() + 1500
+    const q = s.venue === 'met' && s.qsol === false ? s.src?.coin?.qmint : null; if (s.venue === 'met' && s.qsol == null) return
+    let from = s.ch.feed?.state.born || Infinity; for (const x of s.trades.values()) if (x.t < from) from = x.t
+    if (!(Date.now() - from > 20 * 60000) || (s.rt && from >= s.rt.from)) return   // a coin minutes old: the live rates are its rates
+    s.rtBusy = true
+    try {
+      const [sol, qs] = await Promise.all([DzzChart.data.series(WS, 'usd', from), q ? DzzChart.data.series(q, 'native', from) : null])
+      if (S !== s || !sol || (q && !qs)) throw new Error('no rates'); s.rt = { from, sol, q: qs }
+      if (q && !(s.perSol > 0) && qs.last > 0) { s.perSol = 1 / qs.last; s.tickRate ||= s.perSol }
+      retick(s); paintRows(true)
+    } catch { s.rtNext = Date.now() + 5000 } finally { s.rtBusy = false }
+  }
   function addTrades(list, old) {   // old: from the backfill (holdings already count them)
     const added = [], ticks = []
     for (const tr of list) {
@@ -785,8 +816,7 @@
       if (o) { S.track.add(o.addr); if (!old && S.hold[o.addr] != null) S.hold[o.addr] = BigInt(Math.max(0, Number(S.hold[o.addr]) + (tr.buy ? tr.tok : -tr.tok))); S.due.hold = Math.min(S.due.hold, Date.now() + 2500) }
       if (tr.mc0 == null && tr.vS && tr.vT) { const s0 = tr.buy ? tr.vS - tr.sol : tr.vS + tr.sol, t0 = tr.buy ? tr.vT + tr.tok : tr.vT - tr.tok; tr.mc0 = t0 > 0 && s0 > 0 ? (s0 * SUPPLY) / t0 : null }
       if (tr.mc) { S.pts.push({ t: tr.t, mc: tr.mc, mc0: tr.mc0, slot: tr.slot })
-        if (met()) { const ms = toSolQ(tr.mc), supT = sup() / 10 ** bdec(); if (ms) ticks.push({ id: tr.id, t: tr.t, pn: ms / supT, p0n: null, vn: toSolQ(tr.sol) || 0, sig: tr.sig, o: tr.slot }) }
-        else ticks.push({ id: tr.id, t: tr.t, pn: tr.mc / 1e9, p0n: tr.mc0 != null ? tr.mc0 / 1e9 : null, vn: tr.sol, sig: tr.sig, o: tr.slot }) }
+        const k = toTick(S, tr); if (k) ticks.push(k) }
       S.maxSol = Math.max(S.maxSol || 0, tr.sol)
     }
     if (ticks.length) S.ch.feed?.addTicks(ticks)
@@ -901,20 +931,22 @@
     if (kt !== c.keyT) { c.keyT = kt; c.api.setTitle(`${S.sym ? '$' + S.sym : short(S.mint)} · ${c.unit === 'mc' ? 'Market cap' : 'Price'}`, `${tfLabel(c.tf)} · ${c.cur === 'usd' ? 'USD' : met() ? 'SOL' : st.qsym || 'SOL'}`) }
     c.api.setNote(st.cover ? (st.cover.complete ? 'Every trade from the chain' : 'Every trade from the chain since ' + clock(st.cover.from)) : st.jup === 'ok' ? 'Jupiter' + (!S.view && streamUp() ? ' + dzz stream' : '') : c.tf < 60 && st.gtOnce ? 'Seconds from the last 300 trades' + (S.view ? '' : ', then live') : '')
     if (S.view) return
-    const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9', qu = c.feed?.usd() || usd()
+    const T = totals(), acc = (getComputedStyle(P).getPropertyValue('--acc') || '').trim() || '#5b6cf9'
     const supT = met() ? sup() / 10 ** bdec() : 1e9
-    const cv = (mc) => { if (!mc) return null; const v = c.unit === 'mc' ? mc : mc / supT; if (met()) return c.cur === 'usd' ? (qUsd() ? v * qUsd() : null) : toSolQ(v); return v * (c.cur === 'usd' ? qu : 1) }   // pump.fun: MC in SOL for the whole 1e9 supply
+    // market cap in the pair's token at a moment -> what the chart shows, with that moment's rates, so marks sit on their candles
+    const at = (t, usdNow = c.cur === 'usd') => qRate(S, t) * (usdNow ? S.rt?.sol?.(t) || usd() || 0 : 1), cv = (mc, k) => (mc && k > 0 ? (mc * k) / (c.unit === 'mc' ? 1 : supT) : null)
+    const avgAt = (buy) => { let a = 0, n = 0; for (const x of S.trades.values()) if (x.own && !!x.buy === buy && x.sol > 0) { a += x.sol * at(x.t); n += x.sol } return n ? a / n : at(Date.now()) }
     // your trades as Axiom's bubbles (DzzChart.setBubbles): the dev's as the round dev badge, every other wallet of yours as the "M",
     // each at the market cap / price it filled at; hover = who, side, amount, MC, time
     const bubs = []
     for (const tr of S.trades.values()) if (tr.own) {
       const dev = !!S.dev?.addr && tr.own.addr === S.dev.addr, d = new Date(tr.t), F = DzzChart.fmt
-      bubs.push({ time: Math.floor(tr.t / 1000), value: cv(tr.mc) ?? undefined, kind: dev ? 'dev' : 'mine', side: tr.buy ? 'buy' : 'sell', letter: 'M',
-        tip: { title: `${dev ? 'Dev' : tr.own.name || 'You'} ${tr.buy ? 'bought' : 'sold'}`, lines: [`${amtT(tr.sol)}${tr.fee ? ' · fees ' + amtT(tr.fee) : ''}`, tr.mc ? 'MC ' + (qu && !met() ? '$' + F(tr.mc * qu) : F(tr.mc) + ' SOL') : '', `${d.toLocaleTimeString([], { hour12: false })} · ${short(tr.own.addr)}`].filter(Boolean) } })
+      bubs.push({ time: Math.floor(tr.t / 1000), value: cv(tr.mc, at(tr.t)) ?? undefined, kind: dev ? 'dev' : 'mine', side: tr.buy ? 'buy' : 'sell', letter: 'M',
+        tip: { title: `${dev ? 'Dev' : tr.own.name || 'You'} ${tr.buy ? 'bought' : 'sold'}`, lines: [`${amtT(tr.sol)}${tr.fee ? ' · fees ' + amtT(tr.fee) : ''}`, tr.mc && at(tr.t, false) > 0 ? 'MC ' + (at(tr.t, true) > 0 ? '$' + F(tr.mc * at(tr.t, true)) : F(tr.mc * at(tr.t, false)) + ' SOL') : '', `${d.toLocaleTimeString([], { hour12: false })} · ${short(tr.own.addr)}`].filter(Boolean) } })
     }
     const km = bubs.map((m) => m.time + m.kind + m.side + (m.value || 0).toPrecision(5)).join(',')
     if (km !== c.keyM) { c.keyM = km; c.api.setMarkers([]); if (c.api.setBubbles) c.api.setBubbles(bubs); else c.api.setMarkers(bubs.map((b) => ({ time: b.time, kind: (b.kind === 'dev' ? 'dev' : '') + b.side }))); ownSave(S) }
-    const lines = [{ price: cv(T.avgBuy), title: 'Avg buy', color: acc }, { price: cv(T.avgSell), title: 'Avg sell', color: DzzChart.DN }].filter((l) => l.price > 0)
+    const lines = [{ price: cv(T.avgBuy, avgAt(true)), title: 'Avg buy', color: acc }, { price: cv(T.avgSell, avgAt(false)), title: 'Avg sell', color: DzzChart.DN }].filter((l) => l.price > 0)
     const kl = lines.map((l) => l.title + l.price.toPrecision(6)).join(',')
     if (kl !== c.keyL) { c.keyL = kl; c.api.setLines(lines) }
   }
@@ -1038,6 +1070,7 @@
     if (s.view) { if (!document.hidden) requestAnimationFrame(() => { if (S !== s) return; s.dirty.head = true; paintHead(); draw() }); return }
     const now = Date.now(), slow = document.hidden ? 3 : 1
     // the chain backfill only when Jupiter has nothing on this coin
+    rates(s)
     if (!s.bf && s.polls && (s.venue === 'met' ? !!s.src.addr : s.ch.feed?.state.jup === 'none')) { s.bf = 'run'; backfill(s) }   // Meteora: always (your trades for PnL, everyone's for Others)
     if (now >= s.due.fees && !s.view) { s.due.fees = now + 20000; loadFees(s) }
     if (now >= s.due.own) { s.due.own = now + 10000; const m = ownMap(); if (m.size !== s.own.size) { s.own = m; for (const tr of s.trades.values()) { const o = ownOf(tr); tr.own = o ? { addr: o.addr, name: o.name } : null } s.dirty.wal = s.dirty.head = s.dirty.chart = true; paintRows(true) } else s.own = m }
@@ -1072,17 +1105,18 @@
     if (s.jupBusy || !s.src.coin) return; s.jupBusy = true
     try {
       const j = await (await fetch('https://datapi.jup.ag/v1/txs/' + encodeURIComponent(s.mint) + '?limit=100')).json(); if (S !== s) return
-      const k = s.src.coin, bd = 10 ** k.bdec, qu = qUsd()
+      const k = s.src.coin, bd = 10 ** k.bdec, now = qUsd(), quAt = (x) => { const t = Date.parse(x.timestamp) || Date.now(), u = s.rt?.sol?.(t); return u > 0 ? qRate(s, t) * u || now : now }   // the pair's token in USD when the trade was made
       const list = (j?.txs || []).filter((x) => x.txHash && x.traderAddress).map((x) => ({ id: x.txHash + ':j', sig: x.txHash, slot: Math.floor(+x.actionId / 1e9) || 0, t: Date.parse(x.timestamp) || Date.now(), signer: x.traderAddress, user: x.traderAddress, buy: x.type === 'buy',
-        sol: k.qsol ? +x.nativeVolume || 0 : qu ? (+x.usdVolume || 0) / qu : 0, fee: 0, tok: Math.round((+x.amount || 0) * bd), mc: x.usdPrice && qu ? (+x.usdPrice * (k.supplyRaw / bd)) / qu : null, src: 'jup' }))
+        sol: k.qsol ? +x.nativeVolume || 0 : quAt(x) ? (+x.usdVolume || 0) / quAt(x) : 0, fee: 0, tok: Math.round((+x.amount || 0) * bd), mc: x.usdPrice && quAt(x) ? (+x.usdPrice * (k.supplyRaw / bd)) / quAt(x) : null, src: 'jup' }))
       if (list.length) addTrades(list.reverse())
     } catch {} finally { s.jupBusy = false }
   }
   async function metCurve(s) {
     const M = await metLib().catch(() => null); if (!M?.curveState) return
     const c = await M.curveState(s.mint, s.pool ? { pool: s.pool } : {}); if (S !== s || !c) return
-    Object.assign(s, { qsym: c.quoteSymbol, qsol: !!c.sol, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, perSol: c.perSol, threshold: c.thresholdQuote, pool: c.pool, dammPool: c.dammPool })
+    Object.assign(s, { qsym: c.quoteSymbol, qsol: !!c.sol, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, perSol: c.perSol || s.perSol, threshold: c.thresholdQuote, pool: c.pool, dammPool: c.dammPool })
     s.src.coin = { pool: c.migrated ? '' : c.pool, qmint: c.quoteMint, qdec: c.quoteDecimals, bdec: c.baseDecimals, supplyRaw: c.supply, qsol: !!c.sol }
+    metRate(s)
     const addr = c.migrated && c.dammPool ? c.dammPool : c.pool; if (s.src.addr !== addr) { s.src.addr = addr; s.src.until = null; s.src.first = true; s.due.feed = 0 }
     if (!c.sol && (!s.qUsdAt || Date.now() - s.qUsdAt > 60000)) { s.qUsdAt = Date.now(); if (/^(USDC|USDT)$/i.test(c.quoteSymbol)) s.qUsd ||= 1; fetch('https://lite-api.jup.ag/tokens/v2/search?query=' + c.quoteMint).then((r) => r.json()).then((j) => { const t = (j || []).find((x) => x.id === c.quoteMint); if (t?.usdPrice) s.qUsd = t.usdPrice; if (t?.icon) s.qicon = t.icon; s.dirty.head = s.dirty.chart = s.dirty.wal = true }).catch(() => {}) }
     const keep = s.curveAt && Date.now() - s.curveAt < 2500

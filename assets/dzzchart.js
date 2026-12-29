@@ -446,6 +446,14 @@
     return (j?.candles || []).map((x) => ({ time: +x.time, open: +x.open, high: +x.high, low: +x.low, close: +x.close, volume: +x.volume || 0 })).filter((b) => b.time && b.close > 0).sort((a, b) => a.time - b.time)
       .filter((b, i, a) => i === 0 || a[i - 1].time !== b.time)
   }
+  // What one token was worth at any moment since `from` (SOL in USD, a pair's token in SOL): (ms) => price, or null once the moment is
+  // newer than the last candle (then the live price is the right one). Old trades are priced with this, not with today's rate.
+  async function series(mint, cur, from) {
+    const age = (Date.now() - from) / 1000, sec = [60, 900, 3600, 14400, 86400].find((x) => age < x * 990) || 86400
+    const b = await jupCandles(mint, sec, cur, { n: Math.min(1000, Math.ceil(age / sec) + 3) }); if (!b.length) return null
+    const at = (ms) => { const t = ms / 1000; if (t > b[b.length - 1].time + sec) return null; let lo = 0, hi = b.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (b[m].time <= t) lo = m; else hi = m - 1 } const x = b[lo], f = Math.max(0, Math.min(1, (t - x.time) / sec)); return x.open + (x.close - x.open) * f }
+    at.last = b[b.length - 1].close; return at
+  }
   async function jupTrades(mint) {
     const j = await getJson(`https://datapi.jup.ag/v1/txs/${encodeURIComponent(mint)}?limit=100`, 1500)
     return (j?.txs || []).map((x) => { const amt = +x.amount || 0, vn = +x.nativeVolume || 0
@@ -466,7 +474,7 @@
     const st = { chain: chain0, token: o.token, net: netOf(chain0), pool: null, pair: null, supply: o.supply || 0, qsym: 'SOL', qIsSol: chain0 === 'solana', stable: false, quoteUsd: 0, born: null, pxAt: 0, lastTrade: 0, trades: [], cover: null, gtOnce: false, gtTried: false,
       jt: null, jup: chain0 === 'solana' ? 'pending' : 'off', tradesSrc: chain0 === 'solana' ? 'Jupiter' : 'GeckoTerminal' }
     const ticks = new Map(), hist = {}, histFail = {}, subs = new Map(), fns = new Set(), gtMap = new Map(), due = { res: 0, gtr: 0, px: 0, hist: {}, jt: 0, jtx: 0 }, busy = {}
-    let timer = 0, noGt = 0, fellBack = false, resTries = 0, emitT = 0, poll = null, gCount = 0
+    let jtTries = 0, timer = 0, noGt = 0, fellBack = false, resTries = 0, emitT = 0, poll = null, gCount = 0
     const fire = (w) => { for (const f of fns) { try { f(w) } catch {} } }
     function usePair(p) {
       if (!p) return
@@ -481,6 +489,8 @@
     usePair(o.pair)
     function useJt(t) {
       if (!t) return
+      // it answered late: what GeckoTerminal filled in meanwhile is priced in the pair's token, Jupiter's in SOL, so the two never mix
+      if (st.jup === 'none') { for (const k in hist) hist[k].gt = true; for (const k in histFail) delete histFail[k]; due.hist = {}; poll = null; for (const [k, x] of ticks) if (x.src === 'g') ticks.delete(k); gCount = 0 }
       st.jt = t; st.jup = 'ok'; st.born ||= Date.parse(t.createdAt || '') || null
       st.qIsSol = true; st.qsym = 'SOL'; st.stable = false; st.quoteUsd = 0   // Jupiter's "native" quote is SOL
       if (!o.supply && t.usdPrice > 0 && t.mcap > 0) st.supply = t.mcap / t.usdPrice
@@ -498,8 +508,10 @@
       return (derived[cur] = { bars: regroup(H1.bars, 5), at: H1.at })
     }
     const realSec = (sec) => (sec === 5 && jupOn() ? 1 : sec)
+    const viaUsd = () => o.inSol && !jupOn() && !(st.pair && st.qIsSol)
     // a trade's price per token in USD or in the quote coin (k 'p' the price, 'p0' the price before it, 'v' its size)
-    const tpx = (t, cur, k = 'p') => { const u = t[k + 'u'], n = t[k + 'n'], qu = qUsd(); return cur === 'usd' ? (u ?? (n != null && qu ? n * qu : null)) : (n ?? (u != null && qu ? u / qu : null)) }
+    //   o.inSol: the page shows SOL whatever the pair is. Its own trades come priced in SOL; GeckoTerminal's are in the pair's token
+    const tpx = (t, cur, k = 'p') => { const u = t[k + 'u'], sol = viaUsd(), n = sol && t.src !== 'f' ? null : t[k + 'n'], qu = sol ? o.usd?.() || 0 : qUsd(); return cur === 'usd' ? (u ?? (n != null && qu ? n * qu : null)) : (n ?? (u != null && qu ? u / qu : null)) }
     function build(sec, unit, cur) {
       const cov = st.cover, H = (sec >= 60 || jupOn()) && !cov?.complete ? histOf(sec, cur) : null
       const kc = cov ? Math.floor(cov.from / 1000 / sec) * sec : Infinity
@@ -547,10 +559,10 @@
       sec = realSec(sec); const k = sec + '|' + cur; if (busy['h' + k]) return busy['h' + k]
       return (busy['h' + k] = (async () => {
         try {
-          const H = hist[k], fresh = await jupCandles(st.token, sec, cur, { n: H ? 60 : 1000 })
+          const H = hist[k]?.gt ? null : hist[k], fresh = await jupCandles(st.token, sec, cur, { n: H ? 60 : 1000 })
           if (H && fresh.length) { const t0 = fresh[0].time; hist[k] = { bars: [...H.bars.filter((b) => b.time < t0), ...fresh].slice(-3000), at: Date.now() } }
-          else if (!H) hist[k] = { bars: fresh, at: Date.now() }
-          else H.at = Date.now()
+          else if (!H && (fresh.length || !hist[k])) hist[k] = { bars: fresh, at: Date.now() }   // GeckoTerminal's stay on screen until these are here
+          else if (H) H.at = Date.now()
           delete histFail[k]
         } catch { if (!hist[k]) histFail[k] = true; due.hist[k] = Date.now() + 8000 }
         finally { busy['h' + k] = null; emit() }
@@ -560,7 +572,7 @@
       if (busy.jt) return busy.jt
       return (busy.jt = (async () => {
         try { const t = await jupToken(st.token, 5000); if (t) { const was = st.jup; useJt(t); fire('pair'); if (was !== 'ok') emit() } else if (st.jup === 'pending') { st.jup = 'none'; fire('pair'); emit() } }
-        catch { if (st.jup === 'pending') { st.jup = 'none'; fire('pair') } }
+        catch { if (st.jup === 'pending') { st.jup = 'none'; fire('pair') } if (st.jup === 'none' && jtTries++ < 6) due.jt = Date.now() + 3000 }   // busy, not unknown: asked again soon
         finally { busy.jt = null }
       })())
     }
@@ -582,7 +594,10 @@
       const k = sec + '|' + cur; if (busy['h' + k]) return busy['h' + k]
       due.hist[k] = Date.now() + 45000
       return (busy['h' + k] = (async () => {
-        try { const b = await ohlcv(st.net, st.pool, sec, cur, st.token); hist[k] = { bars: b, at: Date.now() }; delete histFail[k] }
+        try {
+          const sol = viaUsd() && cur === 'native', b = await ohlcv(st.net, st.pool, sec, sol ? 'usd' : cur, st.token)
+          if (sol && b.length) { const at = await series(WSOL, 'usd', b[0].time * 1000).catch(() => null); for (const x of b) { const r = at?.(x.time * 1000) || o.usd?.(); if (!(r > 0)) throw new Error('no SOL price'); for (const f of ['open', 'high', 'low', 'close']) x[f] /= r } }
+          if (jupOn()) return; hist[k] = { bars: b, at: Date.now() }; delete histFail[k] }
         catch (e) { if (e?.status === 404) await lost(); else { if (!hist[k]) histFail[k] = true; due.hist[k] = Date.now() + 20000 } }
         finally { busy['h' + k] = null; emit() }
       })())
@@ -592,7 +607,7 @@
       due.gtr = Date.now() + 15000
       return (busy.gtr = (async () => {
         try {
-          const list = await trades(st.net, st.pool, st.token)
+          const list = await trades(st.net, st.pool, st.token); if (jupOn()) return
           for (const t of list) { if (!ticks.has('g:' + t.id)) gCount++; ticks.set('g:' + t.id, { t: t.t, pu: t.pu, pn: t.pn, vu: t.vu, vn: t.vn, sig: t.sig, o: t.blk, src: 'g' }) }
           if (gCount > 4000) { for (const [k, t] of ticks) { if (gCount <= 3000) break; if (t.src === 'g') { ticks.delete(k); gCount-- } } }
           for (const t of list) gtMap.set(t.id, t)
@@ -606,7 +621,7 @@
     }
     async function pricePoll() {
       try {
-        const p = await pair(st.chain, st.pair.pairAddress); if (!p) return
+        const p = await pair(st.chain, st.pair.pairAddress); if (!p || jupOn()) return
         usePair(p); st.pxAt = Date.now()
         const pu = +p.priceUsd, pn = +p.priceNative; if (pu > 0) poll = { t: Date.now(), pu, pn: pn > 0 ? pn : null, poll: true }
         fire('pair'); emit()
@@ -678,5 +693,5 @@
     return api
   }
 
-  window.DzzChart = { load, create, feed, fmt, RES, secOf, resOf, data: { resolve, parse, pair, pools, ohlcv, trades, jupToken, jupCandles, jupTrades, explorer, netOf, chainName, gt, ds }, UP, DN }
+  window.DzzChart = { load, create, feed, fmt, RES, secOf, resOf, data: { resolve, parse, pair, pools, ohlcv, trades, jupToken, jupCandles, jupTrades, series, explorer, netOf, chainName, gt, ds }, UP, DN }
 })()
