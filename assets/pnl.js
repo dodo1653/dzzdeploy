@@ -9,7 +9,7 @@ window.DzzPnl = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   // messages show inside the editor while it is open (the page's toast sits under it), and as a toast too
   const toast = (t) => {
-    const h = document.getElementById('pqHint'); if (h && !document.getElementById('pqBack')?.hidden) { h.textContent = t; h.classList.add('say'); clearTimeout(h._t); h._t = setTimeout(() => { h.classList.remove('say'); h.textContent = 'Drop a picture or video anywhere here' }, 6000) }
+    const h = document.getElementById('pqHint'); if (h && !document.getElementById('pqBack')?.hidden) { h.textContent = t; h.classList.add('say'); clearTimeout(h._t); h._t = setTimeout(() => { h.classList.remove('say'); h.textContent = 'Drop or paste a picture anywhere here' }, 6000) }
     window.dzzToast ? window.dzzToast(t) : console.log(t)
   }
   const KEY = 'dzz.pnl.v4'
@@ -446,7 +446,7 @@ window.DzzPnl = (() => {
           </div>
         </div>
       </div>
-      <div class="pq-foot"><span class="pq-hint" id="pqHint">Drop a picture or video anywhere here</span><button type="button" class="pq-b" id="pqCopy">Copy</button><button type="button" class="pq-b" id="pqVideo" hidden>Download video</button><button type="button" class="pq-b pri" id="pqPng">Download</button></div>
+      <div class="pq-foot"><span class="pq-hint" id="pqHint">Drop or paste a picture anywhere here</span><button type="button" class="pq-b" id="pqCopy">Copy</button><button type="button" class="pq-b" id="pqVideo" hidden>Download video</button><button type="button" class="pq-b pri" id="pqPng">Download</button></div>
     </div>`
     document.body.appendChild(el)
     const seg = (id, cur, on) => {
@@ -476,6 +476,7 @@ window.DzzPnl = (() => {
     const stage = el.querySelector('.pq-stage'), sheet = el.querySelector('.pq-sheet')
     sheet.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop') }); sheet.addEventListener('dragleave', (e) => { if (!sheet.contains(e.relatedTarget)) stage.classList.remove('drop') })
     sheet.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drop'); upload(e.dataTransfer.files[0]) })
+    document.addEventListener('paste', (e) => { if (el.hidden) return; const f = [...(e.clipboardData?.files || [])].find((x) => /^(image|video)\//.test(x.type)); if (!f || (e.target.closest?.('input, textarea') && e.clipboardData.getData('text/plain').trim())) return; e.preventDefault(); upload(f) })
     $('pqSnd').onclick = async () => {
       const v = bg?.kind === 'video' ? bg.el : null; if (!v) return
       if (v.muted || !S.sound) { S.sound = true; save(); await withSound(v) } else { S.sound = false; save(); if (gain) gain.gain.value = 0 }

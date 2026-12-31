@@ -163,7 +163,7 @@
             <div class="pe-pics" id="pePics"></div><input type="file" id="peAvFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden></div>
           <div><div class="pe-l">Banner <small>any picture · 3 : 1</small></div>
             <div class="pe-media"><span class="pe-thumb wide" id="peBnT"></span><div class="pe-acts"><label class="pe-btn acc"><input type="file" id="peBnFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg>Upload</label><button class="pe-btn danger" id="peBnClear" type="button">Remove</button></div></div>
-            <div class="pe-tip">You place and zoom a picture before it is saved. Drop a file on the window to upload it.</div></div>
+            <div class="pe-tip">You place and zoom a picture before it is saved. Drop a file on the window, or paste a copied picture.</div></div>
         </div>
         <div class="pe-pv"><div class="pe-l">Preview</div><div class="pe-card"><div class="pe-cb" id="peCb"></div><div class="pe-cbody"><div class="pe-cav" id="peCav"></div><div class="pe-cn" id="peCn"></div><div class="pe-handles" id="peCh"></div><div class="pe-cs"><div><span>Wallets</span><b id="peCw"></b></div><div><span>Sign-in</span><b id="peCi"></b></div></div><div class="pe-fake"><span>Edit profile</span><span>Launch a coin</span></div></div></div></div>
       </div>
@@ -192,7 +192,9 @@
     }
     // a file dropped on the window: a square-ish picture becomes the profile picture, a wide one the banner
     el.addEventListener('dragover', (e) => { if (!crop) e.preventDefault() })
-    el.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || crop) return; const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); startCrop(f, i.naturalWidth / i.naturalHeight > 1.6 ? 'banner' : 'avatar') }; i.onerror = () => { URL.revokeObjectURL(u); startCrop(f, 'avatar') }; i.src = u })
+    const take = (f) => { if (!f || crop) return; const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); startCrop(f, i.naturalWidth / i.naturalHeight > 1.6 ? 'banner' : 'avatar') }; i.onerror = () => { URL.revokeObjectURL(u); startCrop(f, 'avatar') }; i.src = u }
+    el.addEventListener('drop', (e) => { e.preventDefault(); take(e.dataTransfer.files[0]) })
+    document.addEventListener('paste', (e) => { if (el.hidden || crop) return; const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type)); if (!f || (e.target.closest?.('input, textarea') && e.clipboardData.getData('text/plain').trim())) return; e.preventDefault(); take(f) })
     $('peSave').onclick = () => (crop ? applyCrop() : save())
   }
   function draw() {
