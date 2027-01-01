@@ -345,22 +345,32 @@ window.DzzPnl = (() => {
   }
   async function video() {
     if (recording || !bg || !(bg.kind === 'video' || bg.kind === 'frames')) return
+    if (bg.kind === 'frames') {   // a GIF is built frame by frame, not recorded: on a still page the recorder gets few frames or none
+      const btn = $('pqVideo'), t0 = bg.t0; recording = true; cancelAnimationFrame(raf); btn.disabled = true; btn.textContent = 'Making video'; let out = null
+      try { await loadFont(S.font); out = await (await import('/assets/videofix.js?v=1')).build($('pqCv'), { fps: 30, secs: Math.min(15, Math.max(3, bg.dur)), draw: (i) => render($('pqCv'), PREVIEW_K, t0 + i * 1000 / 30), say: (k) => { btn.textContent = `Making video ${Math.round(k * 100)}%` } }) } catch (e) { console.error('[dzz pnl] gif video', e) }
+      recording = false; btn.disabled = false; btn.textContent = 'Download video'; loop()
+      if (out) return dl(out, fileName('mp4'))
+    }
     const audio = bg.kind === 'video' && S.sound && !bg.el.muted && wire(bg.el) ? recDest.stream.getAudioTracks()[0] : null
     const type = (audio ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm'] : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']).find((t) => window.MediaRecorder?.isTypeSupported(t))
     if (!type) return toast('This browser can\'t record video. Try Chrome.')
     const cv = $('pqCv'), secs = Math.min(15, Math.max(3, isFinite(bg.dur) ? bg.dur : 6)), stream = cv.captureStream(0), track = stream.getVideoTracks()[0]
     if (audio) stream.addTrack(audio)
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6, audioBitsPerSecond: 192e3 }), parts = [], btn = $('pqVideo')
+    const fixer = import('/assets/videofix.js?v=1'); fixer.catch(() => {})
     recording = true; cancelAnimationFrame(raf); btn.disabled = true
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data)
     const done = new Promise((ok) => (rec.onstop = ok))
     if (bg.kind === 'video') { bg.el.currentTime = 0; await bg.el.play().catch(() => {}) } else bg.t0 = performance.now()
     rec.start(250)
     // frames on a fixed 30 fps clock (requestFrame), not on animation frames, which browsers throttle
-    const t0 = performance.now(), clock = setInterval(() => { render(cv, PREVIEW_K); track.requestFrame?.(); btn.textContent = `Recording ${Math.max(1, Math.ceil(secs - (performance.now() - t0) / 1000))}s` }, 1000 / 30)
+    const t0 = performance.now(), clock = setInterval(() => { render(cv, PREVIEW_K); track.requestFrame?.(); btn.textContent = `Making video ${Math.max(1, Math.ceil(secs - (performance.now() - t0) / 1000))}s` }, 1000 / 30)
     await new Promise((r) => setTimeout(r, secs * 1000)); clearInterval(clock); rec.stop(); await done
     recording = false; btn.disabled = false; btn.textContent = 'Download video'; loop()
-    dl(new Blob(parts, { type: type.split(';')[0] }), fileName(type.startsWith('video/mp4') ? 'mp4' : 'webm'))
+    let out = new Blob(parts, { type: type.split(';')[0] })   // the browser writes no true length into a recording: put it in
+    try { out = await (await fixer).fix(out, secs) } catch (e) { console.error('[dzz pnl] video length', e) }
+    if (!out.size) return toast('The video came out empty. Try again, or use Download for a picture.')
+    dl(out, fileName(type.startsWith('video/mp4') ? 'mp4' : 'webm'))
   }
 
   // ---------------------------------------------------------------- the sheet
