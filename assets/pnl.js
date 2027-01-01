@@ -13,7 +13,7 @@ window.DzzPnl = (() => {
     window.dzzToast ? window.dzzToast(t) : console.log(t)
   }
   const KEY = 'dzz.pnl.v4'
-  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0, fit: 'fill', sound: true }
+  const DEF = { period: '30d', bg: 'pit', unit: 'SOL', text: '#f4f2ee', up: '#14f195', down: '#ff7a6b', bold: true, box: false, name: true, dim: 0.38, blur: 0, fit: 'fill', sound: true, title: true, font: 'geist', num: 'full' }
   let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {} }
   let period = S.period, dayKey = ''   // period on screen; a day clicked on the calendar is shown but never saved as the default
@@ -100,12 +100,30 @@ window.DzzPnl = (() => {
     return bg.el || null
   }
   const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})` }
-  const font = (w, size, mono) => `${w} ${size}px ${mono ? '"Geist Mono", ui-monospace, monospace' : 'Geist, Inter, sans-serif'}`
+  // the card's typeface: plain modern sans only, each fetched from Google Fonts when the sheet opens
+  const FONTS = { geist: ['Geist'], inter: ['Inter', '400..700'], manrope: ['Manrope', '400..700'], dm: ['DM Sans', '400..700'], sora: ['Sora', '400..700'], space: ['Space Grotesk', '400..700'] }
+  const fam = (id) => `"${(FONTS[id] || FONTS.geist)[0]}"`
+  const font = (w, size, mono) => `${w} ${size}px ${mono ? '"Geist Mono", ui-monospace, monospace' : fam(S.font) + ', Geist, Inter, sans-serif'}`
+  let fontCss = null
+  async function loadFont(id) {
+    fontCss ||= new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = ok; l.href = 'https://fonts.googleapis.com/css2?' + Object.values(FONTS).filter((f) => f[1]).map((f) => `family=${f[0].replace(/ /g, '+')}:wght@${f[1]}`).join('&') + '&display=swap'; document.head.appendChild(l) })
+    await fontCss; await Promise.all([400, 500, 600, 700].map((w) => document.fonts.load(`${w} 40px ${fam(id)}`, '+−$0aA'))).catch(() => {})
+  }
   // the card, in its first design: big bold figure over the photo, ROI under it, a stat row, name and address at the foot
+  // Rounded: 12.3 SOL, $1,846. Short: 12 SOL, $1.8K. A small amount keeps its first digit, so it never reads as zero.
+  function tidy(a, usd) {
+    if (!a) return '0'
+    const f = (o) => a.toLocaleString('en-US', o)
+    if (a < (usd ? 0.01 : 0.1)) return f({ maximumSignificantDigits: 1, maximumFractionDigits: 9 })
+    if (S.num === 'short' && a >= 999.5) return f({ notation: 'compact', maximumFractionDigits: 1 })
+    return f({ minimumFractionDigits: usd && a < 1 ? 2 : 0, maximumFractionDigits: a < 1 ? 2 : usd || (S.num === 'short' && a >= 10) ? 0 : 1 })
+  }
   function fig(l, { sign = false } = {}) {
     const usd = S.unit === 'USD', v = l / 1e9 * (usd ? px : 1), a = Math.abs(v)
     const sg = sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
+    if (usd && S.num !== 'full') return sg + '$' + tidy(a, true)
     if (usd) return sg + '$' + a.toLocaleString('en-US', { minimumFractionDigits: a >= 10000 ? 0 : 2, maximumFractionDigits: a >= 10000 ? 0 : 2 })
+    if (S.num !== 'full') return sg + tidy(a)
     const d = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : a ? 5 : 3
     return sg + a.toLocaleString('en-US', { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d })
   }
@@ -134,7 +152,7 @@ window.DzzPnl = (() => {
     g.fillStyle = S.text
     // mark, and the period top right
     g.save(); g.translate(X - 4, 50); g.scale(1.5, 1.5); g.fill(DZZ); g.restore()
-    g.font = font(600, 30); g.fillText('dzz', X + 34, 79)
+    g.font = '600 30px Geist, Inter, sans-serif'; g.fillText('dzz', X + 34, 79)
     g.font = font(500, 17, true); g.textAlign = 'right'; g.globalAlpha = .72; g.fillText(f.label, W - X, 76); g.globalAlpha = 1; g.textAlign = 'left'
     // title + the dates it covers
     let y = 186
@@ -146,11 +164,14 @@ window.DzzPnl = (() => {
       g.restore(); g.textAlign = 'left'; g.fillStyle = S.text; tx = X + q + 18
     }
     const fit = (t, max) => { if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…' }
+    const bare = !f.coin && !S.title   // no "Net PnL" line: the period at the top right says what it covers
+    if (!bare) {
     g.font = font(wt, 46); const title = f.coin ? fit('$' + f.coin.symbol, 620) : 'Net PnL', tw = g.measureText(title).width + (tx - X); g.fillText(title, tx, y)
     if (f.coin) { g.font = font(400, 21); f.range = f.coin.name && f.coin.name.toLowerCase() !== String(f.coin.symbol).toLowerCase() ? fit(f.coin.name, W - X * 2 - tw - 20) : '' }
     if (f.range) { g.font = font(400, 21); g.globalAlpha = .62; g.fillText(f.range, X + tw + 16, y - 2); g.globalAlpha = 1 }
+    }
     // the number
-    y = 330
+    y = bare ? 300 : 330
     const num = f.coin && !f.r ? '···' : f.n ? fig(f.net, { sign: true }) : fig(0, { sign: true })
     const sol = S.unit !== 'USD' && !(f.coin && !f.r)
     let fs = 118; g.font = font(wt, fs); let markW = sol ? fs * .62 + fs * .16 : 0, nw = markW + g.measureText(num).width
@@ -160,7 +181,7 @@ window.DzzPnl = (() => {
     g.fillStyle = S.box ? '#0a0b0e' : tone; g.font = font(wt, fs); g.fillText(num, X + markW, y)
     const roi = f.out > 0 ? f.net / f.out * 100 : null
     g.fillStyle = tone; g.font = font(wt, 40)
-    if (roi != null) g.fillText((roi > 0 ? '+' : roi < 0 ? '−' : '') + Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : 2 }) + '%', X, y + 70)
+    if (roi != null) g.fillText((roi > 0 ? '+' : roi < 0 ? '−' : '') + Math.abs(roi).toLocaleString('en-US', { maximumFractionDigits: Math.abs(roi) >= 100 ? 0 : S.num === 'full' ? 2 : Math.abs(roi) < 1 ? 1 : 0 }) + '%', X, y + 70)
     else if (!f.n) { g.fillStyle = S.text; g.globalAlpha = .6; g.font = font(400, 24); g.fillText(f.coin ? f.note : 'No launches or claims in this period', X, y + 62); g.globalAlpha = 1 }
     // stats
     g.fillStyle = S.text; y = 498
@@ -397,6 +418,10 @@ window.DzzPnl = (() => {
 #pqBack .pq-dots label { display: inline-flex; align-items: center; gap: 7px; font: 500 12px Geist, system-ui; color: #a8a8a8; cursor: pointer; position: relative; }
 #pqBack .pq-dots input { position: absolute; opacity: 0; width: 18px; height: 18px; cursor: pointer; }
 #pqBack .pq-dots i { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.2), inset 0 0 0 2px #0a0a0a; pointer-events: none; }
+#pqBack .pq-fonts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 2px 0 10px; }
+#pqBack .pq-fonts button { height: 30px; padding: 0 2px; border-radius: 7px; border: 1px solid rgba(255,255,255,.07); background: #121212; color: #9a9a9a; font-size: 11.5px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color .15s, border-color .15s; }
+#pqBack .pq-fonts button:hover { color: #ededed; border-color: rgba(255,255,255,.18); } #pqBack .pq-fonts button.on { color: #fff; border-color: #f2f2f2; }
+#pqBack .pq-num { margin: 0 0 9px; }
 #pqBack .pq-sw { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font: 500 12.5px Geist, system-ui; color: #c4c4c4; cursor: pointer; border-top: 1px solid rgba(255,255,255,.05); }
 #pqBack .pq-sw input { display: none; }
 #pqBack .pq-sw i { width: 30px; height: 18px; border-radius: 999px; background: #262626; position: relative; transition: background .2s; flex: none; }
@@ -437,6 +462,9 @@ window.DzzPnl = (() => {
             <input type="file" id="pqFile" accept="image/*,video/*,.heic,.heif,.tif,.tiff,.mov,.mkv,.avi,.wmv,.m4v" hidden></div>
           <div class="pq-f"><span>Style</span>
             <div class="pq-dots"><label title="Text"><input type="color" id="pq_text"><i></i>Text</label><label title="Profit"><input type="color" id="pq_up"><i></i>Profit</label><label title="Loss"><input type="color" id="pq_down"><i></i>Loss</label></div>
+            <div class="pq-fonts" id="pqFont" role="group" aria-label="Font">${Object.entries(FONTS).map(([id, f]) => `<button type="button" data-v="${id}" style="font-family:'${f[0]}',Geist,sans-serif">${f[0]}</button>`).join('')}</div>
+            <div class="pq-fitrow pq-num"><em>Numbers</em><div class="seg pq-chips" id="pqNum"><span class="thumb"></span><button data-v="full">Full</button><button data-v="round">Rounded</button><button data-v="short">Short</button></div></div>
+            <label class="pq-sw" id="pqTitleRow">“Net PnL” text<input type="checkbox" id="pq_title"><i></i></label>
             <label class="pq-sw">Bold figures<input type="checkbox" id="pq_bold"><i></i></label>
             <label class="pq-sw">Number in a box<input type="checkbox" id="pq_box"><i></i></label>
             <label class="pq-sw">Your name and picture<input type="checkbox" id="pq_name"><i></i></label>
@@ -455,18 +483,20 @@ window.DzzPnl = (() => {
       s.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return; s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); place(); on(b.dataset.v) }
       return place
     }
-    const places = [seg('pqMode', mode, (v) => setMode(v)), seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() }), seg('pqFit', S.fit, (v) => { S.fit = v; save(); redraw() })]
+    const places = [seg('pqMode', mode, (v) => setMode(v)), seg('pqPeriod', period, (v) => { period = v; if (v !== 'day') { S.period = v; save() } redraw() }), seg('pqUnit', S.unit, (v) => { S.unit = v; save(); redraw() }), seg('pqFit', S.fit, (v) => { S.fit = v; save(); redraw() }), seg('pqNum', S.num, (v) => { S.num = v; save(); redraw() })]
+    const paintFont = () => $('pqFont').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.v === S.font); b.setAttribute('aria-pressed', b.dataset.v === S.font) }); paintFont()
+    $('pqFont').onclick = async (e) => { const b = e.target.closest('button'); if (!b) return; S.font = b.dataset.v; save(); paintFont(); await loadFont(S.font); redraw() }
     build.place = () => places.forEach((p) => p())
     const dot = (k) => { const i = $('pq_' + k); if (i?.nextElementSibling) i.nextElementSibling.style.background = i.value }
     for (const k of ['text', 'up', 'down']) { const i = $('pq_' + k); i.value = S[k]; dot(k); i.oninput = () => { S[k] = i.value; dot(k); save(); redraw() } }
-    for (const k of ['bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
+    for (const k of ['title', 'bold', 'box', 'name']) { const i = $('pq_' + k); i.checked = !!S[k]; i.onchange = () => { S[k] = i.checked; save(); redraw() } }
     for (const k of ['dim', 'blur']) { const i = $('pq_' + k); i.value = S[k]; i.oninput = () => { S[k] = +i.value; save(); redraw() } }
     const pop = (on) => { $('pqPop').hidden = !on; $('pqCoin').setAttribute('aria-expanded', !!on); if (on) { $('pqFind').value = ''; listCoins(); $('pqFind').focus() } }
     $('pqCoin').onclick = () => pop($('pqPop').hidden); $('pqFind').oninput = listCoins
     $('pqFind').onkeydown = (e) => { if (e.key === 'Enter') $('pqList').querySelector('button')?.click(); else if (e.key === 'Escape') { e.stopPropagation(); pop(false); $('pqCoin').focus() } }
     $('pqList').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; pop(false); setCoin(coins().find((c) => c.mint === b.dataset.m)) }
     el.addEventListener('mousedown', (e) => { if (!$('pqPop').hidden && !e.target.closest('#pqPop, #pqCoin')) pop(false) })
-    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); for (const k of ['text', 'up', 'down']) { $('pq_' + k).value = S[k]; $('pq_' + k).nextElementSibling.style.background = S[k] } for (const k of ['bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
+    $('pqReset').onclick = () => { for (const k of ['text', 'up', 'down', 'title', 'font', 'num', 'bold', 'box', 'name', 'dim', 'blur']) S[k] = DEF[k]; save(); paintFont(); $('pqNum').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.num)); build.place(); for (const k of ['text', 'up', 'down']) { $('pq_' + k).value = S[k]; $('pq_' + k).nextElementSibling.style.background = S[k] } for (const k of ['title', 'bold', 'box', 'name']) $('pq_' + k).checked = S[k]; for (const k of ['dim', 'blur']) $('pq_' + k).value = S[k]; redraw() }
     $('pqBgs').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-del]'); if (del) { e.preventDefault(); e.stopPropagation(); session = session.filter((x) => x.id !== del.dataset.del); await idb('del', del.dataset.del).catch(() => {}); await loadUploads(); if (S.bg === del.dataset.del) setBg('pit'); else drawBgs(); return }
       if (e.target.closest('[data-up]')) return $('pqFile').click()
@@ -504,7 +534,7 @@ window.DzzPnl = (() => {
     if (!built) return
     const on = mode === 'coin', e = coin && CO.get(coin.mint), r = e?.state === 'ok' ? e.r : null
     $('pqMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === mode))
-    $('pqPeriod').hidden = on; $('pqCoin').hidden = !on; if (!on) $('pqPop').hidden = true
+    $('pqTitleRow').hidden = on; $('pqPeriod').hidden = on; $('pqCoin').hidden = !on; if (!on) $('pqPop').hidden = true
     $('pqCoin').innerHTML = (coin ? picOf(coin) + `<span>$${esc(coin.symbol)}</span>` : '<span>Pick a coin</span>') + '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>'
     $('pqSub').textContent = on ? 'What you made on one coin: buy tasks plus creator fees, after costs' : 'Fees collected minus launch costs · every wallet on your account'
     const n = []
@@ -534,6 +564,7 @@ window.DzzPnl = (() => {
     if (me?.avatar && !avatar) avatar = await loadImg(me.avatar)
     banner = me?.banner && /^https?:/.test(me.banner) ? await loadImg(me.banner) : null
     await Promise.all(['500 128px Geist', '600 25px Geist', '500 13px "Geist Mono"'].map((f) => document.fonts.load(f))).catch(() => {})
+    loadFont(S.font).then(redraw)
     await loadUploads()
     if (!bg || (S.bg === 'banner' && !banner)) await setBg(S.bg === 'banner' && !banner ? 'pit' : S.bg)
     else { drawBgs(); if (bg.kind === 'video') withSound(bg.el); loop() }
